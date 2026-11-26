@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>예시 게임</title>
+<style>
+  :root{--c-primary:#1E3A8A;--c-primary-tint:#EEF2FB;--c-accent:#B45309;--c-accent-strong:#92400E;--c-accent-tint:#FEF3E2;--c-bg:#F5F6F8;--c-border:#E3E6EC;--c-border-strong:#D4D9E2;--c-text:#1A1F2B;--c-text-2:#566072;--c-danger:#B42318;--c-danger-tint:#FEF3F2;--c-success:#067647;--c-success-tint:#ECFDF3}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;color:var(--c-text);background:#fff;display:flex;align-items:center;justify-content:center;padding:16px;-webkit-user-select:none;user-select:none}
+  .wrap{width:100%;max-width:640px;display:flex;flex-direction:column;gap:20px;text-align:center}
+  h1{font-size:26px;margin:0}
+  .muted{color:var(--c-text-2)}
+  .top{display:flex;justify-content:space-between;font-weight:700;color:var(--c-text-2)}
+  .q{font-size:clamp(32px,7vw,48px);font-weight:700;padding:12px 0}
+  .choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .choice{min-height:72px;font-size:24px;font-weight:700;border:2px solid var(--c-border-strong);border-radius:16px;background:#fff;color:var(--c-text);cursor:pointer;touch-action:manipulation}
+  .choice:hover{border-color:var(--c-primary)}
+  .choice:disabled{cursor:default}
+  .choice.ok{background:var(--c-success-tint);border-color:var(--c-success);color:var(--c-success)}
+  .btn{min-height:56px;padding:0 32px;border:0;border-radius:12px;background:var(--c-primary);color:#fff;font-size:18px;font-weight:700;cursor:pointer;align-self:center}
+  .btn:disabled{background:#E9ECF1;color:#6B7485;cursor:default}
+  .msg{min-height:24px;font-weight:600;color:var(--c-danger)}
+  .score{font-size:44px;font-weight:700;color:var(--c-primary)}
+  .shake{animation:shake .35s}
+  @keyframes shake{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  #practice{position:fixed;right:8px;bottom:8px;font-size:12px;font-weight:600;background:var(--c-accent-tint);color:var(--c-accent-strong);padding:4px 8px;border-radius:6px;display:none}
+  @media (prefers-reduced-motion:reduce){.shake{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap" id="screen"></div>
+<div id="practice">연습 모드 · 기록되지 않아요</div>
+
+<script>
+/* ==================== 설정 (새 게임을 만들 때 여기를 고치세요) ==================== */
+var GAME_ID = 'template-sample';   // 관리자 화면에 등록한 게임 ID와 똑같이
+var TITLE = '예시 게임';             // 시작 화면 제목
+var SCORE_TYPE = 'high';           // 'high' = 점수가 높을수록, 'low' = 시간이 짧을수록(점수 = 걸린 초)
+// 문제: q = 문제, choices = 보기 4개, answer = 정답 번호(0부터 셈)
+var QUESTIONS = [
+  { q: '7 + 8 = ?', choices: ['14', '15', '16', '13'], answer: 1 },
+  { q: '12 − 5 = ?', choices: ['8', '6', '7', '9'], answer: 2 },
+  { q: '6 × 7 = ?', choices: ['42', '36', '48', '49'], answer: 0 },
+  { q: '56 ÷ 8 = ?', choices: ['6', '8', '9', '7'], answer: 3 },
+  { q: '(−3) + 5 = ?', choices: ['−2', '2', '8', '−8'], answer: 1 }
+];
+
+/* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
+var MLP = (function () {
+  var params = new URLSearchParams(location.search), mode = params.get('mode') || null, playId = params.get('playId') || null;
+  var started = false, sent = false, startFns = [], inFrame = window.parent !== window;
+  function begin(m) {
+    if (started) return; started = true; mode = m || mode || 'practice';
+    if (mode === 'practice' && !inFrame) document.getElementById('practice').style.display = 'block';
+    startFns.forEach(function (f) { f(mode); });
+  }
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent) return;
+    var d = e.data; if (!d || d.source !== 'mlp-host' || d.type !== 'init') return;
+    if (d.playId) playId = d.playId;
+    begin(d.mode);
+  });
+  if (inFrame) window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'ready', gameId: GAME_ID }, '*');
+  setTimeout(function () { if (!started && !inFrame) begin('practice'); }, 2000);
+  return {
+    isPractice: function () { return mode === 'practice' || !inFrame; },
+    onStart: function (fn) { if (started) fn(mode); else startFns.push(fn); },
+    sendResult: function (r) {
+      if (sent) return; sent = true;
+      if (!inFrame) return;
+      window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'result', gameId: GAME_ID, playId: playId, completed: true,
+        score: Number(r.score) || 0, correctCount: r.correctCount | 0, totalCount: r.totalCount | 0, wrongCount: r.wrongCount | 0 }, '*');
+    }
+  };
+})();
+
+/* ==================== 게임 (사칙연산 5문제 예시) ==================== */
+var screen = document.getElementById('screen');
+var idx = 0, score = 0, wrongTotal = 0, wrongThis = 0, startTime = 0, locked = false;
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function showStart() {
+  screen.innerHTML = '';
+  screen.appendChild(el('h1', '', TITLE));
+  screen.appendChild(el('p', 'muted', '문제 ' + QUESTIONS.length + '개 · 정답을 맞혀야 다음 문제로 넘어가요.'));
+  var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
+  b.addEventListener('click', function () { idx = 0; score = 0; wrongTotal = 0; startTime = Date.now(); showQuestion(); });
+  screen.appendChild(b);
+  MLP.onStart(function () { b.disabled = false; b.focus(); });
+}
+function showQuestion() {
+  var Q = QUESTIONS[idx]; wrongThis = 0; locked = false;
+  screen.innerHTML = '';
+  var top = el('div', 'top'); top.appendChild(el('span', '', (idx + 1) + ' / ' + QUESTIONS.length)); top.appendChild(el('span', '', score + '점'));
+  screen.appendChild(top);
+  screen.appendChild(el('div', 'q', Q.q));
+  var grid = el('div', 'choices'), msg = el('div', 'msg');
+  msg.setAttribute('aria-live', 'polite');
+  Q.choices.forEach(function (c, i) {
+    var b = el('button', 'choice', c); b.type = 'button';
+    b.addEventListener('click', function () {
+      if (locked) return;
+      if (i === Q.answer) {
+        locked = true; b.classList.add('ok');
+        score += wrongThis === 0 ? 100 : wrongThis === 1 ? 50 : 20;
+        setTimeout(function () { idx++; if (idx < QUESTIONS.length) showQuestion(); else showEnd(); }, 450);
+      } else {
+        wrongThis++; wrongTotal++;
+        grid.classList.remove('shake'); void grid.offsetWidth; grid.classList.add('shake');
+        msg.textContent = '다시 생각해 보세요';
+      }
+    });
+    grid.appendChild(b);
+  });
+  screen.appendChild(grid); screen.appendChild(msg);
+}
+function showEnd() {
+  locked = true;
+  var seconds = Math.round((Date.now() - startTime) / 100) / 10;
+  var finalScore = SCORE_TYPE === 'low' ? seconds : score;
+  screen.innerHTML = '';
+  screen.appendChild(el('h1', '', '다 풀었어요!'));
+  screen.appendChild(el('div', 'score', SCORE_TYPE === 'low' ? seconds.toFixed(1) + '초' : score + '점'));
+  screen.appendChild(el('p', 'muted', '틀린 횟수 ' + wrongTotal + '번' + (MLP.isPractice() ? ' · 연습 모드라 기록되지 않아요' : '')));
+  MLP.sendResult({ score: finalScore, correctCount: QUESTIONS.length, totalCount: QUESTIONS.length, wrongCount: wrongTotal });
+  if (MLP.isPractice() && window.parent === window) { var b = el('button', 'btn', '다시 하기'); b.type = 'button'; b.addEventListener('click', function () { location.reload(); }); screen.appendChild(b); }
+}
+showStart();
+</script>
+</body>
+</html>
