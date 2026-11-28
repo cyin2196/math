@@ -299,6 +299,11 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 }
 @keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* 지난번 내용을 보여 주는 동안 맨 위에 얇은 막대 */
+.stale{position:relative}
+.stale::before{content:'';position:absolute;left:0;top:-8px;height:3px;width:30%;border-radius:2px;background:var(--c-primary);animation:stalebar 1.1s ease-in-out infinite alternate}
+@keyframes stalebar{from{left:0}to{left:70%}}
+@media (prefers-reduced-motion:reduce){.stale::before{animation:none;width:100%;left:0;opacity:.5}}
 
 </style>
 </head>
@@ -306,19 +311,23 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 <div id="app"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="print"></div>
+<!-- 서버 주소는 config.js에 넣어요. 그러면 index.html을 새 버전으로 바꿔도 주소를 다시 넣지 않아도 돼요 -->
+<script src="config.js"></script>
 <script>
-/* ===================== CONFIG (여기만 고치면 돼요) =====================
+/* ===================== CONFIG =====================
+ * 보통은 config.js만 고치세요. config.js가 없으면 아래 값을 써요.
  * API_URL: Apps Script 웹 앱 주소. 비워 두면 '시연 모드'로 이 기기 안의 예시 데이터로 동작해요.
  * GOOGLE_AUTH_URL: 구글 로그인용으로 따로 배포한 주소 (쓰지 않으면 비워 둠)
  */
 var CONFIG = {
-  API_URL: 'https://script.google.com/macros/s/AKfycbwjazgaYJp-Q2JrY9QAxB1iZaGy7KR89JpqKJESIi6rrkvfK7OluAO0hCBmS80VBOhq/exec',
-  APP_VERSION: '1.0.0',
+  API_URL: '',
+  APP_VERSION: '1.1.0',
   REQUEST_TIMEOUT_MS: 15000,
   GOOGLE_AUTH_URL: ''
 };
+(function () { var c = window.MLP_CONFIG || {}; ['API_URL', 'GOOGLE_AUTH_URL', 'REQUEST_TIMEOUT_MS'].forEach(function (k) { if (c[k] !== undefined && c[k] !== null && String(c[k]).trim() !== '') CONFIG[k] = typeof c[k] === 'string' ? c[k].trim() : c[k]; }); })();
 /* ===================== SHARED (화면과 서버가 함께 쓰는 상수) ===================== */
-var MLP_VERSION = '1.0.0';
+var MLP_VERSION = '1.1.0';
 
 var GRADES = ['M1', 'M2', 'M3', 'H1', 'H2', 'H3'];
 var GRADE_NAMES = { M1: '중1', M2: '중2', M3: '중3', H1: '고1', H2: '고2', H3: '고3' };
@@ -567,6 +576,7 @@ function createCore(A) {
 
   /* ---------- 요청별 저장소 ---------- */
   var T = null; // 테이블 상태
+  var ATTM = null; // 요청 안 출석 읽기 기억
   function tbl(s) { if (!T[s]) T[s] = { rows: [], full: false, ins: [], upd: [], del: false, seen: {} }; return T[s]; }
   function all(s) {
     var t = tbl(s);
@@ -603,7 +613,7 @@ function createCore(A) {
 
   /* ---------- 설정 ---------- */
   var SET = null;
-  function loadSettings() { SET = {}; all('Settings').forEach(function (r) { SET[r.key] = r; }); }
+  function loadSettings() { SET = {}; ATTM = null; all('Settings').forEach(function (r) { SET[r.key] = r; }); }
   function SV(k) { var d = null; if (SET[k]) return S(SET[k].value); DEFAULT_SETTINGS.forEach(function (x) { if (x[0] === k) d = x[1]; }); return d === null ? '' : d; }
   function SN(k) { return N(SV(k)); }
   function setSetting(k, v) { if (SET[k]) { SET[k].value = S(v); update('Settings', SET[k]); } else { SET[k] = insert('Settings', { key: k, value: S(v) }); } }
@@ -721,8 +731,13 @@ function createCore(A) {
 
   /* ---------- 출석·주간 개근 (8-3) ---------- */
   function attendanceRows(studentId, sinceDate) {
-    var stopAt = dayStartIso(sinceDate);
-    return recent('Attendance', function (r) { return S(r.at) < stopAt; }).filter(function (r) { return r.studentId === studentId; });
+    // 한 요청 안에서 같은 학생 출석을 여러 번 물으면 처음 읽은 것을 다시 씀 (시트 읽기 1번으로)
+    var stopAt = dayStartIso(sinceDate), m = ATTM;
+    if (!m || m.studentId !== studentId || m.stopAt > stopAt) {
+      m = ATTM = { studentId: studentId, stopAt: stopAt, rows: recent('Attendance', function (r) { return S(r.at) < stopAt; }).filter(function (r) { return r.studentId === studentId; }) };
+    }
+    var news = tbl('Attendance').rows.filter(function (r) { return r.__new && r.studentId === studentId && m.rows.indexOf(r) < 0; });
+    return news.concat(m.rows).filter(function (r) { return !r.__del && S(r.at) >= stopAt; });
   }
   function weekInfo(studentId, date, rows) {
     var mon = mondayOf(date), skip = skipDates(), req = [], att = {};
@@ -916,7 +931,7 @@ function createCore(A) {
    * kind: public / student(읽기, 관리자는 미리보기) / swrite(학생 쓰기) / admin
    * write: 잠금이 필요한 동작
    * ============================================================ */
-  var ACT = {};
+  var ACT = {}; ATTM = null;
   function def(name, kind, write, fn, pre) { ACT[name] = { kind: kind, write: write, fn: fn, pre: pre || null }; }
 
   /* ----- 공개 ----- */
@@ -1504,17 +1519,80 @@ function createCore(A) {
       out.push(trim(cur)); return out;
     });
   }
+  /* 학교 명단을 정해진 칸 순서로 바꿈
+   * - 제목 줄(학년, 반, 번호, 이름 …)이 있으면 칸 순서가 달라도 찾아냄. 필요 없는 칸은 무시
+   * - 학번이 없으면 '학년도 + 학년 + 반 두 자리 + 번호 두 자리'로 만듦
+   * mode 'bulk' → [학번, 이름, 학년, 반, 번호] / 'year' → [이전 학번, 새 학번, 이름, 학년, 반, 번호, 상태] */
+  function digits(v) { var m = S(v).replace(/\s/g, '').match(/[0-9]+/); return m ? m[0] : ''; }
+  function makeLoginId(year, grade, cls, num) { return String(year) + String(grade) + ('0' + cls).slice(-2) + ('0' + num).slice(-2); }
+  function headerKind(cell, mode) {
+    var c = S(cell).replace(/[\s()\[\]·.:]/g, '');
+    if (!c) return '';
+    if (/학번/.test(c)) { if (/이전|기존|작년|전년|구/.test(c)) return 'oldId'; if (/새|신|올해|금년/.test(c)) return 'newId'; return 'id'; }
+    if (/^(이름|성명|학생명|학생이름|성함)$/.test(c)) return 'name';
+    if (/학년/.test(c) && !/학년도/.test(c)) return 'grade';
+    if (/^(새|신)?(반|학급)$/.test(c)) return 'class';
+    if (/^(새|신)?(번호|번|출석번호|학생번호)$/.test(c)) return 'number';
+    if (mode === 'year' && /^(상태|구분|학적|학적상태|비고)$/.test(c)) return 'status';
+    return '';
+  }
+  function normalizeRoster(text, mode, year) {
+    var lines = parseLines(text), info = { found: [], autoId: false, header: false };
+    var KEYS = ['id', 'oldId', 'newId', 'name', 'grade', 'class', 'number', 'status'], map = null, hi = -1, rawHeader = [];
+    for (var i = 0; i < Math.min(lines.length, 6) && !map; i++) {
+      var m = {}, n = 0;
+      lines[i].forEach(function (cell, j) { var k = headerKind(cell, mode); if (k && m[k] === undefined) { m[k] = j; n++; } });
+      if (n >= 2 && m.name !== undefined) { map = m; hi = i; rawHeader = lines[i]; }
+    }
+    var LABEL = { id: '학번', oldId: '이전 학번', newId: '새 학번', name: '이름', grade: '학년', class: '반', number: '번호', status: '상태' };
+    if (map) {
+      info.header = true; lines = lines.slice(hi + 1);
+      KEYS.forEach(function (k) { if (map[k] !== undefined) info.found.push({ key: k, label: LABEL[k], col: String.fromCharCode(65 + map[k]) }); });
+    } else if (lines.length) {
+      var f = lines[0];
+      var canonical = mode === 'year' ? (/^[0-9]{8,10}$/.test(S(f[1]).replace(/\s/g, '')) || /^[0-9]{8,10}$/.test(S(f[0]).replace(/\s/g, ''))) : /^[0-9]{8,10}$/.test(S(f[0]).replace(/\s/g, ''));
+      if (canonical) return { lines: lines, info: info };
+      // 제목 줄이 없을 때: 숫자 칸 3개 + 글자 칸 1개면 숫자 칸을 차례로 학년, 반, 번호로 봄
+      var numCols = [], txtCols = [];
+      f.forEach(function (cell, j) { var c = S(cell).replace(/\s/g, ''); if (!c) return; if (/^(중|고)?[0-9]{1,2}(학년|반|번)?$/.test(c)) numCols.push(j); else if (/^[0-9]{8,10}$/.test(c)) { if (map === null) map = {}; map.id = j; } else txtCols.push(j); });
+      if (numCols.length >= 3 && txtCols.length >= 1) {
+        map = map || {}; map.grade = numCols[0]; map.class = numCols[1]; map.number = numCols[2]; map.name = txtCols[0];
+        KEYS.forEach(function (k) { if (map[k] !== undefined) info.found.push({ key: k, label: LABEL[k], col: String.fromCharCode(65 + map[k]) }); });
+      } else return { lines: lines, info: info };
+    }
+    info.found.sort(function (a, b) { return a.col < b.col ? -1 : 1; });
+    var get = function (c, k) { return map[k] === undefined ? '' : S(c[map[k]]); };
+    var statusIsNote = hi >= 0 && map.status !== undefined && /비고/.test(S(rawHeader[map.status]));
+    var out = [];
+    lines.forEach(function (c) {
+      var name = trim(get(c, 'name')), id = get(c, 'id').replace(/\s/g, ''), oldId = get(c, 'oldId').replace(/\s/g, ''), newId = get(c, 'newId').replace(/\s/g, '');
+      var grade = get(c, 'grade'), cls = digits(get(c, 'class')), num = digits(get(c, 'number')), status = trim(get(c, 'status'));
+      if (!name && !id && !oldId && !newId) return; // 빈 줄·합계 줄 건너뛰기
+      var g = parseGrade(grade);
+      if (mode === 'year') {
+        if (id) { if (id.slice(0, 4) === String(year)) newId = newId || id; else oldId = oldId || id; }
+        if (!newId && g && cls && num) { newId = makeLoginId(year, g.grade, cls, num); info.autoId = true; }
+        if (status && !STATUS_MAP.hasOwnProperty(status) && statusIsNote) status = ''; // '비고' 칸의 자유 메모는 무시
+        out.push([oldId, newId, name, grade, cls, num, status]);
+      } else {
+        if (!id && g && cls && num) { id = makeLoginId(year, g.grade, cls, num); info.autoId = true; }
+        out.push([id, name, grade, cls, num]);
+      }
+    });
+    return { lines: out, info: info };
+  }
   function parseGrade(raw) {
     raw = S(raw); var m = raw.match(/([1-3])/); if (!m) return null;
     var level = raw.indexOf('고') >= 0 ? 'H' : raw.indexOf('중') >= 0 ? 'M' : (SV('defaultLevel') || 'M');
     return { level: level, grade: +m[1] };
   }
-  function bulkRows(text) {
-    var lines = parseLines(text);
-    if (lines.length && /학번|이름/.test(lines[0].join(' '))) lines.shift();
+  function bulkRows(text, out) {
+    var nr = normalizeRoster(text, 'bulk', SN('currentYear') || acadYear(C.today)), lines = nr.lines;
+    if (out) out.info = nr.info;
+    if (!nr.info.header && lines.length && /학번|이름/.test(lines[0].join(' '))) lines.shift();
     var seenId = {}, seenNum = {}, active = all('Students').filter(function (s) { return s.status === 'active'; });
     return lines.slice(0, 2000).map(function (c, i) {
-      var r = { line: i + 1, loginId: S(c[0]).replace(/\s/g, ''), name: trim(c[1]), gradeRaw: S(c[2]), class: N(S(c[3]).replace(/\s/g, '')), number: N(S(c[4]).replace(/\s/g, '')), error: '' };
+      var r = { line: i + 1, loginId: S(c[0]).replace(/\s/g, ''), name: trim(c[1]), gradeRaw: S(c[2]), class: N(digits(c[3])), number: N(digits(c[4])), error: '' };
       var g = parseGrade(r.gradeRaw); r.level = g ? g.level : ''; r.grade = g ? g.grade : 0;
       if (!/^[0-9]{8,10}$/.test(r.loginId)) r.error = msg('ST-01');
       else if (!r.name || r.name.length > 20) r.error = msg('ST-03');
@@ -1533,7 +1611,7 @@ function createCore(A) {
       return r;
     });
   }
-  def('admin.students.bulkPreview', 'admin', false, function (p) { return { rows: bulkRows(p.text) }; });
+  def('admin.students.bulkPreview', 'admin', false, function (p) { var o = {}; var rows = bulkRows(p.text, o); return { rows: rows, info: o.info }; });
   def('admin.students.bulkCreate', 'admin', true, function (p) {
     var rows = bulkRows(p.text), ids = [];
     rows.forEach(function (r) { if (r.error) return; var st = createStudent({ loginId: r.loginId, name: r.name, level: r.level, grade: r.grade, class: r.class, number: r.number }, 'initial'); ids.push(st.studentId); });
@@ -1649,8 +1727,8 @@ function createCore(A) {
   function nextGrade(code) { var i = GRADES.indexOf(code); return i >= 0 && i < 5 ? GRADES[i + 1] : null; }
   function yearPreview(year, text) {
     year = N(year);
-    var lines = parseLines(text);
-    if (lines.length && /학번|이름/.test(lines[0].join(' '))) lines.shift();
+    var nr = normalizeRoster(text, 'year', year), lines = nr.lines;
+    if (!nr.info.header && lines.length && /학번|이름/.test(lines[0].join(' '))) lines.shift();
     if (lines.length > 2000) fail('INVALID_INPUT', msg('YR-10'));
     var active = all('Students').filter(function (s) { return s.status === 'active'; }), byOld = {};
     all('Enrollments').forEach(function (e) { byOld[e.loginId] = e.studentId; });
@@ -1658,7 +1736,7 @@ function createCore(A) {
     var activeMap = {}; active.forEach(function (s) { activeMap[s.studentId] = s; });
     var seenNew = {}, seenNum = {}, used = {};
     var rows = lines.map(function (c, i) {
-      var r = { line: i + 1, oldId: S(c[0]).replace(/\s/g, ''), newId: S(c[1]).replace(/\s/g, ''), name: trim(c[2]), gradeRaw: S(c[3]), class: N(S(c[4]).replace(/\s/g, '')), number: N(S(c[5]).replace(/\s/g, '')), statusRaw: trim(c[6]), result: '', note: '', candidates: [], studentId: null };
+      var r = { line: i + 1, oldId: S(c[0]).replace(/\s/g, ''), newId: S(c[1]).replace(/\s/g, ''), name: trim(c[2]), gradeRaw: S(c[3]), class: N(digits(c[4])), number: N(digits(c[5])), statusRaw: trim(c[6]), result: '', note: '', candidates: [], studentId: null };
       var g = parseGrade(r.gradeRaw); r.level = g ? g.level : ''; r.grade = g ? g.grade : 0; r.gradeCode = g ? g.level + g.grade : '';
       var stt = STATUS_MAP.hasOwnProperty(r.statusRaw) ? STATUS_MAP[r.statusRaw] : null; r.status = stt;
       var err = '';
@@ -1705,7 +1783,7 @@ function createCore(A) {
     var cand = {}; rows.forEach(function (r) { r.candidates.forEach(function (id) { var s = activeMap[id]; cand[id] = { studentId: id, label: gradeName(gcode(s)) + ' ' + s.class + '-' + s.number + ' ' + s.name + ' · ' + s.loginId }; }); });
     var missing = active.filter(function (s) { return !used[s.studentId]; }).map(function (s) { return { studentId: s.studentId, label: classLabel(s), loginId: s.loginId, gradeCode: gcode(s), suggested: (gcode(s) === 'M3' || gcode(s) === 'H3') ? 'graduated' : '' }; });
     var students = active.map(function (s) { return { studentId: s.studentId, label: gradeName(gcode(s)) + ' ' + s.class + '-' + s.number + ' ' + s.name + ' · ' + s.loginId }; });
-    return { year: year, rows: rows, candidates: cand, missing: missing, students: students };
+    return { year: year, rows: rows, candidates: cand, missing: missing, students: students, info: nr.info };
   }
   def('admin.year.status', 'admin', false, function () {
     var cy = SN('currentYear') || acadYear(C.today), counts = {};
@@ -2257,7 +2335,7 @@ function createCore(A) {
     if (!act) return { ok: false, code: 'NOT_FOUND', message: '없는 동작이에요.' };
     var preRes = null;
     var run = function (withPre) {
-      T = {}; SET = null;
+      T = {}; ATTM = null; SET = null;
       var now = A.now();
       C = { now: now, nowIso: iso(now), today: dstr(now), deviceId: S(req.deviceId).slice(0, 40), token: S(req.token), userAgent: S(req.userAgent) };
       loadSettings();
@@ -2307,7 +2385,7 @@ function createCore(A) {
   /* 매일 03:00 자동 작업 (11-5) */
   function daily() {
     return A.withLock(function () {
-      T = {}; var now = A.now(); C = { now: now, nowIso: iso(now), today: dstr(now), deviceId: '', token: '' }; loadSettings();
+      T = {}; ATTM = null; var now = A.now(); C = { now: now, nowIso: iso(now), today: dstr(now), deviceId: '', token: '' }; loadSettings();
       var limit = iso(new Date(now.getTime() - 24 * 3600000)), stop = iso(new Date(now.getTime() - 96 * 3600000));
       recent('Plays', function (r) { return S(r.startedAt) < stop; }).forEach(function (r) { if (r.status === 'started' && S(r.startedAt) < limit) { r.status = 'invalid'; r.invalidReason = 'ABANDONED'; update('Plays', r); } });
       all('Sessions').forEach(function (s) { if (tms(s.expiresAt) < now.getTime()) remove('Sessions', s); });
@@ -2319,7 +2397,7 @@ function createCore(A) {
   /* 빈 저장소에 초기 데이터 (14장) */
   function setup(opts) {
     opts = opts || {};
-    T = {}; var now = A.now(); C = { now: now, nowIso: iso(now), today: dstr(now), deviceId: '', token: '' }; loadSettings();
+    T = {}; ATTM = null; var now = A.now(); C = { now: now, nowIso: iso(now), today: dstr(now), deviceId: '', token: '' }; loadSettings();
     DEFAULT_SETTINGS.forEach(function (d) { if (!SET[d[0]]) setSetting(d[0], d[0] === 'currentYear' ? acadYear(C.today) : d[1]); });
     var texts = {}; all('Texts').forEach(function (t) { texts[t.key] = true; });
     TEXT_DEFS.forEach(function (d) { if (!texts[d[0]]) insert('Texts', { key: d[0], value: d[1], defaultValue: d[1] }); });
@@ -2425,7 +2503,11 @@ var state = {
   pub: store.get('mlp.cache.public'), // {texts, menus, settings, version}
   serverOffset: 0, editMode: false, dirty: false, returnTo: null, loginNotice: null, play: null, home: null
 };
-function saveSession(s) { state.session = s; if (s) store.set('mlp.session', s); else store.del('mlp.session'); }
+function saveSession(s) { state.session = s; if (s) store.set('mlp.session', s); else { store.del('mlp.session'); store.del('mlp.swr'); } }
+/* 지난번에 받은 화면 내용 (학생 본인 것만, 로그아웃하면 지움) */
+function swrOwner() { var s = state.session; return s && s.role === 'student' && !state.editMode ? String(s.studentId || '') : ''; }
+function swrGet(key) { var o = swrOwner(), c = o && store.get('mlp.swr'); return c && c.owner === o && c.items && c.items[key] ? c.items[key] : null; }
+function swrSet(key, d) { var o = swrOwner(); if (!o) return; var c = store.get('mlp.swr'); if (!c || c.owner !== o) c = { owner: o, items: {} }; c.items[key] = d; store.set('mlp.swr', c); }
 
 /* ===================== api ===================== */
 var demoCore = null, demoAdapter = null;
@@ -2710,13 +2792,28 @@ function errorView(e, retry) { return h('div.empty', icon('warn', 40), h('div', 
 function sw(checked, onChange, label) { var inp = h('input', { type: 'checkbox', checked: checked, role: 'switch', 'aria-label': label || '' }); inp.addEventListener('change', function () { onChange(inp.checked, inp); }); return h('label.switch', inp, h('span')); }
 
 /* 화면에 데이터 불러오기: 스켈레톤 → 성공 시 render, 실패 시 오류 화면 */
-function load(container, fetcher, render) {
+/* opts.cache: 지난번 내용을 먼저 그리고, 새 내용이 오면 다시 그림 (바뀐 게 없으면 그대로) */
+function load(container, fetcher, render, opts) {
   var token = {}; container.__loadToken = token;
-  clear(container).appendChild(skeleton());
+  var ck = opts && opts.cache ? opts.cache : null;
   var go2 = function () {
-    clear(container).appendChild(skeleton());
-    fetcher().then(function (d) { if (container.__loadToken !== token) return; clear(container); render(d); })
-      .catch(function (e) { if (container.__loadToken !== token) return; if (e && (e.code === 'NICKNAME_REQUIRED' || e.code === 'AUTH_EXPIRED')) return; clear(container).appendChild(errorView(e, go2)); });
+    var old = ck ? swrGet(ck) : null, oldStr = old ? JSON.stringify(old) : '';
+    clear(container);
+    if (old) { try { render(old); container.classList.add('stale'); } catch (e) { old = null; clear(container).appendChild(skeleton()); } }
+    else container.appendChild(skeleton());
+    fetcher().then(function (d) {
+      if (container.__loadToken !== token) return;
+      container.classList.remove('stale');
+      if (ck) swrSet(ck, d);
+      if (old && JSON.stringify(d) === oldStr) return;
+      clear(container); render(d);
+    }).catch(function (e) {
+      if (container.__loadToken !== token) return;
+      container.classList.remove('stale');
+      if (e && (e.code === 'NICKNAME_REQUIRED' || e.code === 'AUTH_EXPIRED')) return;
+      if (old) { toast(e.message || TEXT['E-SRV'], { error: true }); return; }
+      clear(container).appendChild(errorView(e, go2));
+    });
   };
   go2();
 }
@@ -3023,7 +3120,7 @@ route('/home', function (app) {
     else if (se.status === 'none') sc = h('div.card.col', h('div.cap.accent-text', se.month + '월 시즌'), h('div.h2', '이번 달 시즌 게임이 아직 정해지지 않았어요'));
     else sc = h('a.card.card-btn.col', { href: '#/ranking/' + encodeURIComponent(se.games[0].gameId) }, h('div.row.between', h('div.cap.accent-text', se.month + '월 시즌'), h('span.small.muted', se.daysLeft + '일 남음')), se.games.map(function (g) { return h('div', h('div.small.muted', '시즌 게임 · ' + g.name), h('div.h2', g.myRank ? '내 학년 ' + g.myRank + '위' : '아직 기록이 없어요')); }));
     page.appendChild(h('div.grid.home-bottom.mt24', nc, sc));
-  });
+  }, { cache: 'home' });
 }, { kind: 'student' });
 
 /* ---------- S-03 / S-04 게임 ---------- */
@@ -3051,7 +3148,7 @@ route('/games', function (app) {
       });
       append(page, h('h2.h2.mt24', { style: 'margin-bottom:12px' }, grp[0]), gg);
     });
-  });
+  }, { cache: 'games' });
 }, { kind: 'student', relayout: true });
 route('/games/:grade', function (app, p) { renderGames(app, p.grade); }, { kind: 'student', relayout: true });
 function renderGames(app, gradeCode) {
@@ -3093,7 +3190,7 @@ function renderGames(app, gradeCode) {
       });
       page.appendChild(h('div.games-layout', gl, content));
     } else page.appendChild(content);
-  });
+  }, { cache: 'games-' + (gradeCode || '') });
 }
 function gameCard(g, u, d) {
   if (g.status === 'preparing') return h('div.card.dashed.tight.game-card', h('div.row', h('span.game-ico', { style: 'opacity:.5' }, firstChar(g.name)), h('div.grow', h('div.h2.ellipsis', g.name), h('div.small.muted', '준비 중'))));
@@ -3835,18 +3932,19 @@ function addStudentDialog(d) {
   });
 }
 function bulkDialog() {
-  var ta = field({ label: '명단', type: 'textarea', rows: 8, placeholder: '202710201\t홍길동\t1\t1\t1', counter: false });
+  var ta = field({ label: '명단', type: 'textarea', rows: 8, placeholder: '학년\t반\t번호\t이름\n1\t2\t1\t홍길동', counter: false });
   var prev = h('div');
   var lastText = '';
   dialog({
     title: '명단 붙여넣기', wide: true,
-    body: h('div.col.gap12', h('p.muted', { style: 'margin:0' }, '엑셀에서 학번, 이름, 학년, 반, 번호 순서의 칸을 복사해 붙여 넣으세요.'), ta.el, prev),
+    body: h('div.col.gap12', h('p.muted', { style: 'margin:0' }, '학교에서 받은 엑셀 명단을 제목 줄(학년, 반, 번호, 이름 등)까지 함께 복사해 붙여 넣으세요. 칸 순서는 달라도 되고, 학번 칸이 없으면 \'학년도+학년+반 두 자리+번호 두 자리\'로 만들어요.'), ta.el, prev),
     buttons: [{ label: '닫기', value: null }, {
       label: '미리보기', kind: 'primary', onClick: function (dl, bt) {
         lastText = ta.input.value; var done = busy(bt, '확인 중…');
         api('admin.students.bulkPreview', { text: lastText }).then(function (r) {
           done(); clear(prev);
           var okN = r.rows.filter(function (x) { return !x.error; }).length;
+          prev.appendChild(rosterInfo(r.info));
           prev.appendChild(tbl(['줄', '학번', '이름', '학년', '반', '번호', '결과'], r.rows.map(function (x) { return h('tr', h('td', x.line), h('td', x.loginId), h('td', x.name), h('td', x.level ? gradeName(x.level + x.grade) : x.gradeRaw), h('td', x.class || ''), h('td', x.number || ''), h('td', x.error ? h('span.danger-text', x.error) : h('span.badge.ok', '추가 예정'))); })));
           var add = h('button.btn.primary.mt12', { type: 'button', disabled: !okN }, okN + '명 추가하기');
           add.addEventListener('click', function () { var d2 = busy(add, '추가 중…'); api('admin.students.bulkCreate', { text: lastText }).then(function (res) { clear(prev); append(prev, h('p', res.created + '명을 추가했어요.'), h('button.btn', { type: 'button', onclick: function () { printSlips(res.studentIds); } }, icon('print', 18), '안내문 인쇄')); }).catch(function (e) { d2(); errToast(e); }); });
@@ -3856,6 +3954,10 @@ function bulkDialog() {
       }
     }]
   }).then(function () { render(); });
+}
+function rosterInfo(info) {
+  if (!info || (!info.found.length && !info.autoId)) return h('p.small.muted', { style: 'margin:0' }, '정해진 순서(학번, 이름, 학년, 반, 번호)로 읽었어요.');
+  return h('div.accentbox.small', info.found.length ? '찾은 칸: ' + info.found.map(function (f) { return f.label + '(' + f.col + '열)'; }).join(', ') + '. ' : '', info.autoId ? '학번이 없는 학생은 학번을 자동으로 만들었어요.' : '');
 }
 function classAccessDialog() {
   Promise.all([api('admin.classAccess.list'), api('admin.students.list')]).then(function (res) {
@@ -4282,7 +4384,7 @@ route('/admin/year/new', function (app) {
       ys.el,
       W.status.needReset ? h('div.accentbox', t('YR-02'), ' ', h('a', { href: '#/admin/points?tab=reset' }, '포인트 관리로 이동')) : null,
       seg([['paste', '엑셀에서 붙여넣기'], ['csv', 'CSV 파일']], mode, function (v) { if (mode === 'paste') W.text = ta.input.value; mode = v; drawInput(); }),
-      inputArea, h('div.row.between.wrap', h('div.h2', '양식'), copyBtn), guide, h('div.row', h('div.grow'), next)));
+      inputArea, h('p.small.muted', { style: 'margin:0' }, '학교에서 받은 명단을 제목 줄까지 붙여 넣어도 돼요. 칸 순서가 달라도 찾아내고, 새 학번이 없으면 \'새 학년도+학년+반 두 자리+번호 두 자리\'로 만들어요. 이전 학번이 없으면 이름과 학년으로 기존 학생을 찾아요.'), h('div.row.between.wrap', h('div.h2', '양식'), copyBtn), guide, h('div.row', h('div.grow'), next)));
   }
   function preview() {
     clear(body).appendChild(skeleton());
@@ -4297,6 +4399,7 @@ route('/admin/year/new', function (app) {
   function linkedIds() { var o = {}; W.pv.rows.forEach(function (r) { var d = W.dec[r.line]; if (r.studentId && r.result !== 'error' && r.result !== 'review') o[r.studentId] = true; if (r.result === 'review' && d && d.action === 'link') o[d.studentId] = true; }); return o; }
   function step2() {
     clear(body); var pv = W.pv, linked = linkedIds();
+    if (pv.info && (pv.info.found.length || pv.info.autoId)) body.appendChild(h('div', { style: 'margin-bottom:12px' }, rosterInfo(pv.info)));
     var missing = pv.missing.filter(function (m) { return !linked[m.studentId]; });
     missing.forEach(function (m) { if (!W.miss[m.studentId] && m.suggested) W.miss[m.studentId] = m.suggested; });
     var counts = { link: 0, new: 0, review: 0, error: 0, leave: 0 };
