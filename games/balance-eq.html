@@ -91,6 +91,8 @@
   .lrow{display:flex;justify-content:space-between;align-items:center}
   .hintb{color:var(--c-primary);font-weight:700}
   #bal .gain.hint{color:var(--c-primary);font-size:clamp(13px,3vh,16px);font-weight:600;text-align:left}
+  #bal .goal{text-align:center;font-size:clamp(13px,3vh,16px);color:var(--c-text-2);background:var(--c-primary-tint);border-radius:10px;padding:4px 10px}
+  #bal .goal b{color:var(--c-primary);margin-right:4px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -450,7 +452,8 @@ function startGame() {
   var scale = sv('svg', { viewBox: '0 0 600 260', 'class': 'scale', 'aria-hidden': 'true' });
   var eqBox = el('div', 'eqwrap'); eqBox.setAttribute('aria-live', 'polite');
   var info = el('div', 'info'), gain = el('div', 'gain');
-  left.appendChild(top); left.appendChild(bar); left.appendChild(scale); left.appendChild(eqBox); left.appendChild(info); left.appendChild(gain);
+  var goal = el('div', 'goal'); goal.appendChild(el('b', '', '목표')); goal.appendChild(document.createTextNode(' 양쪽에 똑같이 계산해서 한쪽에 x 하나만 남기기 (x = 수)'));
+  left.appendChild(top); left.appendChild(bar); left.appendChild(goal); left.appendChild(scale); left.appendChild(eqBox); left.appendChild(info); left.appendChild(gain);
   // 오른쪽: 연산 → 자판 → 적용
   var ops = el('div', 'ops'), opBtns = {};
   ['+', '-', '*', '/'].forEach(function (o) { var b = el('button', 'opb', '양쪽 ' + OPN[o]); b.type = 'button'; b.addEventListener('click', function () { pickOp(o); }); ops.appendChild(b); opBtns[o] = b; });
