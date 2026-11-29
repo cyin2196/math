@@ -74,7 +74,9 @@
   .opb{height:clamp(32px,8vh,52px);border:2px solid var(--c-border-strong);border-radius:12px;background:#fff;font-size:15px;font-weight:800;color:var(--c-text);cursor:pointer;touch-action:manipulation;padding:0}
   .opb.on{border-color:var(--c-primary);background:var(--c-primary-tint);color:var(--c-primary)}
   .disp{height:clamp(30px,7.5vh,52px);border-radius:12px;background:var(--c-bg);display:flex;align-items:center;justify-content:center;gap:8px;font-size:22px}
-  .disp .muted{font-size:16px}
+  .disp{white-space:nowrap;overflow:hidden;padding:0 6px}
+  .disp.hintline{font-size:15px;color:var(--c-text-2);font-weight:600}
+  .disp .pv{font-size:20px;font-weight:700;color:var(--c-text)}
   .disp .dop{color:var(--c-primary)}
   .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
   .key{height:clamp(30px,7.5vh,48px);border:1px solid var(--c-border-strong);border-radius:10px;background:#fff;font-size:22px;font-weight:700;color:var(--c-text);cursor:pointer;touch-action:manipulation}
@@ -88,10 +90,10 @@
   #bal .scale .it{transition:opacity .55s ease, transform .55s ease}
   #bal .scale .it.out{opacity:.12}
   #bal .scale .it.keep{filter:drop-shadow(0 0 2px #1E3A8A)}
-  .lrow{display:flex;justify-content:space-between;align-items:center}
+  .lrow{display:flex;justify-content:space-between;align-items:center;white-space:nowrap;gap:8px}
   .hintb{color:var(--c-primary);font-weight:700}
   #bal .gain.hint{color:var(--c-primary);font-size:clamp(13px,3vh,16px);font-weight:600;text-align:left}
-  #bal .goal{text-align:center;font-size:clamp(13px,3vh,16px);color:var(--c-text-2);background:var(--c-primary-tint);border-radius:10px;padding:4px 10px}
+  #bal .goal{white-space:nowrap;align-self:center;text-align:center;font-size:clamp(13px,3vh,16px);color:var(--c-text-2);background:var(--c-primary-tint);border-radius:10px;padding:4px 10px}
   #bal .goal b{color:var(--c-primary);margin-right:4px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
@@ -452,7 +454,7 @@ function startGame() {
   var scale = sv('svg', { viewBox: '0 0 600 260', 'class': 'scale', 'aria-hidden': 'true' });
   var eqBox = el('div', 'eqwrap'); eqBox.setAttribute('aria-live', 'polite');
   var info = el('div', 'info'), gain = el('div', 'gain');
-  var goal = el('div', 'goal'); goal.appendChild(el('b', '', '목표')); goal.appendChild(document.createTextNode(' 양쪽에 똑같이 계산해서 한쪽에 x 하나만 남기기 (x = 수)'));
+  var goal = el('div', 'goal'); goal.appendChild(el('b', '', '목표')); goal.appendChild(document.createTextNode(' 한쪽에 x만 남기기'));
   left.appendChild(top); left.appendChild(bar); left.appendChild(goal); left.appendChild(scale); left.appendChild(eqBox); left.appendChild(info); left.appendChild(gain);
   // 오른쪽: 연산 → 자판 → 적용
   var ops = el('div', 'ops'), opBtns = {};
@@ -463,7 +465,7 @@ function startGame() {
   var row = el('div', 'actrow'), del = el('button', 'key wide', '지우기'), ok = el('button', 'btn applyb', '적용');
   del.type = ok.type = 'button'; del.addEventListener('click', function () { keyIn('del'); }); ok.addEventListener('click', applyMove);
   row.appendChild(del); row.appendChild(ok);
-  var reset = el('button', 'linkb', '처음부터 (횟수는 그대로)'); reset.type = 'button'; reset.addEventListener('click', resetStage);
+  var reset = el('button', 'linkb', '처음 식으로'); reset.title = '조작 횟수는 그대로예요'; reset.type = 'button'; reset.addEventListener('click', resetStage);
   var hintBtn = el('button', 'linkb hintb', '힌트'); hintBtn.type = 'button'; hintBtn.addEventListener('click', showHint);
   var lrow = el('div', 'lrow'); lrow.appendChild(hintBtn); lrow.appendChild(reset);
   right.appendChild(ops); right.appendChild(disp); right.appendChild(pad); right.appendChild(row); right.appendChild(lrow);
@@ -485,11 +487,26 @@ function keyIn(k) {
   else { if (s.indexOf('x') >= 0) return; var digits = s.replace(/[−x]/g, ''); if (digits.length >= 3) return; if (digits === '0') s = s.replace('0', ''); s += k; }
   G.input = s; showDisp();
 }
+// 고른 계산을 지금 식에 그대로 붙여서 미리 보여 줘요. 예: 2x + 3 − 3 = 11 − 3
 function showDisp() {
   var d = G.ui.disp; d.innerHTML = '';
-  d.appendChild(el('span', 'muted', '양쪽 '));
-  d.appendChild(el('b', 'dop', G.op ? OPN[G.op] : '?'));
-  d.appendChild(el('b', 'dval', G.input || '□'));
+  if (!G.cur) { d.appendChild(el('span', 'muted', '')); return; }
+  if (!G.op) { d.className = 'disp hintline'; d.textContent = '① 계산을 고르고 ② 수를 누르세요'; return; }
+  d.className = 'disp';
+  var t = parseInput(), val = t ? (t.x ? (Math.abs(t.c.n) === 1 ? (t.c.n < 0 ? '−' : '') : fs(t.c)) + 'x' : fs(t.c)) : '□';
+  if (t && t.c.n < 0) val = '(' + val + ')';
+  var mul = G.op === '*' || G.op === '/';
+  function part(sd) { var s = sideText(sd); var e = expand(sd); var two = !isZ(e.a) && !isZ(e.b) && isOne(sd.k); return mul && two ? '(' + s + ')' : s; }
+  var line = el('span', 'pv');
+  [['L', G.cur.L], ['R', G.cur.R]].forEach(function (q, i) {
+    if (i) line.appendChild(el('span', 'pe', ' = '));
+    line.appendChild(document.createTextNode(part(q[1]) + ' '));
+    line.appendChild(el('b', 'dop', OPN[G.op] + ' ' + val));
+  });
+  d.appendChild(line);
+  // 너무 길면 글자를 줄여서 한 줄에 맞춰요
+  line.style.fontSize = ''; var fs0 = 20;
+  while (line.scrollWidth > d.clientWidth - 12 && fs0 > 12) { fs0--; line.style.fontSize = fs0 + 'px'; }
 }
 function parseInput() {
   var s = G.input; if (!s || s === '−') return null;
@@ -501,7 +518,7 @@ function parseInput() {
 
 function nextStage() {
   var st = G.stages[G.idx], u = G.ui;
-  G.cur = clone(st.start); G.moves = 0; G.busy = false; G.anim = null; G.hinted = false; u.hintBtn.textContent = '힌트 (이 단계 최고 70점)'; G.t0 = performance.now(); G.op = null; G.input = '';
+  G.cur = clone(st.start); G.moves = 0; G.busy = false; G.anim = null; G.hinted = false; u.hintBtn.textContent = '힌트 보기 (최고 70점)'; G.t0 = performance.now(); G.op = null; G.input = '';
   pickOp(null);
   u.qn.textContent = (G.idx + 1) + ' / ' + STAGE_COUNT + '단계';
   u.gain.textContent = ''; u.gain.className = 'gain';
@@ -512,6 +529,7 @@ function render() {
   u.eqBox.innerHTML = ''; u.eqBox.appendChild(eqEl(G.cur));
   G.parts = drawScale(u.scale, G.cur);
   u.info.textContent = '조작 ' + G.moves + '번 (최소 ' + st.min + '번)';
+  showDisp();
 }
 function say(t, bad) { G.ui.gain.className = 'gain' + (bad ? ' miss' : ''); G.ui.gain.textContent = t; }
 function applyMove() {
