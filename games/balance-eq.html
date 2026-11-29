@@ -85,6 +85,12 @@
   .linkb{border:0;background:none;color:var(--c-text-2);font-size:14px;text-decoration:underline;cursor:pointer;padding:2px}
   #bal button:disabled{opacity:.45;cursor:default}
   @media (max-aspect-ratio: 1/1){#bal{grid-template-columns:1fr;align-content:center}#bal .right{max-width:420px;width:100%;margin:0 auto}}
+  #bal .scale .it{transition:opacity .55s ease, transform .55s ease}
+  #bal .scale .it.out{opacity:.12}
+  #bal .scale .it.keep{filter:drop-shadow(0 0 2px #1E3A8A)}
+  .lrow{display:flex;justify-content:space-between;align-items:center}
+  .hintb{color:var(--c-primary);font-weight:700}
+  #bal .gain.hint{color:var(--c-primary);font-size:clamp(13px,3vh,16px);font-weight:600;text-align:left}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -274,9 +280,9 @@ function makeStage(k) {
   var x0, a, b, c, d;
   if (k === 1) { x0 = rint(1, 9); a = rint(1, 9); return { L: side(I(1), I(a)), R: side(I(0), I(x0 + a)) }; }
   if (k === 2) { a = rint(1, 9); x0 = a + rint(1, 9); return { L: side(I(1), I(-a)), R: side(I(0), I(x0 - a)) }; }
-  if (k === 3) { a = rint(2, 6); x0 = rint(1, 9); return { L: side(I(a), I(0)), R: side(I(0), I(a * x0)) }; }
-  if (k === 4) { a = rint(2, 5); b = rint(1, 9); x0 = rint(1, 9); return { L: side(I(a), I(b)), R: side(I(0), I(a * x0 + b)) }; }
-  if (k === 5 || k === 6) { c = rint(1, 4); a = c + rint(2, 4); b = rint(1, 9); x0 = rint(1, 9); d = (a - c) * x0 + b; return { L: side(I(a), I(b)), R: side(I(c), I(d)) }; }
+  if (k === 3) { a = rint(2, 6); x0 = rint(1, Math.floor(30 / a)); return { L: side(I(a), I(0)), R: side(I(0), I(a * x0)) }; }
+  if (k === 4) { a = rint(2, 5); b = rint(1, 9); x0 = rint(1, Math.max(1, Math.floor((30 - b) / a))); return { L: side(I(a), I(b)), R: side(I(0), I(a * x0 + b)) }; }
+  if (k === 5 || k === 6) { c = rint(1, 3); a = c + rint(2, 3); b = rint(1, 9); x0 = rint(1, Math.max(1, Math.floor((30 - b) / (a - c)))); d = (a - c) * x0 + b; return { L: side(I(a), I(b)), R: side(I(c), I(d)) }; }
   if (k === 7) {
     if (rint(0, 1)) { a = -rint(2, 5); b = rint(1, 9); x0 = nz(-6, 6); return { L: side(I(a), I(b)), R: side(I(0), I(a * x0 + b)) }; }
     a = rint(2, 5); b = nz(-9, 9); x0 = -rint(1, 6); return { L: side(I(a), I(b)), R: side(I(0), I(a * x0 + b)) };
@@ -337,31 +343,85 @@ function eqText(e) { return sideText(e.L) + ' = ' + sideText(e.R); }
 var OPN = { '+': '+', '-': '−', '*': '×', '/': '÷' };
 function opText(m) { return '양쪽 ' + OPN[m.op] + ' ' + (m.t.x ? (isOne(m.t.c) ? '' : fs(m.t.c)) + 'x' : fs(m.t.c)); }
 
-/* ==================== 저울 그림 (모든 항이 양수일 때만) ==================== */
-function drawScale(svg, e) {
-  while (svg.firstChild) svg.removeChild(svg.firstChild);
+/* ==================== 저울 그림 (1~6단계, 모든 항이 양수일 때) ==================== */
+/* x는 보라 상자, 수는 낱개 추(작은 네모)로 보여 줘요. 조작하면 저울에서 바로 보이게 움직여요. */
+var SCALE_LAST_STAGE = 6, MAX_X_DRAW = 8, MAX_W_DRAW = 40;
+function scaleOk(e) {
+  if (G && G.idx + 1 > SCALE_LAST_STAGE) return false;
   var L = expand(e.L), R = expand(e.R), ok = isOne(e.L.k) && isOne(e.R.k);
   [L.a, L.b, R.a, R.b].forEach(function (c) { if (c.d !== 1 || c.n < 0) ok = false; });
-  if (ok && (L.a.n > 8 || R.a.n > 8)) ok = false;
+  if (ok && (L.a.n > MAX_X_DRAW || R.a.n > MAX_X_DRAW || L.b.n > MAX_W_DRAW || R.b.n > MAX_W_DRAW)) ok = false;
+  return ok;
+}
+function drawScale(svg, e) {
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  var parts = { L: { xs: [], ws: [] }, R: { xs: [], ws: [] }, svg: svg };
+  var ok = scaleOk(e);
   svg.style.display = ok ? 'block' : 'none';
-  if (!ok) return;
-  var W = 400, H = 170;
-  sv('path', { d: 'M200 150 l-22 18 l44 0 z', fill: 'var(--c-axis)' }, svg);
-  sv('line', { x1: 200, y1: 150, x2: 200, y2: 36, stroke: 'var(--c-axis)', 'stroke-width': 5 }, svg);
-  sv('line', { x1: 60, y1: 36, x2: 340, y2: 36, stroke: 'var(--c-axis)', 'stroke-width': 5, 'stroke-linecap': 'round' }, svg);
-  [[90, L], [310, R]].forEach(function (p) {
-    var cx = p[0], s = p[1];
-    sv('line', { x1: cx, y1: 36, x2: cx, y2: 58, stroke: 'var(--c-axis)', 'stroke-width': 2 }, svg); sv('line', { x1: cx - 86, y1: 92, x2: cx, y2: 58, stroke: 'var(--c-axis)', 'stroke-width': 3 }, svg);
-    sv('line', { x1: cx + 86, y1: 92, x2: cx, y2: 58, stroke: 'var(--c-axis)', 'stroke-width': 2 }, svg); sv('rect', { x: cx - 90, y: 92, width: 180, height: 8, rx: 4, fill: 'var(--c-axis)' }, svg);
-    var items = [], n = s.a.n;
-    for (var i = 0; i < n; i++) items.push('x');
-    if (s.b.n > 0) items.push('w');
-    var gap = 4, wsz = 30, total = items.reduce(function (a, it) { return a + (it === 'x' ? 24 : wsz) + gap; }, -gap), x = cx - total / 2;
-    items.forEach(function (it) {
-      if (it === 'x') { sv('rect', { x: x, y: 62, width: 24, height: 28, rx: 4, fill: '#EEEDFE', stroke: '#534AB7', 'stroke-width': 2 }, svg); var t = sv('text', { x: x + 12, y: 82, 'text-anchor': 'middle', 'font-size': 17, 'font-style': 'italic', 'font-weight': 700, fill: '#3C3489', 'font-family': 'Times New Roman, serif' }, svg); t.textContent = 'x'; x += 24 + gap; }
-      else { sv('circle', { cx: x + wsz / 2, cy: 75, r: wsz / 2, fill: '#FAEEDA', stroke: '#854F0B', 'stroke-width': 2 }, svg); var t2 = sv('text', { x: x + wsz / 2, y: 81, 'text-anchor': 'middle', 'font-size': s.b.n > 99 ? 12 : 16, 'font-weight': 800, fill: '#633806' }, svg); t2.textContent = String(s.b.n); x += wsz + gap; }
-    });
+  if (!ok) return parts;
+  var L = expand(e.L), R = expand(e.R), AX = 'var(--c-axis)';
+  sv('path', { d: 'M300 212 l-26 20 l52 0 z', fill: AX }, svg);
+  sv('line', { x1: 300, y1: 212, x2: 300, y2: 24, stroke: AX, 'stroke-width': 6 }, svg);
+  sv('line', { x1: 120, y1: 24, x2: 480, y2: 24, stroke: AX, 'stroke-width': 6, 'stroke-linecap': 'round' }, svg);
+  [['L', 150, L], ['R', 450, R]].forEach(function (q) {
+    var key = q[0], cx = q[1], sd = q[2], panY = 196;
+    sv('line', { x1: cx, y1: 24, x2: cx, y2: 40, stroke: AX, 'stroke-width': 3 }, svg);
+    sv('line', { x1: cx, y1: 40, x2: cx - 128, y2: panY, stroke: AX, 'stroke-width': 1.5, opacity: 0.5 }, svg);
+    sv('line', { x1: cx, y1: 40, x2: cx + 128, y2: panY, stroke: AX, 'stroke-width': 1.5, opacity: 0.5 }, svg);
+    sv('rect', { x: cx - 132, y: panY, width: 264, height: 9, rx: 4.5, fill: AX }, svg);
+    var nx = sd.a.n, nw = sd.b.n, xCols = nx > 4 ? 4 : nx, xRows = Math.ceil(nx / 4), WC = 5, wRows = Math.ceil(nw / WC);
+    var xW = xCols * 30 - (xCols ? 4 : 0), wW = nw ? WC * 19 - 3 : 0, gap = nx && nw ? 14 : 0, startX = cx - (xW + gap + wW) / 2;
+    for (var i = 0; i < nx; i++) {
+      var col = i % 4, row = Math.floor(i / 4), x = startX + col * 30, y = panY - 34 - row * 36, g = sv('g', { 'class': 'it' }, svg);
+      sv('rect', { x: x, y: y, width: 26, height: 32, rx: 4, fill: '#EEEDFE', stroke: '#534AB7', 'stroke-width': 2 }, g);
+      var t = sv('text', { x: x + 13, y: y + 22, 'text-anchor': 'middle', 'font-size': 19, 'font-style': 'italic', 'font-weight': 700, fill: '#3C3489', 'font-family': 'Times New Roman, serif' }, g); t.textContent = 'x';
+      parts[key].xs.push(g);
+    }
+    var wx = startX + xW + gap;
+    for (var j = 0; j < nw; j++) {
+      var c2 = j % WC, r2 = Math.floor(j / WC), g2 = sv('rect', { 'class': 'it', x: wx + c2 * 19, y: panY - 18 - r2 * 19, width: 16, height: 16, rx: 3, fill: '#F5B94A', stroke: '#854F0B', 'stroke-width': 1.2 }, svg);
+      parts[key].ws.push(g2);
+    }
+    if (nw) { var lab = sv('text', { x: wx + wW / 2, y: panY - 18 - wRows * 19 - 6, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 800, fill: '#854F0B' }, svg); lab.textContent = String(nw); }
   });
+  return parts;
+}
+// 조작을 저울에서 먼저 보여 줌. 보여 줄 수 있으면 걸리는 시간(ms), 아니면 0
+function animateOp(parts, op, t) {
+  if (!parts || parts.svg.style.display === 'none') return 0;
+  var n = t.c.n, gone = [];
+  if ((op === '-' && n > 0 || op === '+' && n < 0) && t.c.d === 1) {
+    var m = Math.abs(n), list = t.x ? 'xs' : 'ws';
+    if (parts.L[list].length < m || parts.R[list].length < m) return 0;
+    ['L', 'R'].forEach(function (k) { gone = gone.concat(parts[k][list].slice(-m)); });
+    gone.forEach(function (g) { g.classList.add('out'); });
+    return 750;
+  }
+  if (op === '/' && n > 1 && t.c.d === 1) {
+    var okDiv = ['L', 'R'].every(function (k) { return parts[k].xs.length % n === 0 && parts[k].ws.length % n === 0; });
+    if (!okDiv) return 0;
+    ['L', 'R'].forEach(function (k) {
+      ['xs', 'ws'].forEach(function (list) { var arr = parts[k][list], keep = arr.length / n; arr.forEach(function (g, i) { if (i >= keep) g.classList.add('out'); else g.classList.add('keep'); }); });
+    });
+    var note = sv('text', { x: 300, y: 250, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 700, fill: 'var(--c-primary)' }, parts.svg); note.textContent = '양쪽을 똑같이 ' + n + '묶음으로 나누고 1묶음만 남겨요';
+    return 1100;
+  }
+  if (op === '+' && n > 0 && t.c.d === 1) return 0; // 더하기는 다시 그릴 때 새로 생김
+  return 0;
+}
+
+/* ==================== 힌트 ==================== */
+function hintText(e) {
+  var path = solveMin(e); if (!path || !path.length) return '이미 거의 다 왔어요. 한쪽에 x만 남았는지 보세요.';
+  var m = path[0], c = Math.abs(m.t.c.n), pic = scaleOk(e), L = e.L, R = e.R;
+  if ((m.op === '-' || m.op === '+') && m.t.x) return pic ? '양쪽 접시에 모두 x 상자가 있어요. 양쪽에서 x 상자를 ' + c + '개씩 똑같이 덜어 내면 한쪽에만 x가 남아요.' : '양쪽에 x가 있어요. 양쪽에 똑같이 ' + (m.op === '-' ? '−' : '+') + ' ' + (c === 1 ? '' : c) + 'x를 하면 한쪽에만 x가 남아요.';
+  if (m.op === '-') return pic ? 'x 상자 옆의 추 ' + c + '개를 없애고 싶어요. 저울이 기울지 않게 양쪽에서 추를 ' + c + '개씩 똑같이 덜어 내 보세요.' : 'x가 있는 쪽의 +' + c + '를 없애려면 양쪽에서 ' + c + '를 빼요.';
+  if (m.op === '+') return 'x가 있는 쪽의 −' + c + '를 없애려면 양쪽에 ' + c + '를 더해요. −' + c + ' + ' + c + ' = 0이니까요.';
+  if (m.op === '/') {
+    if ((!isOne(L.k) || !isOne(R.k))) return '괄호 앞에 ' + fs(m.t.c) + '이(가) 곱해져 있어요. 양쪽을 ' + fs(m.t.c) + '(으)로 나누면 괄호가 풀려요.';
+    return pic ? 'x 상자가 ' + c + '개 있어요. 양쪽을 똑같이 ' + c + '묶음으로 나누면 x 1개의 무게를 알 수 있어요. [양쪽 ÷]를 써 보세요.' : 'x 앞에 ' + fs(m.t.c) + '이(가) 곱해져 있어요. 양쪽을 ' + fs(m.t.c) + '(으)로 나누면 x만 남아요.';
+  }
+  return 'x 앞에 분수가 있어요. 양쪽에 분모 ' + c + '를 곱하면 분수가 없어져요.';
 }
 
 /* ==================== 게임 ==================== */
@@ -371,7 +431,7 @@ function showStart() {
   var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
   card.appendChild(el('h1', '', TITLE));
   var ul = el('ul', 'rules');
-  ['[양쪽 +] [양쪽 −] [양쪽 ×] [양쪽 ÷]로 등식의 양쪽에 똑같이 계산해서 x 하나만 남겨요.', '적은 횟수로 풀수록 점수가 높아요. 최소 횟수보다 1번 많을 때마다 15점이 줄어요.', STAGE_COUNT + '단계 · 단계당 ' + LIMIT_SEC + '초 · 만점 ' + STAGE_COUNT * MAX_PER_STAGE + '점'].forEach(function (t) { ul.appendChild(el('li', '', t)); });
+  ['[양쪽 +] [양쪽 −] [양쪽 ×] [양쪽 ÷]로 등식의 양쪽에 똑같이 계산해서 x 하나만 남겨요.', '적은 횟수로 풀수록 점수가 높아요. 최소 횟수보다 1번 많을 때마다 15점이 줄어요. 막히면 [힌트]를 누르세요(그 단계는 최고 70점).', STAGE_COUNT + '단계 · 단계당 ' + LIMIT_SEC + '초 · 만점 ' + STAGE_COUNT * MAX_PER_STAGE + '점'].forEach(function (t) { ul.appendChild(el('li', '', t)); });
   card.appendChild(ul);
   var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
   b.addEventListener('click', startGame);
@@ -387,7 +447,7 @@ function startGame() {
   var top = el('div', 'top'), qn = el('span'), tm = el('span'), sc = el('span');
   top.appendChild(qn); top.appendChild(tm); top.appendChild(sc);
   var bar = el('div', 'timebar'), barIn = el('i'); bar.appendChild(barIn);
-  var scale = sv('svg', { viewBox: '0 0 400 170', 'class': 'scale', 'aria-hidden': 'true' });
+  var scale = sv('svg', { viewBox: '0 0 600 260', 'class': 'scale', 'aria-hidden': 'true' });
   var eqBox = el('div', 'eqwrap'); eqBox.setAttribute('aria-live', 'polite');
   var info = el('div', 'info'), gain = el('div', 'gain');
   left.appendChild(top); left.appendChild(bar); left.appendChild(scale); left.appendChild(eqBox); left.appendChild(info); left.appendChild(gain);
@@ -401,9 +461,11 @@ function startGame() {
   del.type = ok.type = 'button'; del.addEventListener('click', function () { keyIn('del'); }); ok.addEventListener('click', applyMove);
   row.appendChild(del); row.appendChild(ok);
   var reset = el('button', 'linkb', '처음부터 (횟수는 그대로)'); reset.type = 'button'; reset.addEventListener('click', resetStage);
-  right.appendChild(ops); right.appendChild(disp); right.appendChild(pad); right.appendChild(row); right.appendChild(reset);
+  var hintBtn = el('button', 'linkb hintb', '힌트'); hintBtn.type = 'button'; hintBtn.addEventListener('click', showHint);
+  var lrow = el('div', 'lrow'); lrow.appendChild(hintBtn); lrow.appendChild(reset);
+  right.appendChild(ops); right.appendChild(disp); right.appendChild(pad); right.appendChild(row); right.appendChild(lrow);
   game.appendChild(left); game.appendChild(right);
-  G.ui = { game: game, qn: qn, tm: tm, sc: sc, bar: bar, barIn: barIn, scale: scale, eqBox: eqBox, info: info, gain: gain, opBtns: opBtns, disp: disp, ok: ok, right: right };
+  G.ui = { hintBtn: hintBtn, game: game, qn: qn, tm: tm, sc: sc, bar: bar, barIn: barIn, scale: scale, eqBox: eqBox, info: info, gain: gain, opBtns: opBtns, disp: disp, ok: ok, right: right };
   var cnt = el('div', 'count'), n = 3; left.style.position = 'relative'; left.appendChild(cnt); cnt.textContent = n;
   sc.textContent = '0점'; qn.textContent = '1 / ' + STAGE_COUNT + '단계'; eqBox.textContent = '준비!'; scale.style.display = 'none';
   setEnabled(false); showDisp();
@@ -436,7 +498,7 @@ function parseInput() {
 
 function nextStage() {
   var st = G.stages[G.idx], u = G.ui;
-  G.cur = clone(st.start); G.moves = 0; G.busy = false; G.t0 = performance.now(); G.op = null; G.input = '';
+  G.cur = clone(st.start); G.moves = 0; G.busy = false; G.anim = null; G.hinted = false; u.hintBtn.textContent = '힌트 (이 단계 최고 70점)'; G.t0 = performance.now(); G.op = null; G.input = '';
   pickOp(null);
   u.qn.textContent = (G.idx + 1) + ' / ' + STAGE_COUNT + '단계';
   u.gain.textContent = ''; u.gain.className = 'gain';
@@ -445,24 +507,33 @@ function nextStage() {
 function render() {
   var u = G.ui, st = G.stages[G.idx];
   u.eqBox.innerHTML = ''; u.eqBox.appendChild(eqEl(G.cur));
-  drawScale(u.scale, G.cur);
+  G.parts = drawScale(u.scale, G.cur);
   u.info.textContent = '조작 ' + G.moves + '번 (최소 ' + st.min + '번)';
 }
 function say(t, bad) { G.ui.gain.className = 'gain' + (bad ? ' miss' : ''); G.ui.gain.textContent = t; }
 function applyMove() {
-  if (!G || G.busy) return;
+  if (!G || G.busy || G.anim) return;
   if (!G.op) { say('먼저 [양쪽 +] [양쪽 −] [양쪽 ×] [양쪽 ÷] 중 하나를 고르세요.', true); return; }
   var t = parseInput();
   if (!t) { say('자판으로 수나 x를 입력하세요.', true); return; }
   if ((G.op === '*' || G.op === '/') && t.x) { say('x로 곱하거나 나누면 일차방정식이 아니게 돼요. 수로 해 보세요.', true); return; }
   if (isZ(t.c) && (G.op === '*' || G.op === '/')) { say(G.op === '/' ? '0으로는 나눌 수 없어요.' : '0을 곱하면 양쪽이 모두 0이 돼서 x를 찾을 수 없어요.', true); return; }
   if (isZ(t.c)) { say('0을 더하거나 빼면 그대로예요.', true); return; }
-  G.cur = apply(G.cur, G.op, t); G.moves++;
-  G.input = ''; showDisp(); say(opText({ op: G.op, t: t }));
-  render();
-  if (solved(G.cur)) win();
+  var op = G.op, next = apply(G.cur, op, t), wait = animateOp(G.parts, op, t);
+  G.moves++; G.input = ''; showDisp(); say(opText({ op: op, t: t }));
+  G.ui.info.textContent = '조작 ' + G.moves + '번 (최소 ' + G.stages[G.idx].min + '번)';
+  var finish = function () { if (!G || G.anim !== token) return; G.anim = null; if (G.busy) return; G.cur = next; render(); if (solved(G.cur)) win(); };
+  var token = {}; G.anim = token;
+  if (wait) { setEnabled(false); setTimeout(function () { if (G && G.anim === token && !G.busy) setEnabled(true); finish(); }, wait); }
+  else finish();
 }
-function resetStage() { if (!G || G.busy) return; G.cur = clone(G.stages[G.idx].start); G.input = ''; showDisp(); render(); say('처음 식으로 돌아왔어요. 조작 횟수는 그대로예요.'); }
+function showHint() {
+  if (!G || G.busy || G.anim) return;
+  if (!G.hinted) { G.hinted = true; G.ui.hintBtn.textContent = '힌트 다시 보기'; }
+  say('힌트 · ' + hintText(G.cur));
+  G.ui.gain.className = 'gain hint';
+}
+function resetStage() { if (!G || G.busy || G.anim) return; G.cur = clone(G.stages[G.idx].start); G.input = ''; showDisp(); render(); say('처음 식으로 돌아왔어요. 조작 횟수는 그대로예요.'); }
 
 function tick() {
   cancelAnimationFrame(G.raf);
@@ -474,12 +545,13 @@ function tick() {
   if (left <= 0) { timeout(); return; }
   G.raf = requestAnimationFrame(tick);
 }
-function stageScore(moves, min) { return Math.max(MIN_SCORE, MAX_PER_STAGE - PENALTY_PER_MOVE * Math.max(0, moves - min)); }
+var HINT_MAX = 70; // 힌트를 본 단계의 최고 점수
+function stageScore(moves, min, hinted) { return Math.max(MIN_SCORE, (hinted ? HINT_MAX : MAX_PER_STAGE) - PENALTY_PER_MOVE * Math.max(0, moves - min)); }
 function win() {
   var st = G.stages[G.idx], u = G.ui;
   G.busy = true; setEnabled(false); cancelAnimationFrame(G.raf);
-  var sec = (performance.now() - G.t0) / 1000, s = stageScore(G.moves, st.min);
-  G.total += s; G.log.push({ st: st, moves: G.moves, sec: sec, score: s, ok: true });
+  var sec = (performance.now() - G.t0) / 1000, s = stageScore(G.moves, st.min, G.hinted);
+  G.total += s; G.log.push({ st: st, moves: G.moves, sec: sec, score: s, ok: true, hinted: G.hinted });
   u.sc.textContent = G.total + '점';
   u.eqBox.firstChild.classList.add('done');
   say('x = ' + fs(st.x0) + ' · +' + s + (G.moves <= st.min ? ' · 최소 횟수!' : ''));
@@ -487,7 +559,7 @@ function win() {
 }
 function timeout() {
   var st = G.stages[G.idx];
-  G.busy = true; setEnabled(false);
+  G.busy = true; G.anim = null; setEnabled(false);
   G.log.push({ st: st, moves: G.moves, sec: LIMIT_SEC, score: 0, ok: false });
   say('시간이 끝났어요 · 풀이: ' + st.path.map(opText).join(' → ') + ' → x = ' + fs(st.x0), true);
   setTimeout(advance, 3000);
@@ -510,7 +582,7 @@ function showEnd() {
   G.log.forEach(function (l, i) {
     var tr = el('tr');
     tr.appendChild(el('td', '', String(i + 1))); tr.appendChild(el('td', '', eqText(l.st.start))); tr.appendChild(el('td', '', 'x = ' + fs(l.st.x0)));
-    tr.appendChild(el('td', '', l.ok ? l.moves + ' / 최소 ' + l.st.min : '시간 초과')); tr.appendChild(el('td', l.score ? '' : 'zero', String(l.score))); tb.appendChild(tr);
+    tr.appendChild(el('td', '', l.ok ? l.moves + ' / 최소 ' + l.st.min + (l.hinted ? ' · 힌트' : '') : '시간 초과')); tr.appendChild(el('td', l.score ? '' : 'zero', String(l.score))); tb.appendChild(tr);
   });
   card.appendChild(tb);
   if (MLP.isPractice() && window.parent === window) { var b = el('button', 'btn', '다시 하기'); b.type = 'button'; b.addEventListener('click', function () { location.reload(); }); card.appendChild(b); }
