@@ -4045,8 +4045,9 @@ route('/admin/content', function (app, p, q) {
   var main = adminShell(app, 'content');
   var grade = q.grade || 'M1', unitId = q.unit || null;
   aHead(main, '콘텐츠 관리', '학년별 단원과 게임을 관리해요.');
-  main.appendChild(seg(GRADES.map(function (g) { return [g, gradeName(g)]; }), grade, function (v) { go('#/admin/content?grade=' + v); }));
+  main.appendChild(seg([['ALL', '전체 게임']].concat(GRADES.map(function (g) { return [g, gradeName(g)]; })), grade, function (v) { go('#/admin/content?grade=' + v); }));
   var body = h('div.mt16'); main.appendChild(body);
+  if (grade === 'ALL') { allGamesView(body, q.status || 'all'); return; }
   load(body, function () { return api('admin.content.get', { gradeCode: grade }); }, function (d) {
     if (!unitId && d.units.length) unitId = d.units[0].unitId;
     var left = h('div.card.tight'), right = h('div.card');
@@ -4137,8 +4138,48 @@ route('/admin/content', function (app, p, q) {
       if (del) del.addEventListener('click', function () { confirmBox('이 게임을 삭제할까요?', '삭제', 'danger').then(function (ok) { if (ok) api('admin.games.delete', { gameId: g.gameId }).then(function () { state.dirty = false; toast('게임을 삭제했어요.'); render(); }).catch(errToast); }); });
     };
     drawUnits(); drawGames();
+    if (q.edit) { var eg = d.games.filter(function (x) { return x.gameId === q.edit; })[0]; if (eg) gameForm(eg); }
   });
 }, { kind: 'admin' });
+/* 전체 게임 모아 보기: 학년마다 따로 불러서 한 표로 (서버는 그대로) */
+var GAME_STATUS = [['public', '공개'], ['hidden', '비공개'], ['preparing', '준비 중']];
+function statusBadge(st) { return st === 'public' ? h('span.badge.ok', '공개') : st === 'preparing' ? h('span.badge.accent', '준비 중') : h('span.badge', '비공개'); }
+function allGamesView(body, filter) {
+  load(body, function () { return Promise.all(GRADES.map(function (g) { return api('admin.content.get', { gradeCode: g }); })); }, function (list) {
+    var rows = [];
+    list.forEach(function (d) {
+      var unitMap = {}; d.units.forEach(function (u) { unitMap[u.unitId] = u; });
+      d.games.forEach(function (g) { var u = unitMap[g.unitId] || {}; rows.push({ g: g, d: d, unit: u, uOrder: u.order || 999 }); });
+    });
+    var count = { all: rows.length, public: 0, hidden: 0, preparing: 0 };
+    rows.forEach(function (r) { count[r.g.status] = (count[r.g.status] || 0) + 1; });
+    body.appendChild(seg([['all', '전체 ' + count.all], ['public', '공개 ' + count.public], ['hidden', '비공개 ' + count.hidden], ['preparing', '준비 중 ' + count.preparing]], filter, function (v) { go('#/admin/content?grade=ALL&status=' + v); }));
+    var shown = rows.filter(function (r) { return filter === 'all' || r.g.status === filter; });
+    shown.sort(function (a, b) { return GRADES.indexOf(a.g.gradeCode) - GRADES.indexOf(b.g.gradeCode) || a.uOrder - b.uOrder || a.g.order - b.g.order; });
+    if (!shown.length) { body.appendChild(h('div.card.mt16', emptyState(count.all ? '이 상태인 게임이 없어요.' : '아직 등록한 게임이 없어요.'))); return; }
+    var trs = shown.map(function (r) {
+      var g = r.g, sel = h('select', { 'aria-label': g.name + ' 상태' }, GAME_STATUS.map(function (o) { return h('option', { value: o[0], selected: g.status === o[0] }, o[1]); }));
+      sel.addEventListener('change', function () {
+        var nv = sel.value, old = g.status; sel.disabled = true;
+        api('admin.games.save', { isNew: false, game: { name: g.name, gameId: g.gameId, description: g.description, category: g.category, unitId: g.unitId, url: g.url, scope: g.scope, scopeClasses: g.scopeClasses, status: nv, rankingEnabled: g.rankingEnabled, scoreType: g.scoreType, maxScore: g.maxScore, minDurationSec: g.minDurationSec } })
+          .then(function () { g.status = nv; toast(g.name + ' · ' + GAME_STATUS.filter(function (o) { return o[0] === nv; })[0][1] + '(으)로 바꿨어요.'); go('#/admin/content?grade=ALL&status=' + filter, { replace: true }); })
+          .catch(function (e) { sel.value = old; sel.disabled = false; errToast(e); });
+      });
+      return h('tr',
+        h('td', gradeName(g.gradeCode)),
+        h('td', r.unit.name || '-'),
+        h('td', h('div', { style: 'font-weight:600' }, g.name), h('div.small.muted', g.gameId)),
+        h('td', statusBadge(g.status)),
+        h('td', sel),
+        h('td', r.unit.pointsEnabled ? h('span.badge.ok', '수업 완료') : h('span.badge', '수업 전')),
+        h('td', g.rankingEnabled ? '사용' : '-'),
+        h('td', g.hasPlays ? '있음' : '-'),
+        h('td', h('button.btn.sm', { type: 'button', onclick: function () { go('#/admin/content?grade=' + g.gradeCode + '&unit=' + encodeURIComponent(g.unitId) + '&edit=' + encodeURIComponent(g.gameId)); } }, '편집')));
+    });
+    body.appendChild(h('div.card.mt16', h('p.small.muted', { style: 'margin:0 0 8px' }, '상태를 바로 바꿀 수 있어요. 포인트는 단원이 \'수업 완료\'일 때만 나와요.'),
+      tbl(['학년', '단원', '게임', '상태', '상태 바꾸기', '포인트', '랭킹', '기록', ''], trs)));
+  });
+}
 function move(arr, i, dir) { var j = i + dir; if (j < 0 || j >= arr.length) return; var x = arr[i]; arr[i] = arr[j]; arr[j] = x; }
 function previewGame(url, gameId) {
   if (!url) return toast('게임 HTML 주소를 입력해 주세요.');
