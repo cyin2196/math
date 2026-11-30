@@ -82,6 +82,16 @@
   .key:disabled{opacity:.45;cursor:default}
   #pe .gain{min-height:1.6em;font-size:clamp(14px,3.2vh,18px)}
   @media (max-aspect-ratio: 1/1){#pe{grid-template-columns:1fr;align-content:center}#pe .right{max-width:420px;width:100%;margin:0 auto}}
+  .legend{display:flex;gap:16px;justify-content:center;font-size:clamp(15px,3.4vh,20px);font-weight:800;color:var(--c-primary);font-family:'Times New Roman',serif;font-style:italic}
+  .legend .fruit{font-style:normal}
+  .board2 .lrow .lt{font-family:'Times New Roman',serif;font-style:italic;letter-spacing:.02em}
+  .board2 .lrow.sub{font-size:clamp(15px,3.6vh,22px);color:var(--c-primary);margin-top:-4px}
+  .stepbox{display:flex;flex-direction:column;gap:clamp(6px,1.4vh,10px)}
+  .steptitle{font-size:clamp(15px,3.4vh,19px);font-weight:800;color:var(--c-text)}
+  .opts{display:flex;flex-direction:column;gap:8px}
+  .ob{min-height:clamp(42px,10vh,60px);border:2px solid var(--c-border-strong);border-radius:12px;background:#fff;font-size:clamp(20px,5vh,28px);font-weight:700;font-family:'Times New Roman',serif;font-style:italic;color:var(--c-text);cursor:pointer;touch-action:manipulation}
+  .ob.good{border-color:var(--c-success);background:var(--c-success-tint);color:var(--c-success)}
+  .ob.bad{border-color:var(--c-danger);color:var(--c-danger);opacity:.6}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -97,10 +107,11 @@ var GAME_ID = SET === '1' ? 'picture-eq-1' : 'picture-eq-2';
 var TITLE = SET === '1' ? '그림 방정식 (중1)' : '그림 방정식 (연립)';
 var SCORE_TYPE = 'high';
 var Q_COUNT = 10;
-var CORRECT_POINTS = 70, SPEED_POINTS = 30, WRONG_PENALTY = 30;
-var SPEED_FULL_SEC = 10, SPEED_ZERO_SEC = 40;
+var EXPR_POINTS = 30;              // ① 식으로 나타내기 (한 번에 맞히면)
+var CORRECT_POINTS = 40, SPEED_POINTS = 30, WRONG_PENALTY = 30; // ② 값 구하기
+var SPEED_FULL_SEC = 15, SPEED_ZERO_SEC = 45;
 var LIMIT_SEC = 60;
-var FRUITS = ['🍎', '🍌', '🍇', '🍓', '🍋', '🍑'];
+var FRUITS = ['🍎', '🍌', '🍇', '🍋', '🍉']; // 서로 헷갈리지 않는 모양만
 var RANGE = 10;                     // (공통 코드용)
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
@@ -247,6 +258,40 @@ function makeQ(k) {
   }
 }
 
+/* ==================== 문자로 바꾸기 ==================== */
+var LET = SET === '1' ? { A: 'a', B: 'b', C: 'c' } : { A: 'x', B: 'y', C: 'z' };
+function mode(k) { return k < 3 ? 'pic' : k < 6 ? 'both' : 'letter'; } // 1~3 그림 · 4~6 그림+문자 · 7~10 문자
+// ['A','+','A','×','B'] → [{c:1, m:'a'}, {c:1, m:'ab'}] → 같은 항끼리 모아서 '2a + ab' 같은 꼴로
+function terms(t) {
+  var out = [], sign = 1, cur = [t[0]];
+  for (var i = 1; i < t.length; i += 2) { if (t[i] === '×') cur.push(t[i + 1]); else { out.push({ c: sign, m: cur.map(function (x) { return LET[x]; }).sort().join('') }); sign = t[i] === '+' ? 1 : -1; cur = [t[i + 1]]; } }
+  out.push({ c: sign, m: cur.map(function (x) { return LET[x]; }).sort().join('') });
+  var merged = [];
+  out.forEach(function (o) { var f = merged.filter(function (m) { return m.m === o.m; })[0]; if (f) f.c += o.c; else merged.push({ c: o.c, m: o.m }); });
+  return merged.filter(function (m) { return m.c !== 0; });
+}
+function mono(m) { // 'yy' → 'y²', 'aab' → 'a²b'
+  var out = '', i = 0; while (i < m.length) { var j = i; while (j < m.length && m[j] === m[i]) j++; out += m[i] + (j - i > 1 ? '⁰¹²³⁴⁵⁶⁷⁸⁹'[j - i] : ''); i = j; } return out;
+}
+function fmt(ts) {
+  if (!ts.length) return '0';
+  return ts.map(function (o, i) { var a = Math.abs(o.c), sg = o.c < 0 ? (i ? ' − ' : '−') : (i ? ' + ' : ''); return sg + (a === 1 ? '' : a) + mono(o.m); }).join('');
+}
+function rawLetters(t) { return t.map(function (x) { return LET[x] || x; }).join(' '); }
+function exprOptions(t) { // 정답 + 헷갈리는 식 2개
+  var ts = terms(t), ans = fmt(ts), opts = [ans], seen = {}; seen[ans] = 1;
+  function add(x) { if (x && !seen[x]) { seen[x] = 1; opts.push(x); } }
+  if (ts.length >= 2 && ts[0].c !== ts[1].c) add(fmt([{ c: ts[1].c, m: ts[0].m }, { c: ts[0].c, m: ts[1].m }].concat(ts.slice(2))));      // 계수 바꿈
+  var coef = ts.reduce(function (a, o) { return a * Math.abs(o.c); }, 1), lets = ts.map(function (o) { return o.m; }).join('').split('').sort().join('');
+  add((coef === 1 ? '' : coef) + mono(lets));                                                                                                     // 모두 곱해 버림
+  add(fmt(ts.map(function (o) { return o.m.length > 1 ? { c: o.c, m: o.m[0] } : o; }).concat(ts.filter(function (o) { return o.m.length > 1; }).map(function (o) { return { c: o.c, m: o.m.slice(1) }; }))));  // 곱을 합으로
+  add(fmt(ts.map(function (o, i) { return i === 0 ? { c: o.c + (o.c > 0 ? 1 : -1), m: o.m } : o; })));                                    // 계수 하나 틀림
+  var others = ['a', 'b', 'c', 'x', 'y', 'z'].filter(function (l) { return ts[0] && ts[0].m.indexOf(l) < 0 && (SET === '1' ? 'abc' : 'xyz').indexOf(l) >= 0; });
+  for (var k = 0; opts.length < 3 && k < others.length; k++) add(fmt([{ c: ts[0].c, m: others[k] }].concat(ts.slice(1))));   // 다른 문자
+  add(fmt(ts.map(function (o) { return { c: o.c * 2, m: o.m }; })));
+  return [opts[0]].concat(shuffle(opts.slice(1)).slice(0, 2));
+}
+
 /* ==================== 게임 ==================== */
 var G = null;
 function showStart() {
@@ -254,9 +299,9 @@ function showStart() {
   var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
   card.appendChild(el('h1', '', TITLE));
   var ul = el('ul', 'rules');
-  [SET === '1' ? '위의 식부터 차례로 보면서 과일 하나하나의 값을 알아내요.' : '두 식을 함께 보고(더하거나 빼 보세요) 과일의 값을 알아내요.',
-   '마지막 ? 줄의 값을 자판으로 넣어요. 곱셈(×)은 덧셈·뺄셈보다 먼저 계산해요.',
-   '문제 ' + Q_COUNT + '개 · 문제당 ' + LIMIT_SEC + '초 · 틀리면 30점이 줄어요 · 만점 1000점'].forEach(function (t) { ul.appendChild(el('li', '', t)); });
+  ['과일 대신 문자(' + LET.A + ', ' + LET.B + ', ' + LET.C + ')를 써요. 뒤로 갈수록 그림이 사라지고 문자만 남아요.',
+   '① ? 줄을 문자로 간단히 나타낸 식을 고르고, ② 값을 구해 자판으로 넣어요.',
+   '문제 ' + Q_COUNT + '개 · 문제당 ' + LIMIT_SEC + '초 · 만점 1000점'].forEach(function (t) { ul.appendChild(el('li', '', t)); });
   card.appendChild(ul);
   var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
   b.addEventListener('click', startGame);
@@ -274,47 +319,83 @@ function startGame() {
   var bar = el('div', 'timebar'), barIn = el('i'); bar.appendChild(barIn);
   var board = el('div', 'board2'), gain = el('div', 'gain');
   left.appendChild(top); left.appendChild(bar); left.appendChild(board); left.appendChild(gain);
+  var step = el('div', 'stepbox');
+  right.appendChild(step);
+  game.appendChild(left); game.appendChild(right);
+  G.ui = { game: game, qn: qn, tm: tm, sc: sc, bar: bar, barIn: barIn, board: board, gain: gain, step: step };
+  var cnt = el('div', 'count'), n = 3; game.style.position = 'relative'; game.appendChild(cnt); cnt.textContent = n;
+  sc.textContent = '0점'; qn.textContent = '1 / ' + Q_COUNT;
+  var iv = setInterval(function () { n--; if (n > 0) cnt.textContent = n; else { clearInterval(iv); game.removeChild(cnt); nextQ(); } }, 700);
+}
+function picRow(q, t, rhs, isQ) {
+  var r = el('div', 'row' + (isQ ? ' qrow' : ''));
+  t.forEach(function (x) { if (LET[x]) r.appendChild(el('span', 'fruit', q.icon[x])); else r.appendChild(el('span', 'opx', x)); });
+  r.appendChild(el('span', 'opx eqx', '='));
+  if (isQ) { var box = el('span', 'ansbox'); r.appendChild(box); G.ui.box = box; } else r.appendChild(el('span', 'num', String(rhs)));
+  return r;
+}
+function letterRow(text, rhs, isQ, small) {
+  var r = el('div', 'row lrow' + (isQ ? ' qrow' : '') + (small ? ' sub' : ''));
+  r.appendChild(el('span', 'lt', text)); r.appendChild(el('span', 'opx eqx', '='));
+  if (isQ) { var box = el('span', 'ansbox'); r.appendChild(box); G.ui.box = box; } else r.appendChild(el('span', 'num', String(rhs)));
+  return r;
+}
+function nextQ() {
+  var q = G.qs[G.idx], u = G.ui, md = mode(G.idx);
+  G.busy = false; G.t0 = performance.now(); G.input = ''; G.wrongs = 0; G.exprTries = 0; G.phase = 1; G.exprPts = 0;
+  u.qn.textContent = (G.idx + 1) + ' / ' + Q_COUNT; u.gain.textContent = ''; u.gain.className = 'gain';
+  u.board.innerHTML = '';
+  if (md !== 'letter') {
+    var key = el('div', 'legend'); q.uses.forEach(function (x) { var s = el('span'); s.appendChild(el('span', 'fruit sm', q.icon[x])); s.appendChild(document.createTextNode(' = ' + LET[x])); key.appendChild(s); });
+    u.board.appendChild(key);
+  }
+  q.rows.forEach(function (r) {
+    if (md === 'letter') u.board.appendChild(letterRow(fmt(terms(r.t)), r.v, false));
+    else { u.board.appendChild(picRow(q, r.t, r.v, false)); if (md === 'both') u.board.appendChild(letterRow(fmt(terms(r.t)), r.v, false, true)); }
+  });
+  // ? 줄: 그림(1~6단계) 또는 간단히 하기 전 문자(7~10단계)
+  if (md === 'letter') u.board.appendChild(letterRow(rawLetters(q.q), null, true)); else u.board.appendChild(picRow(q, q.q, null, true));
+  G.ui.box.textContent = '?'; G.ui.box.classList.add('empty');
+  showExprStep(q, md); tick();
+}
+function showExprStep(q, md) {
+  var u = G.ui; u.step.innerHTML = '';
+  u.step.appendChild(el('div', 'steptitle', md === 'letter' ? '① ? 줄의 식을 간단히 하면?' : '① ? 줄을 문자로 나타내면?'));
+  var list = el('div', 'opts'), opts = exprOptions(q.q), ans = opts[0];
+  shuffle(opts.slice()).forEach(function (o) {
+    var b = el('button', 'ob', o); b.type = 'button';
+    b.addEventListener('click', function () {
+      if (G.busy || G.phase !== 1) return;
+      if (o === ans) { G.exprPts = G.exprTries ? 0 : EXPR_POINTS; b.classList.add('good'); G.phase = 2; setTimeout(function () { if (G.phase === 2 && !G.busy) showValueStep(q, ans); }, 450); }
+      else { G.exprTries++; b.classList.add('bad'); b.disabled = true; G.ui.gain.className = 'gain miss'; G.ui.gain.textContent = '다시 골라 보세요. 같은 문자끼리 모으고, 곱은 붙여 써요.'; }
+    });
+    list.appendChild(b);
+  });
+  u.step.appendChild(list);
+}
+function showValueStep(q, ans) {
+  var u = G.ui; u.step.innerHTML = ''; u.gain.textContent = ''; u.gain.className = 'gain';
+  u.step.appendChild(el('div', 'steptitle', '② ' + ans + ' 의 값은?'));
   var pad = el('div', 'pad');
   ['1', '2', '3', '4', '5', '6', '7', '8', '9', '지우기', '0', '확인'].forEach(function (k) {
     var b = el('button', 'key' + (k === '확인' ? ' ok' : k === '지우기' ? ' del' : ''), k); b.type = 'button';
     b.addEventListener('click', function () { key(k); }); pad.appendChild(b);
   });
-  right.appendChild(pad);
-  game.appendChild(left); game.appendChild(right);
-  G.ui = { game: game, qn: qn, tm: tm, sc: sc, bar: bar, barIn: barIn, board: board, gain: gain, pad: pad };
-  var cnt = el('div', 'count'), n = 3; game.style.position = 'relative'; game.appendChild(cnt); cnt.textContent = n;
-  sc.textContent = '0점'; qn.textContent = '1 / ' + Q_COUNT;
-  var iv = setInterval(function () { n--; if (n > 0) cnt.textContent = n; else { clearInterval(iv); game.removeChild(cnt); nextQ(); } }, 700);
-}
-function rowEl(q, t, rhs, isQ) {
-  var r = el('div', 'row' + (isQ ? ' qrow' : ''));
-  t.forEach(function (x) { if (x === 'A' || x === 'B' || x === 'C') r.appendChild(el('span', 'fruit', q.icon[x])); else r.appendChild(el('span', 'opx', x)); });
-  r.appendChild(el('span', 'opx eqx', '='));
-  if (isQ) { var box = el('span', 'ansbox'); r.appendChild(box); G.ui.box = box; }
-  else r.appendChild(el('span', 'num', String(rhs)));
-  return r;
-}
-function nextQ() {
-  var q = G.qs[G.idx], u = G.ui;
-  G.busy = false; G.t0 = performance.now(); G.input = ''; G.wrongs = 0;
-  u.qn.textContent = (G.idx + 1) + ' / ' + Q_COUNT; u.gain.textContent = ''; u.gain.className = 'gain';
-  u.board.innerHTML = '';
-  q.rows.forEach(function (r) { u.board.appendChild(rowEl(q, r.t, r.v, false)); });
-  u.board.appendChild(rowEl(q, q.q, null, true));
-  showInput(); setPad(true); tick();
+  u.step.appendChild(pad); G.ui.pad = pad;
+  showInput();
 }
 function showInput() { G.ui.box.textContent = G.input || '?'; G.ui.box.classList.toggle('empty', !G.input); }
-function setPad(on) { Array.prototype.forEach.call(G.ui.pad.children, function (b) { b.disabled = !on; }); }
+function setPad(on) { if (G.ui.pad) Array.prototype.forEach.call(G.ui.pad.children, function (b) { b.disabled = !on; }); }
 function key(k) {
-  if (!G || G.busy) return;
+  if (!G || G.busy || G.phase !== 2) return;
   if (k === '지우기') G.input = G.input.slice(0, -1);
   else if (k === '확인') { check(); return; }
   else if (G.input.length < 3) G.input = (G.input === '0' ? '' : G.input) + k;
   showInput();
 }
-function reveal(q) { // 과일마다 값을 보여 줌
+function reveal(q) {
   var w = el('div', 'reveal');
-  q.uses.forEach(function (x) { var s = el('span', 'rv'); s.appendChild(el('span', 'fruit sm', q.icon[x])); s.appendChild(document.createTextNode(' = ' + q.v[x])); w.appendChild(s); });
+  q.uses.forEach(function (x) { var s = el('span', 'rv'); if (mode(G.idx) !== 'letter') s.appendChild(el('span', 'fruit sm', q.icon[x])); s.appendChild(document.createTextNode((mode(G.idx) !== 'letter' ? ' ' : '') + LET[x] + ' = ' + q.v[x])); w.appendChild(s); });
   G.ui.board.appendChild(w);
 }
 function check() {
@@ -323,11 +404,11 @@ function check() {
   if (parseInt(G.input, 10) === q.ans) {
     G.busy = true; setPad(false); cancelAnimationFrame(G.raf);
     var sec = (performance.now() - G.t0) / 1000, sp = sec <= SPEED_FULL_SEC ? SPEED_POINTS : sec >= SPEED_ZERO_SEC ? 0 : Math.round(SPEED_POINTS * (SPEED_ZERO_SEC - sec) / (SPEED_ZERO_SEC - SPEED_FULL_SEC));
-    var s = Math.max(0, CORRECT_POINTS + sp - WRONG_PENALTY * G.wrongs);
-    G.total += s; G.log.push({ q: q, sec: sec, wrongs: G.wrongs, score: s, ok: true });
+    var s = G.exprPts + Math.max(0, CORRECT_POINTS + sp - WRONG_PENALTY * G.wrongs);
+    G.total += s; G.log.push({ q: q, sec: sec, wrongs: G.wrongs + G.exprTries, score: s, ok: true });
     u.box.classList.add('good'); u.sc.textContent = G.total + '점';
     u.gain.className = 'gain'; u.gain.textContent = '정답! +' + s; reveal(q);
-    setTimeout(advance, 1800);
+    setTimeout(advance, 1900);
   } else {
     G.wrongs++; G.input = ''; showInput();
     u.box.classList.remove('bad'); void u.box.offsetWidth; u.box.classList.add('bad');
@@ -346,14 +427,14 @@ function tick() {
 }
 function timeout() {
   var q = G.qs[G.idx], u = G.ui;
-  G.busy = true; setPad(false);
-  G.log.push({ q: q, sec: LIMIT_SEC, wrongs: G.wrongs, score: 0, ok: false });
+  G.busy = true; G.phase = 3; setPad(false);
+  Array.prototype.forEach.call(u.step.querySelectorAll('button'), function (b) { b.disabled = true; });
+  G.log.push({ q: q, sec: LIMIT_SEC, wrongs: G.wrongs + G.exprTries, score: 0, ok: false });
   u.box.textContent = String(q.ans); u.box.classList.add('shown');
-  u.gain.className = 'gain miss'; u.gain.textContent = '시간이 끝났어요 · 답은 ' + q.ans; reveal(q);
-  setTimeout(advance, 2600);
+  u.gain.className = 'gain miss'; u.gain.textContent = '시간이 끝났어요 · ' + fmt(terms(q.q)) + ' = ' + q.ans; reveal(q);
+  setTimeout(advance, 2800);
 }
 function advance() { G.idx++; if (G.idx < G.qs.length) nextQ(); else showEnd(); }
-function exprText(q, t) { return t.map(function (x) { return q.icon[x] || x; }).join(' '); }
 function showEnd() {
   var okN = G.log.filter(function (l) { return l.ok; }).length, first = G.log.filter(function (l) { return l.ok && !l.wrongs; }).length;
   MLP.sendResult({ score: G.total, correctCount: okN, totalCount: Q_COUNT, wrongCount: G.log.reduce(function (a, l) { return a + l.wrongs; }, 0) });
@@ -366,10 +447,10 @@ function showEnd() {
   card.appendChild(stats);
   if (MLP.isPractice()) card.appendChild(el('p', 'muted', '연습 모드라 기록되지 않아요'));
   var tb = el('table'), hr = el('tr');
-  ['문제', '? 식', '답', '시간', '점수'].forEach(function (t) { hr.appendChild(el('th', '', t)); }); tb.appendChild(hr);
+  ['문제', '? 식', '값', '시간', '점수'].forEach(function (t) { hr.appendChild(el('th', '', t)); }); tb.appendChild(hr);
   G.log.forEach(function (l, i) {
     var tr = el('tr');
-    tr.appendChild(el('td', '', String(i + 1))); tr.appendChild(el('td', '', exprText(l.q, l.q.q))); tr.appendChild(el('td', '', String(l.q.ans)));
+    tr.appendChild(el('td', '', String(i + 1))); tr.appendChild(el('td', '', fmt(terms(l.q.q)))); tr.appendChild(el('td', '', String(l.q.ans)));
     tr.appendChild(el('td', '', l.ok ? Math.round(l.sec) + '초' + (l.wrongs ? ' (틀림 ' + l.wrongs + ')' : '') : '시간 초과')); tr.appendChild(el('td', l.score ? '' : 'zero', String(l.score))); tb.appendChild(tr);
   });
   card.appendChild(tb);
