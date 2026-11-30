@@ -283,18 +283,19 @@ var MAKERS = {
     return { pairs: ps.map(function (c) { return [{ toks: c.toks, key: c.k }, { toks: [{ g: { f: c.f } }], key: c.k }]; }), traps: tr.map(function (c) { return { toks: [{ g: { f: c.f } }], key: 'T' + c.k }; }) };
   },
   finite: function () {
-    var dens = [2, 4, 5, 8, 10, 20, 25, 40, 16, 50];
-    function dec(p, q) { var v = p / q, s = v.toFixed(4).replace(/0+$/, '').replace(/\.$/, ''); return s; }
-    var ps = pickDistinct(PAIRS, function () { var q = dens[rint(0, dens.length - 1)], p = rint(1, 3 * q - 1); if (gcd(p, q) !== 1 || p % q === 0) return null; return { p: p, q: q, d: dec(p, q) }; }, function (v) { return v.d; });
+    // 암산으로 할 수 있게: 1보다 작은 분수, 분모 2·4·5·8·10·20·25·50, 소수 셋째 자리까지
+    var dens = [2, 4, 5, 8, 10, 20, 25, 50];
+    function dec(p, q) { return (p / q).toFixed(3).replace(/0+$/, '').replace(/\.$/, ''); }
+    var ps = pickDistinct(PAIRS, function () { var q = dens[rint(0, dens.length - 1)], p = rint(1, q - 1); if (gcd(p, q) !== 1) return null; if (q === 50 && p > 9) return null; return { p: p, q: q, d: dec(p, q) }; }, function (v) { return v.d; });
     var used = ps.map(function (v) { return v.d; });
     var tr = pickDistinct(TRAPS, function () {
-      var b = ps[rint(0, ps.length - 1)], s = b.d, t;
-      var parts = s.split('.'), fr = parts[1] || '';
-      if (fr.length >= 3) t = (Math.round(parseFloat(s) * 100) / 100).toFixed(2);           // 0.375 → 0.38
-      else if (fr.length === 2) t = parts[0] + '.' + fr[1] + fr[0];                         // 0.25 → 0.52
-      else t = parts[0] + '.' + fr + '5';                                                    // 0.5 → 0.55
-      if (rint(0, 2) === 0) t = (parseFloat(s) + 0.1).toFixed(Math.max(1, fr.length)).replace(/0+$/, '');
-      if (!t || t === s || /\.$/.test(t) || used.indexOf(t) >= 0) return null; return t;
+      var b = ps[rint(0, ps.length - 1)], s = b.d, fr = s.split('.')[1] || '', t;
+      var w = rint(0, 2);
+      if (w === 0 && fr.length >= 2) t = '0.' + fr[1] + fr[0] + fr.slice(2);                 // 0.25 → 0.52
+      else if (w === 1) t = '0.' + String(b.p) + (String(b.p).length < fr.length ? '' : '');    // 3/4 → 0.3 (분자를 그대로 쓰는 실수)
+      else t = '0.' + String(b.q % 10 === 0 ? b.q / 10 : b.q);                                // 1/4 → 0.4 (분모를 쓰는 실수)
+      if (rint(0, 4) === 0) t = '0.' + rint(1, 9) + (rint(0, 1) ? rint(1, 9) : '');               // 가끔은 그냥 비슷한 소수
+      t = t.replace(/0+$/, ''); if (t === '0.' || t === s || used.indexOf(t) >= 0) return null; return t;
     }, function (v) { return v; });
     return { pairs: ps.map(function (v) { return [{ toks: [{ f: [String(v.p), String(v.q)] }], key: v.d }, { toks: [v.d], key: v.d }]; }), traps: tr.map(function (t) { return { toks: [t], key: 'T' + t }; }) };
   },
@@ -395,6 +396,7 @@ function layout() {
   var land = window.innerWidth >= window.innerHeight;
   G.ui.grid.style.gridTemplateColumns = 'repeat(' + (land ? 5 : 3) + ', minmax(0, 1fr))';
   G.ui.game.classList.toggle('portrait', !land);
+  if (G.ui.grid.children.length) fitCards();
 }
 function score() {
   var s = G.found * PAIR_POINTS - G.wrong * WRONG_PENALTY;
@@ -414,6 +416,14 @@ function nextRound() {
     b.setAttribute('aria-label', tokText(c.toks)); b.dataset.k = c.key;
     b.addEventListener('click', function () { tap(b, c); });
     u.grid.appendChild(b);
+  });
+  fitCards();
+}
+function fitCards() { // 식이 카드보다 길면 글자를 줄여서 다 보이게
+  Array.prototype.forEach.call(G.ui.grid.querySelectorAll('.mc:not(.gcard)'), function (b) {
+    var mi = b.firstChild; mi.style.fontSize = '';
+    var size = parseFloat(getComputedStyle(b).fontSize), guard = 0;
+    while (mi.scrollWidth > b.clientWidth - 10 && size > 10 && guard++ < 40) { size -= 1; mi.style.fontSize = size + 'px'; }
   });
 }
 function tap(b, c) {
