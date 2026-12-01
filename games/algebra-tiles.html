@@ -68,18 +68,22 @@
   .board .pt{cursor:grab}
   #at .right{display:flex;flex-direction:column;gap:clamp(4px,1.2vh,10px)}
   .poly{text-align:center;font-size:clamp(22px,5.5vh,34px);font-weight:800;color:var(--c-primary);font-family:'Times New Roman',serif;font-style:italic}
-  .traylab{font-size:13px;font-weight:700;color:var(--c-text-2)}
   .tray3{display:flex;flex-direction:column;gap:8px;background:var(--c-bg);border-radius:12px;padding:10px}
-  .tt{display:flex;align-items:center;gap:10px;cursor:grab;touch-action:none;user-select:none}
+  .tt{display:flex;align-items:center;gap:10px;touch-action:none;user-select:none}
   .tt.empty{opacity:.35;cursor:default}
   .tt .ic{display:flex;align-items:center;justify-content:center;font-family:'Times New Roman',serif;font-style:italic;font-weight:700;border-radius:4px}
-  .tt.t-X2 .ic{width:46px;height:46px;background:#EEEDFE;border:2px solid #534AB7;color:#3C3489;font-size:20px}
-  .tt.t-X .ic{width:46px;height:16px;background:#E1F5EE;border:2px solid #0F6E56;color:#085041;font-size:13px}
-  .tt.t-ONE .ic{width:16px;height:16px;background:#F5B94A;border:2px solid #854F0B;color:#633806;font-size:11px;margin-right:30px}
+  .tt .ic.sq{width:44px;height:44px;background:#EEEDFE;border:2px solid #534AB7;color:#3C3489;font-size:20px;cursor:grab}
+  .tt .ic.h{width:44px;height:16px;background:#E1F5EE;border:2px solid #0F6E56;color:#085041;font-size:13px;cursor:grab}
+  .tt .ic.v{width:16px;height:44px;background:#E1F5EE;border:2px solid #0F6E56;color:#085041;font-size:13px;cursor:grab}
+  .tt .ic.one{width:16px;height:16px;background:#F5B94A;border:2px solid #854F0B;color:#633806;font-size:11px}
+  .tt .or{font-size:12px;color:var(--c-text-2);font-weight:600}
+  .guide3{background:var(--c-primary-tint);border-radius:12px;padding:8px 10px}
+  .guide3 .g1{font-size:14px;font-weight:800;color:var(--c-primary)}
+  .guide3 .g2{margin:4px 0 0;padding-left:18px;font-size:12.5px;color:var(--c-text);line-height:1.45}
   .tt .cnt{font-size:18px}
   .ghost3{position:fixed;z-index:60;pointer-events:none;opacity:.85;border-radius:4px;box-shadow:0 4px 12px rgba(0,0,0,.2)}
   .ghost3.t-X2{background:#EEEDFE;border:2px solid #534AB7}
-  .ghost3.t-X{background:#E1F5EE;border:2px solid #0F6E56}
+  .ghost3.t-XH,.ghost3.t-XV,.ghost3.t-X{background:#E1F5EE;border:2px solid #0F6E56}
   .ghost3.t-ONE{background:#F5B94A;border:2px solid #854F0B}
   .mv{height:clamp(34px,7vh,44px);border:2px solid var(--c-border-strong);border-radius:10px;background:#fff;font-size:14px;font-weight:800;color:var(--c-text);cursor:pointer}
   #at .info{font-size:13px;font-weight:600;color:var(--c-text-2)}
@@ -275,7 +279,12 @@ function startGame() {
   lf.appendChild(top); lf.appendChild(bar); lf.appendChild(boardBox);
   var poly = el('div', 'poly'), tray = el('div', 'tray3'), info = el('div', 'info'), gain = el('div', 'gain');
   var clr = el('button', 'mv', '모두 바구니로'); clr.type = 'button'; clr.addEventListener('click', function () { if (!G.busy) { G.tiles = []; draw(); } });
-  rt.appendChild(poly); rt.appendChild(el('div', 'traylab', '바구니 (끌어서 판에 놓아요)')); rt.appendChild(tray); rt.appendChild(clr); rt.appendChild(info); rt.appendChild(gain);
+  var guide = el('div', 'guide3');
+  guide.appendChild(el('div', 'g1', '목표 · 막대를 모두 써서 직사각형 만들기'));
+  var gl = el('ul', 'g2');
+  ['x², x 막대: 바구니에서 끌어서 판에 놓기', '1 막대: 빈 칸을 누르거나 문지르기', '빼기: 놓은 막대를 판 밖으로 끌기'].forEach(function (t) { gl.appendChild(el('li', '', t)); });
+  guide.appendChild(gl);
+  rt.appendChild(poly); rt.appendChild(guide); rt.appendChild(tray); rt.appendChild(clr); rt.appendChild(info); rt.appendChild(gain);
   game.appendChild(lf); game.appendChild(rt);
   var svg = sv('svg', { viewBox: '-0.6 -0.9 ' + (N + 1.2) + ' ' + (N + 1.5), 'class': 'board' });
   boardBox.appendChild(svg);
@@ -315,13 +324,19 @@ function draw(result) {
   // 바구니
   u.tray.innerHTML = '';
   [['X2', 'x²'], ['X', 'x'], ['ONE', '1']].forEach(function (p) {
-    var n = left(p[0]), b = el('div', 'tt t-' + p[0] + (n ? '' : ' empty'));
-    var ic = el('span', 'ic'); ic.textContent = p[1]; b.appendChild(ic); b.appendChild(el('b', 'cnt', '× ' + n));
-    if (n) b.addEventListener('pointerdown', function (ev) { startDrag(ev, p[0] === 'X' ? 'XH' : p[0], null); });
-    u.tray.appendChild(b);
+    var n = left(p[0]), row = el('div', 'tt' + (n ? '' : ' empty'));
+    if (p[0] === 'X') { // 가로·세로 중 놓고 싶은 모양을 끌어요
+      [['XH', 'h'], ['XV', 'v']].forEach(function (o) { var ic = el('span', 'ic ' + o[1]); ic.textContent = 'x'; if (n) ic.addEventListener('pointerdown', function (ev) { startDrag(ev, o[0], null); }); row.appendChild(ic); });
+      row.appendChild(el('b', 'cnt', '× ' + n)); row.appendChild(el('span', 'or', '가로 또는 세로'));
+    } else {
+      var ic = el('span', 'ic ' + (p[0] === 'X2' ? 'sq' : 'one')); ic.textContent = p[1]; row.appendChild(ic); row.appendChild(el('b', 'cnt', '× ' + n));
+      if (p[0] === 'ONE') row.appendChild(el('span', 'or', '빈 칸을 눌러요'));
+      if (n && p[0] === 'X2') ic.addEventListener('pointerdown', function (ev) { startDrag(ev, 'X2', null); });
+    }
+    u.tray.appendChild(row);
   });
   var allIn = !left('X2') && !left('X') && !left('ONE');
-  u.info.textContent = allIn ? '' : '남은 막대: x² ' + left('X2') + ' · x ' + left('X') + ' · 1 ' + left('ONE');
+  u.info.textContent = '';
   if (!result && allIn && !G.busy) {
     var j = judge();
     if (j && j.ok) win(j);
