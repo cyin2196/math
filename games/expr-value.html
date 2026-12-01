@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>식의 값 풍선 터뜨리기</title>
+<style>
+  :root{--c-primary:#1E3A8A;--c-primary-tint:#EEF2FB;--c-accent:#B45309;--c-accent-strong:#92400E;--c-accent-tint:#FEF3E2;--c-bg:#F5F6F8;--c-border:#E3E6EC;--c-border-strong:#D4D9E2;--c-text:#1A1F2B;--c-text-2:#566072;--c-danger:#B42318;--c-danger-tint:#FEF3F2;--c-success:#067647;--c-success-tint:#ECFDF3;--c-grid:#D9DEE7;--c-axis:#4B5565;--c-hint:#2563EB}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;color:var(--c-text);background:#fff;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  button{font-family:inherit}
+  .center{height:100%;display:flex;align-items:center;justify-content:center;padding:16px}
+  .card{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;text-align:center}
+  h1{font-size:28px;margin:0}
+  .muted{color:var(--c-text-2)}
+  .rules{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:17px;line-height:1.5}
+  .rules li{background:var(--c-bg);border-radius:12px;padding:10px 14px}
+  .btn{min-height:56px;padding:0 36px;border:0;border-radius:12px;background:var(--c-primary);color:#fff;font-size:19px;font-weight:700;cursor:pointer;align-self:center;touch-action:manipulation}
+  .btn:disabled{background:#E9ECF1;color:#6B7485;cursor:default}
+  .btn.ghost{background:#fff;color:var(--c-primary);border:2px solid var(--c-border-strong)}
+
+  /* 게임 화면: 가로로 넓으면 좌표평면 왼쪽 + 정보 오른쪽, 좁으면 위아래 */
+  #game{height:100%;display:flex;align-items:center;justify-content:center;gap:20px;padding:12px}
+  #game.portrait{flex-direction:column;gap:10px}
+  .panel{display:flex;flex-direction:column;gap:14px;width:260px}
+  #game.portrait .panel{width:100%;max-width:560px;gap:8px;order:-1}
+  .top{display:flex;justify-content:space-between;font-weight:700;color:var(--c-text-2);font-size:16px}
+  .prompt{font-size:20px;font-weight:600;line-height:1.3;text-align:center}
+  .prompt b{display:block;font-size:44px;font-weight:800;color:var(--c-primary);letter-spacing:.5px;white-space:nowrap}
+  #game.portrait .prompt b{display:inline;font-size:34px}
+  .timebar{height:10px;border-radius:5px;background:var(--c-bg);overflow:hidden}
+  .timebar i{display:block;height:100%;width:100%;background:var(--c-primary);transform-origin:left;border-radius:5px}
+  .timebar.low i{background:var(--c-accent)}
+  .gain{min-height:32px;font-size:24px;font-weight:800;text-align:center;color:var(--c-success)}
+  .gain.miss{color:var(--c-danger);font-size:18px}
+  .board{position:relative;flex:none}
+  .board svg{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  .shake{animation:shake .3s}
+  @keyframes shake{0%,100%{transform:none}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+  .count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:800;color:var(--c-primary);background:rgba(255,255,255,.75);pointer-events:none}
+
+  .score{font-size:56px;font-weight:800;color:var(--c-primary);line-height:1}
+  .stats{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+  .stat{background:var(--c-bg);border-radius:12px;padding:10px 16px;min-width:110px}
+  .stat div{font-size:13px;color:var(--c-text-2)} .stat b{font-size:20px}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  th,td{padding:6px 8px;border-bottom:1px solid var(--c-border);text-align:center}
+  th{color:var(--c-text-2);font-weight:600}
+  td.zero{color:var(--c-danger)}
+  .endscroll{height:100%;overflow:auto;display:block}
+  .endscroll .card{margin:8px auto 24px}
+  #practice{position:fixed;right:8px;bottom:8px;font-size:12px;font-weight:600;background:var(--c-accent-tint);color:var(--c-accent-strong);padding:4px 8px;border-radius:6px;display:none}
+  .eq{display:inline-flex;align-items:center;gap:.22em;font-size:34px;font-weight:800;color:var(--c-primary);white-space:nowrap;font-family:'Times New Roman',serif;font-style:italic}
+  .eq .op{font-style:normal;font-family:inherit}
+  .eq .n{font-style:normal}
+  .eq sup{font-size:.55em;align-self:flex-start;margin-top:.1em}
+  .eq .term{display:inline-flex;align-items:center;gap:.04em}
+  .eq .term .op{margin:0 .08em}
+  .fr{display:inline-flex;flex-direction:column;align-items:center;font-size:.62em;line-height:1.05;font-style:normal;vertical-align:middle}
+  .fr span:first-child{border-bottom:2px solid currentColor;padding:0 .12em}
+  .eqwrap{text-align:center;min-height:52px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700}
+  #vg{height:100%;display:flex;flex-direction:column;padding:10px 16px 0;gap:4px;max-width:900px;margin:0 auto}
+  .vhead{text-align:center;line-height:1.25}
+  .vhead .given{font-size:clamp(17px,4.2vh,24px);font-weight:800;color:var(--c-primary);font-family:'Times New Roman',serif;font-style:italic}
+  .vhead .expr{font-size:clamp(17px,4vh,22px);font-weight:700;color:var(--c-text-2)}
+  .vhead .expr b{font-size:clamp(28px,8vh,46px);font-weight:900;color:var(--c-text);font-family:'Times New Roman',serif;font-style:italic}
+  #vg .gain{min-height:28px;font-size:clamp(16px,3.8vh,22px)}
+  #vg .gain.miss{font-size:clamp(14px,3.2vh,18px)}
+  .field{position:relative;flex:1;min-height:0;overflow:hidden;border-radius:16px 16px 0 0;background:linear-gradient(#E0F2FE,#F0F9FF)}
+  .balloon{position:absolute;left:0;top:0;border:0;padding:0;cursor:pointer;background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.55),transparent 34%),var(--bc);border-radius:50% 50% 48% 48%/55% 55% 45% 45%;box-shadow:inset -6px -8px 0 rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center;touch-action:none;will-change:transform}
+  .balloon .bv{color:#fff;font-weight:900;text-shadow:0 2px 0 rgba(0,0,0,.25);pointer-events:none}
+  .balloon .str{position:absolute;left:50%;top:100%;width:2px;height:28px;background:#94A3B8;pointer-events:none}
+  .balloon.pop{animation:pop .25s forwards;pointer-events:none}
+  .balloon.bad{animation:popbad .35s forwards}
+  .balloon.fade{opacity:.25;transition:opacity .3s;pointer-events:none}
+  @keyframes pop{to{opacity:0;scale:1.5}}
+  @keyframes popbad{30%{scale:.85}to{opacity:0;scale:.4}}
+
+  @media (prefers-reduced-motion:reduce){.shake{animation:none}}
+</style>
+</head>
+<body>
+<div id="screen" style="height:100%"></div>
+<div id="practice">연습 모드 · 기록되지 않아요</div>
+
+<script>
+/* ==================== 설정 ==================== */
+var GAME_ID = 'expr-value';
+var TITLE = '식의 값 풍선 터뜨리기';
+var SCORE_TYPE = 'high';
+var QUESTION_COUNT = 10;
+var MAX_PER_Q = 100;
+var FULL_SEC = 3;          // 이 시간 안에 터뜨리면 100점
+var DROP_PER_SEC = 10;     // 그 뒤 1초마다 줄어드는 점수
+var MIN_SCORE = 40;
+var WRONG_PENALTY = 25;    // 틀린 풍선 하나마다
+var RISE_SEC = 10;         // 풍선이 아래에서 위로 다 올라가는 시간
+var RANGE = 10;
+
+/* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
+var MLP = (function () {
+  var params = new URLSearchParams(location.search), mode = params.get('mode') || null, playId = params.get('playId') || null;
+  var started = false, sent = false, startFns = [], inFrame = window.parent !== window;
+  function begin(m) {
+    if (started) return; started = true; mode = m || mode || 'practice';
+    if (mode === 'practice' && !inFrame) document.getElementById('practice').style.display = 'block';
+    startFns.forEach(function (f) { f(mode); });
+  }
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent) return;
+    var d = e.data; if (!d || d.source !== 'mlp-host' || d.type !== 'init') return;
+    if (d.playId) playId = d.playId;
+    begin(d.mode);
+  });
+  if (inFrame) window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'ready', gameId: GAME_ID }, '*');
+  setTimeout(function () { if (!started && !inFrame) begin('practice'); }, 2000);
+  return {
+    isPractice: function () { return mode === 'practice' || !inFrame; },
+    onStart: function (fn) { if (started) fn(mode); else startFns.push(fn); },
+    sendResult: function (r) {
+      if (sent) return; sent = true;
+      if (!inFrame) return;
+      window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'result', gameId: GAME_ID, playId: playId, completed: true,
+        score: Number(r.score) || 0, correctCount: r.correctCount | 0, totalCount: r.totalCount | 0, wrongCount: r.wrongCount | 0 }, '*');
+    }
+  };
+})();
+
+/* ==================== 도우미 ==================== */
+var screen = document.getElementById('screen');
+var SVGNS = 'http://www.w3.org/2000/svg';
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function sv(tag, attrs, parent) { var e = document.createElementNS(SVGNS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function rint(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+function nz(r) { var v = 0; while (v === 0) v = rint(-r, r); return v; }
+function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function num(n) { return n < 0 ? '−' + (-n) : String(n); }   // 빼기 기호는 '−'로
+function pt(p) { return '(' + num(p.x) + ', ' + num(p.y) + ')'; }
+
+/* ==================== 좌표평면 (두 좌표 게임 공통) ==================== */
+/* makePlane(onPick): 좌표평면 SVG를 만들고, 손가락을 떼면 가장 가까운 격자점으로 onPick({x, y})를 부름 */
+function makePlane(onPick) {
+  var R = RANGE, M = 1.4; // 바깥 여백(눈금 숫자 자리)
+  var svg = sv('svg', { viewBox: (-R - M) + ' ' + (-R - M) + ' ' + (2 * (R + M)) + ' ' + (2 * (R + M)), role: 'img', 'aria-label': '좌표평면' });
+  var g = sv('g', {}, svg);
+  for (var i = -R; i <= R; i++) {
+    if (i === 0) continue;
+    sv('line', { x1: i, y1: -R, x2: i, y2: R, stroke: 'var(--c-grid)', 'stroke-width': i % 5 === 0 ? 0.07 : 0.04 }, g);
+    sv('line', { x1: -R, y1: i, x2: R, y2: i, stroke: 'var(--c-grid)', 'stroke-width': i % 5 === 0 ? 0.07 : 0.04 }, g);
+  }
+  // 축 (화살표 머리 포함)
+  sv('line', { x1: -R - 0.6, y1: 0, x2: R + 0.6, y2: 0, stroke: 'var(--c-axis)', 'stroke-width': 0.09 }, g);
+  sv('line', { x1: 0, y1: R + 0.6, x2: 0, y2: -R - 0.6, stroke: 'var(--c-axis)', 'stroke-width': 0.09 }, g);
+  sv('path', { d: 'M' + (R + 0.95) + ' 0 L' + (R + 0.45) + ' -0.28 L' + (R + 0.45) + ' 0.28 Z', fill: 'var(--c-axis)' }, g);
+  sv('path', { d: 'M0 ' + (-R - 0.95) + ' L-0.28 ' + (-R - 0.45) + ' L0.28 ' + (-R - 0.45) + ' Z', fill: 'var(--c-axis)' }, g);
+  function label(x, y, t, anchor) { var e = sv('text', { x: x, y: y, 'font-size': 0.62, 'text-anchor': anchor || 'middle', fill: 'var(--c-text-2)', 'font-weight': 600 }, g); e.textContent = t; }
+  [-10, -5, 5, 10].forEach(function (v) { if (Math.abs(v) <= R) { label(v, 0.95, num(v)); label(-0.35, -v + 0.22, num(v), 'end'); } });
+  label(-0.4, 0.85, 'O', 'end');
+  label(R + 0.9, 0.95, 'x'); label(0.55, -R - 0.55, 'y', 'start');
+
+  var marks = sv('g', {}, svg), live = sv('g', {}, svg);
+  var ring = sv('circle', { r: 0.55, fill: 'none', stroke: 'var(--c-hint)', 'stroke-width': 0.1, 'stroke-dasharray': '0.22 0.14', visibility: 'hidden' }, live);
+  var cur = null, down = false, enabled = true;
+
+  function toGrid(ev) {
+    var p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY;
+    var m = svg.getScreenCTM(); if (!m) return null;
+    var q = p.matrixTransform(m.inverse()), x = Math.round(q.x), y = -Math.round(q.y);
+    if (Math.abs(q.x) > R + 0.5 || Math.abs(q.y) > R + 0.5) return null; // 좌표평면 밖
+    return { x: x, y: y };
+  }
+  function show(p) { cur = p; if (p) { ring.setAttribute('cx', p.x); ring.setAttribute('cy', -p.y); ring.setAttribute('visibility', 'visible'); } else ring.setAttribute('visibility', 'hidden'); }
+  svg.addEventListener('pointerdown', function (ev) { if (!enabled) return; ev.preventDefault(); down = true; try { svg.setPointerCapture(ev.pointerId); } catch (e) { } show(toGrid(ev)); });
+  svg.addEventListener('pointermove', function (ev) { if (down) show(toGrid(ev)); });
+  svg.addEventListener('pointerup', function (ev) { if (!down) return; down = false; var p = toGrid(ev); show(null); if (p && enabled) onPick(p); });
+  svg.addEventListener('pointercancel', function () { down = false; show(null); });
+  svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  return {
+    svg: svg,
+    enable: function (v) { enabled = v; if (!v) { down = false; show(null); } },
+    dot: function (p, color, r) { return sv('circle', { cx: p.x, cy: -p.y, r: r || 0.36, fill: color }, marks); },
+    cross: function (p) { var s = 0.42, gg = sv('g', { stroke: 'var(--c-danger)', 'stroke-width': 0.16, 'stroke-linecap': 'round' }, marks); sv('line', { x1: p.x - s, y1: -p.y - s, x2: p.x + s, y2: -p.y + s }, gg); sv('line', { x1: p.x - s, y1: -p.y + s, x2: p.x + s, y2: -p.y - s }, gg); return gg; },
+    line: function (a, b, color) { // 두 점을 지나는 직선을 좌표평면 끝까지
+      var dx = b.x - a.x, dy = b.y - a.y, t1 = -1e9, t2 = 1e9;
+      [[dx, a.x], [dy, a.y]].forEach(function (d) { if (d[0] === 0) return; var ta = (-R - d[1]) / d[0], tb = (R - d[1]) / d[0]; t1 = Math.max(t1, Math.min(ta, tb)); t2 = Math.min(t2, Math.max(ta, tb)); });
+      return sv('line', { x1: a.x + dx * t1, y1: -(a.y + dy * t1), x2: a.x + dx * t2, y2: -(a.y + dy * t2), stroke: color, 'stroke-width': 0.14, 'stroke-linecap': 'round' }, marks);
+    },
+    remove: function (node) { if (node && node.parentNode) node.parentNode.removeChild(node); },
+    clear: function () { while (marks.firstChild) marks.removeChild(marks.firstChild); }
+  };
+}
+
+/* ==================== 문제 ==================== */
+// 식은 항의 목록:  {c: 계수, v: 'a' | 'a2' | 'x' | 'y' | 'xy' | 'x2' | 'y2' | '1'}
+// 값은 분수까지 다루도록 [분자, 분모]
+function F(n, d) { d = d || 1; if (d < 0) { n = -n; d = -d; } var g = gcd(Math.abs(n), d) || 1; return [n / g, d / g]; }
+function gcd(a, b) { while (b) { var t = a % b; a = b; b = t; } return a; }
+function fadd(p, q) { return F(p[0] * q[1] + q[0] * p[1], p[1] * q[1]); }
+function fmul(p, q) { return F(p[0] * q[0], p[1] * q[1]); }
+function fstr(p) { return p[1] === 1 ? num(p[0]) : (p[0] < 0 ? '−' : '') + Math.abs(p[0]) + '/' + p[1]; }
+function feq(p, q) { return p[0] === q[0] && p[1] === q[1]; }
+
+var VNAME = { a: 'a', a2: 'a²', x: 'x', y: 'y', xy: 'xy', x2: 'x²', y2: 'y²', '1': '' };
+function exprText(terms) {
+  var s = '';
+  terms.forEach(function (t, i) {
+    var a = Math.abs(t.c), sign = t.c < 0 ? (i ? ' − ' : '−') : (i ? ' + ' : '');
+    s += sign + (t.v === '1' ? a : (a === 1 ? '' : a) + VNAME[t.v]);
+  });
+  return s;
+}
+// mode: 'ok' 바른 계산 · 'sq' (−2)²을 −4로 · 'neg' 음수의 부호를 빠뜨림 · 'div' 곱하기 대신 나누기
+function evalT(terms, vals, mode) {
+  var sum = F(0);
+  terms.forEach(function (t) {
+    var v;
+    function g(k) { var x = vals[k]; if (mode === 'neg' && x[0] < 0) x = [-x[0], x[1]]; return x; }
+    if (t.v === '1') v = F(1);
+    else if (t.v === 'a2' || t.v === 'x2' || t.v === 'y2') {
+      var b = g(t.v[0]); v = fmul(b, b);
+      if (mode === 'sq' && b[0] < 0) v = [-v[0], v[1]];
+    } else if (t.v === 'xy') v = fmul(g('x'), g('y'));
+    else v = g(t.v);
+    var c = F(t.c);
+    if (mode === 'div' && t.v !== '1' && v[0] !== 0) sum = fadd(sum, fmul(c, [v[1], v[0]]));
+    else sum = fadd(sum, fmul(c, v));
+  });
+  return sum;
+}
+function pick(a) { return a[rint(0, a.length - 1)]; }
+function T(c, v) { return { c: c, v: v }; }
+function nzr(a, b) { var v = 0; while (v === 0) v = rint(a, b); return v; }
+
+function makeOne(k) {
+  var vals, terms, given;
+  if (k < 3) {                          // 1~3: 양수 대입
+    var a = rint(2, 5); vals = { a: F(a) }; given = 'a = ' + a;
+    terms = pick([
+      function () { return [T(rint(2, 5), 'a'), T(nzr(-9, 9), '1')]; },
+      function () { return [T(rint(5, 15), '1'), T(-rint(2, 3), 'a')]; },
+      function () { return [T(1, 'a2'), T(nzr(-6, 6), '1')]; }
+    ])();
+  } else if (k < 6) {                   // 4~6: 음수 대입과 제곱
+    var a2 = -rint(2, 4); vals = { a: F(a2) }; given = 'a = ' + num(a2);
+    terms = pick([
+      function () { return [T(1, 'a2'), T(nzr(-6, 6), '1')]; },
+      function () { return [T(-1, 'a2'), T(rint(3, 9), '1')]; },
+      function () { return [T(rint(2, 4), 'a2'), T(nzr(-3, 3), 'a')]; },
+      function () { return [T(rint(1, 9), '1'), T(-rint(2, 5), 'a')]; }
+    ])();
+  } else if (k < 8) {                   // 7~8: 문자 두 개
+    var x = nzr(-4, 4), y = nzr(-4, 4); if (x > 0 && y > 0) y = -y;
+    vals = { x: F(x), y: F(y) }; given = 'x = ' + num(x) + ',  y = ' + num(y);
+    terms = pick([
+      function () { return [T(rint(2, 4), 'x'), T(-rint(1, 3), 'y')]; },
+      function () { return [T(1, 'xy'), T(nzr(-5, 5), '1')]; },
+      function () { return [T(1, 'x2'), T(nzr(-3, 3), 'y')]; },
+      function () { return [T(-2, 'xy'), T(1, 'y2')]; }
+    ])();
+  } else {                              // 9~10: 분수 대입 (답은 정수)
+    var d = pick([2, 3, 4]), sgn = pick([1, -1]); vals = { a: F(sgn, d) };
+    given = 'a = ' + (sgn < 0 ? '−' : '') + '1/' + d;
+    terms = pick([
+      function () { return [T(d * rint(1, 4), 'a'), T(nzr(-5, 5), '1')]; },
+      function () { return [T(d * d * rint(1, 2), 'a2'), T(nzr(-4, 4), '1')]; },
+      function () { return [T(rint(1, 6), '1'), T(-d * rint(1, 3), 'a')]; }
+    ])();
+  }
+  var ans = evalT(terms, vals, 'ok');
+  if (ans[1] !== 1 || Math.abs(ans[0]) > 40) return null;
+  var traps = [];
+  var hasFrac = Object.keys(vals).some(function (k) { return vals[k][1] > 1; });
+  (hasFrac ? ['sq', 'neg', 'div'] : ['sq', 'neg']).forEach(function (m) { var w = evalT(terms, vals, m); if (w[1] === 1 && Math.abs(w[0]) <= 60) traps.push(w[0]); });
+  traps.push(-ans[0]);
+  var opts = [];
+  shuffle(traps).forEach(function (w) { if (w !== ans[0] && opts.indexOf(w) < 0 && opts.length < 2) opts.push(w); });
+  var near = shuffle([1, -1, 2, -2, 3, -3, 4, -4]);
+  for (var i = 0; opts.length < 3; i++) { var w = ans[0] + near[i]; if (opts.indexOf(w) < 0) opts.push(w); }
+  return { given: given, terms: terms, _vals: vals, ans: ans[0], opts: shuffle(opts.concat([ans[0]])) };
+}
+function makeQuestions() {
+  var out = [], seen = {};
+  for (var k = 0; k < QUESTION_COUNT; k++) {
+    for (var t = 0; t < 300; t++) { var q = makeOne(k); if (q && !seen[q.given + exprText(q.terms)]) { seen[q.given + exprText(q.terms)] = 1; out.push(q); break; } }
+  }
+  return out;
+}
+function qScore(t) { return t <= FULL_SEC ? MAX_PER_Q : Math.max(MIN_SCORE, Math.round(MAX_PER_Q - DROP_PER_SEC * (t - FULL_SEC))); }
+
+/* ==================== 게임 ==================== */
+var G = null, COLORS = ['#EF4444', '#3B82F6', '#F59E0B', '#10B981', '#8B5CF6', '#EC4899'];
+function showStart() {
+  screen.innerHTML = '';
+  var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
+  card.appendChild(el('h1', '', TITLE));
+  var ul = el('ul', 'rules');
+  ['문자에 수를 넣어 식의 값을 구하고, 그 값이 적힌 풍선을 터뜨려요.', '빨리 터뜨릴수록 점수가 높아요. 틀린 풍선은 −' + WRONG_PENALTY + '점, 맞는 풍선이 위로 날아가 버리면 0점이에요.', '음수를 넣을 때는 괄호를 생각해요. a = −2이면 a² = (−2)² = 4'].forEach(function (t) { ul.appendChild(el('li', '', t)); });
+  card.appendChild(ul);
+  var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
+  b.addEventListener('click', startGame);
+  card.appendChild(b);
+  MLP.onStart(function () { b.disabled = false; });
+}
+function startGame() {
+  G = { qs: makeQuestions(), idx: 0, total: 0, wrongTotal: 0, log: [], busy: true, raf: 0 };
+  screen.innerHTML = '';
+  var game = el('div'); game.id = 'vg'; screen.appendChild(game);
+  var top = el('div', 'top'), qn = el('span'), sc = el('span');
+  top.appendChild(qn); top.appendChild(sc);
+  var head = el('div', 'vhead'), given = el('div', 'given'), expr = el('div', 'expr');
+  head.appendChild(given); head.appendChild(expr);
+  var gain = el('div', 'gain');
+  var field = el('div', 'field');
+  game.appendChild(top); game.appendChild(head); game.appendChild(gain); game.appendChild(field);
+  G.ui = { game: game, qn: qn, sc: sc, given: given, expr: expr, gain: gain, field: field };
+  var cnt = el('div', 'count'), n = 3; field.appendChild(cnt); cnt.textContent = n;
+  sc.textContent = '0점'; qn.textContent = '1 / ' + QUESTION_COUNT; given.textContent = '준비!';
+  var iv = setInterval(function () { n--; if (n > 0) cnt.textContent = n; else { clearInterval(iv); field.removeChild(cnt); nextQuestion(); } }, 700);
+}
+function nextQuestion() {
+  var q = G.qs[G.idx], u = G.ui;
+  G.wrongThis = 0; G.busy = false;
+  u.qn.textContent = (G.idx + 1) + ' / ' + QUESTION_COUNT;
+  u.given.textContent = q.given + ' 일 때';
+  u.expr.innerHTML = ''; u.expr.appendChild(el('b', '', exprText(q.terms))); u.expr.appendChild(el('span', '', ' 의 값은?'));
+  u.gain.textContent = ''; u.gain.className = 'gain';
+  u.field.innerHTML = '';
+  var cols = shuffle([0, 1, 2, 3]), colors = shuffle(COLORS.slice());
+  G.balloons = q.opts.map(function (v, i) {
+    var b = el('button', 'balloon'); b.type = 'button';
+    b.style.setProperty('--bc', colors[i]);
+    b.appendChild(el('span', 'bv', num(v)));
+    b.appendChild(el('i', 'str'));
+    var o = { el: b, v: v, col: cols[i], delay: Math.random() * 0.6, wob: Math.random() * 6.28, gone: false };
+    b.addEventListener('pointerdown', function (e) { e.preventDefault(); hit(o); });
+    u.field.appendChild(b);
+    return o;
+  });
+  sizeBalloons();
+  G.t0 = performance.now(); tick();
+}
+function sizeBalloons() {
+  var f = G.ui.field, W = f.clientWidth, H = f.clientHeight;
+  var d = Math.floor(Math.max(56, Math.min(W / 4.6, H * 0.36, 130)));
+  G.bd = d; G.W = W; G.H = H;
+  G.balloons.forEach(function (o) { o.el.style.width = d + 'px'; o.el.style.height = Math.round(d * 1.18) + 'px'; o.el.style.fontSize = Math.round(d * (String(num(o.v)).length > 3 ? 0.28 : 0.34)) + 'px'; });
+}
+function tick() {
+  cancelAnimationFrame(G.raf);
+  if (G.busy) return;
+  var t = (performance.now() - G.t0) / 1000, W = G.W, H = G.H, d = G.bd, bh = d * 1.18 + 30;
+  var lost = false;
+  G.balloons.forEach(function (o) {
+    if (o.gone) return;
+    var p = Math.max(0, (t - o.delay) / RISE_SEC);             // 0 → 1
+    var y = H - p * (H + bh);                                    // 아래 밖 → 위 밖
+    var x = (W / 4) * (o.col + 0.5) - d / 2 + Math.sin(t * 1.6 + o.wob) * d * 0.08;
+    o.el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    if (y < -bh + 2 && o.v === G.qs[G.idx].ans) lost = true;
+  });
+  if (lost) { flyAway(); return; }
+  G.raf = requestAnimationFrame(tick);
+}
+function hit(o) {
+  if (G.busy || o.gone) return;
+  var q = G.qs[G.idx], u = G.ui;
+  o.gone = true; o.el.classList.add('pop');
+  if (o.v === q.ans) {
+    G.busy = true; cancelAnimationFrame(G.raf);
+    var sec = (performance.now() - G.t0) / 1000, s = Math.max(0, qScore(sec) - WRONG_PENALTY * G.wrongThis);
+    G.total += s; G.log.push({ q: q, sec: sec, wrong: G.wrongThis, score: s, ok: true });
+    u.sc.textContent = G.total + '점'; u.gain.className = 'gain'; u.gain.textContent = '펑! 정답 ' + num(q.ans) + ' · +' + s;
+    G.balloons.forEach(function (b) { if (!b.gone) b.el.classList.add('fade'); });
+    setTimeout(advance, 1100);
+  } else {
+    G.wrongThis++; G.wrongTotal++;
+    o.el.classList.add('bad');
+    u.gain.className = 'gain miss'; u.gain.textContent = num(o.v) + '은(는) 아니에요 · −' + WRONG_PENALTY + '점' + trapHint(q, o.v);
+  }
+}
+function trapHint(q, v) {
+  var vals = valsOf(q), hasFrac = Object.keys(vals).some(function (k) { return vals[k][1] > 1; });
+  function is(m) { var w = evalT(q.terms, vals, m); return w[1] === 1 && w[0] === v; }
+  if (is('sq')) return ' · 음수의 제곱은 양수!';
+  if (is('neg')) return ' · 음수는 괄호를 씌워 넣어요';
+  if (hasFrac && is('div')) return ' · 계수와 수는 곱해요';
+  return '';
+}
+function valsOf(q) {   // 문제 문장에서 다시 읽지 않도록 저장
+  return q._vals;
+}
+function flyAway() {
+  var q = G.qs[G.idx], u = G.ui;
+  G.busy = true;
+  G.log.push({ q: q, sec: RISE_SEC, wrong: G.wrongThis, score: 0, ok: false });
+  u.gain.className = 'gain miss'; u.gain.textContent = '정답 풍선이 날아갔어요 · 답은 ' + num(q.ans);
+  setTimeout(advance, 1800);
+}
+function advance() { G.idx++; if (G.idx < G.qs.length) nextQuestion(); else showEnd(); }
+function showEnd() {
+  var okN = G.log.filter(function (l) { return l.ok; }).length;
+  MLP.sendResult({ score: G.total, correctCount: okN, totalCount: QUESTION_COUNT, wrongCount: G.wrongTotal });
+  screen.innerHTML = '';
+  var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
+  card.appendChild(el('h1', '', '풍선을 다 터뜨렸어요!'));
+  card.appendChild(el('div', 'score', G.total + '점'));
+  var stats = el('div', 'stats');
+  [['맞힌 문제', okN + ' / ' + QUESTION_COUNT], ['틀린 풍선', G.wrongTotal + '개']].forEach(function (s) { var d = el('div', 'stat'); d.appendChild(el('div', '', s[0])); d.appendChild(el('b', '', s[1])); stats.appendChild(d); });
+  card.appendChild(stats);
+  if (MLP.isPractice()) card.appendChild(el('p', 'muted', '연습 모드라 기록되지 않아요'));
+  var tb = el('table'), hr = el('tr');
+  ['문제', '조건', '식', '값', '점수'].forEach(function (t) { hr.appendChild(el('th', '', t)); }); tb.appendChild(hr);
+  G.log.forEach(function (l, i) {
+    var tr = el('tr');
+    tr.appendChild(el('td', '', String(i + 1))); tr.appendChild(el('td', '', l.q.given)); tr.appendChild(el('td', '', exprText(l.q.terms)));
+    tr.appendChild(el('td', '', num(l.q.ans))); tr.appendChild(el('td', l.score ? '' : 'zero', String(l.score))); tb.appendChild(tr);
+  });
+  card.appendChild(tb);
+  if (MLP.isPractice() && window.parent === window) { var b = el('button', 'btn', '다시 하기'); b.type = 'button'; b.addEventListener('click', function () { location.reload(); }); card.appendChild(b); }
+}
+window.addEventListener('resize', function () { if (G && G.balloons && !G.busy) sizeBalloons(); });
+
+showStart();
+</script>
+</body>
+</html>

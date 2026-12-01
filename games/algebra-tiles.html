@@ -63,7 +63,7 @@
   #at{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:clamp(12px,3vw,24px);align-items:center;padding:clamp(6px,1.6vh,14px) 14px;max-width:1100px;margin:0 auto}
   #at .left{display:flex;flex-direction:column;gap:clamp(4px,1vh,8px);min-width:0;height:100%;justify-content:center}
   .boardbox{display:flex;justify-content:center;min-height:0;flex:1}
-  .boardbox .board{height:100%;max-height:calc(100vh - 70px);width:auto;max-width:100%;aspect-ratio:1/1;display:block;touch-action:none;user-select:none}
+  .boardbox .board{height:100%;max-height:calc(100vh - 115px);width:auto;max-width:100%;aspect-ratio:1/1;display:block;touch-action:none;user-select:none}
   .boardbox.done .board{filter:drop-shadow(0 0 6px rgba(6,118,71,.45))}
   .board .pt{cursor:grab}
   #at .right{display:flex;flex-direction:column;gap:clamp(4px,1.2vh,10px)}
@@ -89,6 +89,8 @@
   #at .info{font-size:13px;font-weight:600;color:var(--c-text-2)}
   #at .gain{min-height:3.9em;font-size:clamp(13px,2.8vh,16px);line-height:1.35}
   @media (max-aspect-ratio: 1/1){#at{grid-template-columns:1fr;align-content:start}#at .left{height:auto}.boardbox .board{height:auto;width:100%;max-height:58vh}}
+  .goalbig{text-align:center;font-size:clamp(17px,4.4vh,26px);font-weight:900;color:var(--c-primary);background:var(--c-primary-tint);border-radius:12px;padding:clamp(3px,0.8vh,8px) 12px}
+  .guide3 .g2{margin:0}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -276,11 +278,11 @@ function startGame() {
   top.appendChild(qn); top.appendChild(tm); top.appendChild(sc);
   var bar = el('div', 'timebar'), barIn = el('i'); bar.appendChild(barIn);
   var boardBox = el('div', 'boardbox');
-  lf.appendChild(top); lf.appendChild(bar); lf.appendChild(boardBox);
+  var goalBig = el('div', 'goalbig', '막대를 모두 써서 직사각형을 만드세요');
+  lf.appendChild(top); lf.appendChild(bar); lf.appendChild(goalBig); lf.appendChild(boardBox);
   var poly = el('div', 'poly'), tray = el('div', 'tray3'), info = el('div', 'info'), gain = el('div', 'gain');
   var clr = el('button', 'mv', '모두 바구니로'); clr.type = 'button'; clr.addEventListener('click', function () { if (!G.busy) { G.tiles = []; draw(); } });
   var guide = el('div', 'guide3');
-  guide.appendChild(el('div', 'g1', '목표 · 막대를 모두 써서 직사각형 만들기'));
   var gl = el('ul', 'g2');
   ['x², x 막대: 바구니에서 끌어서 판에 놓기', '1 막대: 빈 칸을 누르거나 문지르기', '빼기: 놓은 막대를 판 밖으로 끌기'].forEach(function (t) { gl.appendChild(el('li', '', t)); });
   guide.appendChild(gl);
