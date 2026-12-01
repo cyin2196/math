@@ -76,6 +76,12 @@
   .balloon.fade{opacity:.25;transition:opacity .3s;pointer-events:none}
   @keyframes pop{to{opacity:0;scale:1.5}}
   @keyframes popbad{30%{scale:.85}to{opacity:0;scale:.4}}
+  .levels{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:4px 0 12px}
+  .lv{min-width:110px;min-height:68px;border:2px solid var(--c-border-strong);border-radius:12px;background:#fff;font-size:22px;font-weight:800;color:var(--c-text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:manipulation}
+  .lv small{font-size:13px;font-weight:600;color:var(--c-text-2)}
+  .lv.on{border-color:var(--c-primary);background:var(--c-primary-tint);color:var(--c-primary)}
+  .fr{font-style:italic;display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;font-size:.62em;line-height:1.05;margin:0 .08em}
+  .fr>span:first-child{border-bottom:.09em solid currentColor;padding:0 .15em}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -90,12 +96,14 @@ var GAME_ID = 'expr-value';
 var TITLE = '식의 값 풍선 터뜨리기';
 var SCORE_TYPE = 'high';
 var QUESTION_COUNT = 10;
-var MAX_PER_Q = 100;
-var FULL_SEC = 3;          // 이 시간 안에 터뜨리면 100점
-var DROP_PER_SEC = 10;     // 그 뒤 1초마다 줄어드는 점수
-var MIN_SCORE = 40;
-var WRONG_PENALTY = 25;    // 틀린 풍선 하나마다
-var RISE_SEC = 10;         // 풍선이 아래에서 위로 다 올라가는 시간
+var LEVELS = {             // 난이도별 문제당 최고 점수 · 만점 시간 · 풍선이 다 올라가는 시간
+  easy:   { name: '하', max: 60,  full: 3, rise: 9 },
+  normal: { name: '중', max: 80,  full: 4, rise: 11 },
+  hard:   { name: '상', max: 100, full: 6, rise: 14 }
+};
+var DROP_RATE = 0.1;       // 만점 시간이 지나면 1초마다 최고 점수의 10%씩 줄어요
+var MIN_RATE = 0.4;        // 맞히기만 하면 최고 점수의 40%
+var WRONG_RATE = 0.25;     // 틀린 풍선 하나마다 최고 점수의 25%를 빼요
 var RANGE = 10;
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
@@ -202,14 +210,34 @@ function fmul(p, q) { return F(p[0] * q[0], p[1] * q[1]); }
 function fstr(p) { return p[1] === 1 ? num(p[0]) : (p[0] < 0 ? '−' : '') + Math.abs(p[0]) + '/' + p[1]; }
 function feq(p, q) { return p[0] === q[0] && p[1] === q[1]; }
 
-var VNAME = { a: 'a', a2: 'a²', x: 'x', y: 'y', xy: 'xy', x2: 'x²', y2: 'y²', '1': '' };
+var VNAME = { a: 'a', a2: 'a²', x: 'x', y: 'y', xy: 'xy', x2: 'x²', y2: 'y²', '1': '', inv: 'a' };
 function exprText(terms) {
   var s = '';
   terms.forEach(function (t, i) {
     var a = Math.abs(t.c), sign = t.c < 0 ? (i ? ' − ' : '−') : (i ? ' + ' : '');
-    s += sign + (t.v === '1' ? a : (a === 1 ? '' : a) + VNAME[t.v]);
+    s += sign + (t.v === '1' ? a : t.v === 'inv' ? a + '/a' : (a === 1 ? '' : a) + VNAME[t.v]);
   });
   return s;
+}
+function fracNode(n, d) { var f = el('span', 'fr'); f.appendChild(el('span', '', n)); f.appendChild(el('span', '', d)); return f; }
+function exprNode(terms) {           // 화면용: 6/a 를 세로 분수로
+  var w = el('span');
+  terms.forEach(function (t, i) {
+    var a = Math.abs(t.c), sign = t.c < 0 ? (i ? ' − ' : '−') : (i ? ' + ' : '');
+    if (t.v === 'inv') { w.appendChild(document.createTextNode(sign)); w.appendChild(fracNode(String(a), 'a')); }
+    else w.appendChild(document.createTextNode(sign + (t.v === '1' ? a : (a === 1 ? '' : a) + VNAME[t.v])));
+  });
+  return w;
+}
+function givenNode(q) {
+  var w = el('span');
+  q.givenParts.forEach(function (g, i) {
+    if (i) w.appendChild(document.createTextNode(',  '));
+    w.appendChild(document.createTextNode(g.k + ' = ' + (g.v[0] < 0 ? '−' : '')));
+    if (g.v[1] === 1) w.appendChild(document.createTextNode(String(Math.abs(g.v[0]))));
+    else w.appendChild(fracNode(String(Math.abs(g.v[0])), String(g.v[1])));
+  });
+  return w;
 }
 // mode: 'ok' 바른 계산 · 'sq' (−2)²을 −4로 · 'neg' 음수의 부호를 빠뜨림 · 'div' 곱하기 대신 나누기
 function evalT(terms, vals, mode) {
@@ -222,6 +250,7 @@ function evalT(terms, vals, mode) {
       var b = g(t.v[0]); v = fmul(b, b);
       if (mode === 'sq' && b[0] < 0) v = [-v[0], v[1]];
     } else if (t.v === 'xy') v = fmul(g('x'), g('y'));
+    else if (t.v === 'inv') { var b2 = g('a'); v = [b2[1], b2[0]]; v = F(v[0], v[1]); }
     else v = g(t.v);
     var c = F(t.c);
     if (mode === 'div' && t.v !== '1' && v[0] !== 0) sum = fadd(sum, fmul(c, [v[1], v[0]]));
@@ -233,78 +262,127 @@ function pick(a) { return a[rint(0, a.length - 1)]; }
 function T(c, v) { return { c: c, v: v }; }
 function nzr(a, b) { var v = 0; while (v === 0) v = rint(a, b); return v; }
 
-function makeOne(k) {
-  var vals, terms, given;
-  if (k < 3) {                          // 1~3: 양수 대입
-    var a = rint(2, 5); vals = { a: F(a) }; given = 'a = ' + a;
-    terms = pick([
-      function () { return [T(rint(2, 5), 'a'), T(nzr(-9, 9), '1')]; },
-      function () { return [T(rint(5, 15), '1'), T(-rint(2, 3), 'a')]; },
-      function () { return [T(1, 'a2'), T(nzr(-6, 6), '1')]; }
-    ])();
-  } else if (k < 6) {                   // 4~6: 음수 대입과 제곱
-    var a2 = -rint(2, 4); vals = { a: F(a2) }; given = 'a = ' + num(a2);
-    terms = pick([
-      function () { return [T(1, 'a2'), T(nzr(-6, 6), '1')]; },
-      function () { return [T(-1, 'a2'), T(rint(3, 9), '1')]; },
-      function () { return [T(rint(2, 4), 'a2'), T(nzr(-3, 3), 'a')]; },
-      function () { return [T(rint(1, 9), '1'), T(-rint(2, 5), 'a')]; }
-    ])();
-  } else if (k < 8) {                   // 7~8: 문자 두 개
-    var x = nzr(-4, 4), y = nzr(-4, 4); if (x > 0 && y > 0) y = -y;
-    vals = { x: F(x), y: F(y) }; given = 'x = ' + num(x) + ',  y = ' + num(y);
-    terms = pick([
-      function () { return [T(rint(2, 4), 'x'), T(-rint(1, 3), 'y')]; },
-      function () { return [T(1, 'xy'), T(nzr(-5, 5), '1')]; },
-      function () { return [T(1, 'x2'), T(nzr(-3, 3), 'y')]; },
-      function () { return [T(-2, 'xy'), T(1, 'y2')]; }
-    ])();
-  } else {                              // 9~10: 분수 대입 (답은 정수)
-    var d = pick([2, 3, 4]), sgn = pick([1, -1]); vals = { a: F(sgn, d) };
-    given = 'a = ' + (sgn < 0 ? '−' : '') + '1/' + d;
-    terms = pick([
-      function () { return [T(d * rint(1, 4), 'a'), T(nzr(-5, 5), '1')]; },
-      function () { return [T(d * d * rint(1, 2), 'a2'), T(nzr(-4, 4), '1')]; },
-      function () { return [T(rint(1, 6), '1'), T(-d * rint(1, 3), 'a')]; }
-    ])();
+function A(n, d) { return F(n, d || 1); }
+function gtext(vals) { return Object.keys(vals).map(function (k) { return k + ' = ' + fstr(vals[k]); }).join(',  '); }
+// 난이도는 수를 키우지 않고 '구조'로 올려요: 음수 → 제곱 → 문자 두 개 → 분수 → 항이 많은 식·분수 꼴(6/a)
+function makeOne(level, k) {
+  var vals, terms;
+  if (level === 'easy') {
+    if (k < 5) {                        // 양수 대입
+      vals = { a: A(rint(2, 5)) };
+      terms = pick([
+        function () { return [T(rint(2, 5), 'a'), T(nzr(-9, 9), '1')]; },
+        function () { return [T(rint(8, 15), '1'), T(-rint(2, 3), 'a')]; },
+        function () { return [T(1, 'a2'), T(nzr(-6, 6), '1')]; }
+      ])();
+    } else {                            // 음수 대입 (일차식)
+      vals = { a: A(-rint(1, 4)) };
+      terms = pick([
+        function () { return [T(rint(2, 4), 'a'), T(nzr(-6, 9), '1')]; },
+        function () { return [T(rint(1, 6), '1'), T(-rint(2, 4), 'a')]; },
+        function () { return [T(-1, 'a'), T(nzr(-6, 6), '1')]; }
+      ])();
+    }
+  } else if (level === 'normal') {
+    if (k < 4) {                        // 음수 대입 + 제곱
+      vals = { a: A(-rint(2, 3)) };
+      terms = pick([
+        function () { return [T(1, 'a2'), T(nzr(-6, 6), '1')]; },
+        function () { return [T(-1, 'a2'), T(rint(3, 9), '1')]; },
+        function () { return [T(rint(2, 3), 'a2'), T(nzr(-3, 3), 'a')]; }
+      ])();
+    } else if (k < 7) {                 // 문자 두 개
+      var x = nzr(-3, 3), y = nzr(-3, 3); if (x > 0 && y > 0) y = -y;
+      vals = { x: A(x), y: A(y) };
+      terms = pick([
+        function () { return [T(rint(2, 4), 'x'), T(-rint(1, 3), 'y')]; },
+        function () { return [T(1, 'xy'), T(nzr(-5, 5), '1')]; },
+        function () { return [T(1, 'x2'), T(nzr(-3, 3), 'y')]; }
+      ])();
+    } else {                            // 분수 대입 (일차식)
+      var d = pick([2, 3]); vals = { a: A(pick([1, -1]), d) };
+      terms = pick([
+        function () { return [T(d * rint(1, 4), 'a'), T(nzr(-5, 5), '1')]; },
+        function () { return [T(rint(1, 6), '1'), T(-d * rint(1, 3), 'a')]; }
+      ])();
+    }
+  } else {
+    if (k < 3) {                        // 항이 세 개 (음수 대입 + 제곱)
+      vals = { a: A(-rint(1, 3)) };
+      terms = pick([
+        function () { return [T(1, 'a2'), T(-rint(2, 4), 'a'), T(nzr(-5, 5), '1')]; },
+        function () { return [T(-1, 'a2'), T(rint(2, 4), 'a'), T(nzr(-5, 5), '1')]; },
+        function () { return [T(2, 'a2'), T(rint(1, 3), 'a'), T(-rint(1, 6), '1')]; }
+      ])();
+    } else if (k < 6) {                 // 문자 두 개 + 제곱
+      var x2 = nzr(-3, 3), y2 = nzr(-3, 3); if (x2 > 0 && y2 > 0) y2 = -y2;
+      vals = { x: A(x2), y: A(y2) };
+      terms = pick([
+        function () { return [T(1, 'x2'), T(-1, 'xy')]; },
+        function () { return [T(1, 'x2'), T(-2, 'xy'), T(1, 'y2')]; },
+        function () { return [T(2, 'x2'), T(-1, 'y2'), T(1, 'x')]; },
+        function () { return [T(-1, 'xy'), T(1, 'y2'), T(-rint(1, 2), 'x')]; }
+      ])();
+    } else {                            // 분수 대입 + 제곱 · 분수 꼴(6/a)
+      var d2 = pick([2, 3]); vals = { a: A(pick([1, -1]), d2) };
+      if (k >= 8 && Math.random() < 0.5) vals = { a: A(-rint(2, 3)) };      // 6/a 꼴에 정수 넣기 (나누어떨어지게)
+      var av = vals.a;
+      terms = av[1] > 1 ? pick([
+        function () { return [T(d2 * d2 * rint(1, 2), 'a2'), T(d2 * rint(1, 2), 'a')]; },
+        function () { return [T(rint(1, 4), 'inv'), T(nzr(-5, 5), '1')]; },
+        function () { return [T(d2 * d2, 'a2'), T(-rint(1, 3), 'inv')]; }
+      ])() : pick([
+        function () { return [T(Math.abs(av[0]) * rint(1, 4), 'inv'), T(rint(1, 3), 'a')]; },
+        function () { return [T(-Math.abs(av[0]) * rint(1, 3), 'inv'), T(1, 'a2')]; }
+      ])();
+    }
   }
   var ans = evalT(terms, vals, 'ok');
   if (ans[1] !== 1 || Math.abs(ans[0]) > 40) return null;
+  var hasFrac = Object.keys(vals).some(function (kk) { return vals[kk][1] > 1; }) || terms.some(function (t) { return t.v === 'inv'; });
   var traps = [];
-  var hasFrac = Object.keys(vals).some(function (k) { return vals[k][1] > 1; });
   (hasFrac ? ['sq', 'neg', 'div'] : ['sq', 'neg']).forEach(function (m) { var w = evalT(terms, vals, m); if (w[1] === 1 && Math.abs(w[0]) <= 60) traps.push(w[0]); });
   traps.push(-ans[0]);
   var opts = [];
   shuffle(traps).forEach(function (w) { if (w !== ans[0] && opts.indexOf(w) < 0 && opts.length < 2) opts.push(w); });
   var near = shuffle([1, -1, 2, -2, 3, -3, 4, -4]);
   for (var i = 0; opts.length < 3; i++) { var w = ans[0] + near[i]; if (opts.indexOf(w) < 0) opts.push(w); }
-  return { given: given, terms: terms, _vals: vals, ans: ans[0], opts: shuffle(opts.concat([ans[0]])) };
+  var parts = Object.keys(vals).map(function (kk) { return { k: kk, v: vals[kk] }; });
+  return { given: gtext(vals), givenParts: parts, terms: terms, _vals: vals, ans: ans[0], opts: shuffle(opts.concat([ans[0]])) };
 }
-function makeQuestions() {
+function makeQuestions(level) {
   var out = [], seen = {};
   for (var k = 0; k < QUESTION_COUNT; k++) {
-    for (var t = 0; t < 300; t++) { var q = makeOne(k); if (q && !seen[q.given + exprText(q.terms)]) { seen[q.given + exprText(q.terms)] = 1; out.push(q); break; } }
+    for (var t = 0; t < 300; t++) { var q = makeOne(level, k); if (q && !seen[q.given + exprText(q.terms)]) { seen[q.given + exprText(q.terms)] = 1; out.push(q); break; } }
   }
   return out;
 }
-function qScore(t) { return t <= FULL_SEC ? MAX_PER_Q : Math.max(MIN_SCORE, Math.round(MAX_PER_Q - DROP_PER_SEC * (t - FULL_SEC))); }
+function qScore(t) { var L = LEVELS[G.level], r = t <= L.full ? 1 : Math.max(MIN_RATE, 1 - DROP_RATE * (t - L.full)); return Math.round(L.max * r); }
 
 /* ==================== 게임 ==================== */
-var G = null, COLORS = ['#EF4444', '#3B82F6', '#F59E0B', '#10B981', '#8B5CF6', '#EC4899'];
+var G = null, LEVEL = 'normal', COLORS = ['#EF4444', '#3B82F6', '#F59E0B', '#10B981', '#8B5CF6', '#EC4899'];
 function showStart() {
   screen.innerHTML = '';
   var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
   card.appendChild(el('h1', '', TITLE));
   var ul = el('ul', 'rules');
-  ['문자에 수를 넣어 식의 값을 구하고, 그 값이 적힌 풍선을 터뜨려요.', '빨리 터뜨릴수록 점수가 높아요. 틀린 풍선은 −' + WRONG_PENALTY + '점, 맞는 풍선이 위로 날아가 버리면 0점이에요.', '음수를 넣을 때는 괄호를 생각해요. a = −2이면 a² = (−2)² = 4'].forEach(function (t) { ul.appendChild(el('li', '', t)); });
+  ['문자에 수를 넣어 식의 값을 구하고, 그 값이 적힌 풍선을 터뜨려요.', '빨리 터뜨릴수록 점수가 높아요. 틀린 풍선을 누르면 점수가 깎이고, 맞는 풍선이 위로 날아가 버리면 0점이에요.', '음수를 넣을 때는 괄호를 생각해요. a = −2이면 a² = (−2)² = 4'].forEach(function (t) { ul.appendChild(el('li', '', t)); });
   card.appendChild(ul);
+  var lv = el('div', 'levels'); lv.setAttribute('role', 'radiogroup'); lv.setAttribute('aria-label', '난이도');
+  Object.keys(LEVELS).forEach(function (k) {
+    var o = el('button', 'lv' + (k === LEVEL ? ' on' : '')); o.type = 'button'; o.setAttribute('role', 'radio'); o.setAttribute('aria-checked', k === LEVEL ? 'true' : 'false');
+    o.appendChild(document.createTextNode(LEVELS[k].name)); o.appendChild(el('small', '', '만점 ' + LEVELS[k].max * QUESTION_COUNT + '점'));
+    o.addEventListener('click', function () { LEVEL = k; Array.prototype.forEach.call(lv.children, function (x) { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); }); o.classList.add('on'); o.setAttribute('aria-checked', 'true'); });
+    lv.appendChild(o);
+  });
+  card.appendChild(lv);
   var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
   b.addEventListener('click', startGame);
   card.appendChild(b);
   MLP.onStart(function () { b.disabled = false; });
 }
 function startGame() {
-  G = { qs: makeQuestions(), idx: 0, total: 0, wrongTotal: 0, log: [], busy: true, raf: 0 };
+  G = { level: LEVEL, qs: makeQuestions(LEVEL), idx: 0, total: 0, wrongTotal: 0, log: [], busy: true, raf: 0 };
   screen.innerHTML = '';
   var game = el('div'); game.id = 'vg'; screen.appendChild(game);
   var top = el('div', 'top'), qn = el('span'), sc = el('span');
@@ -316,15 +394,15 @@ function startGame() {
   game.appendChild(top); game.appendChild(head); game.appendChild(gain); game.appendChild(field);
   G.ui = { game: game, qn: qn, sc: sc, given: given, expr: expr, gain: gain, field: field };
   var cnt = el('div', 'count'), n = 3; field.appendChild(cnt); cnt.textContent = n;
-  sc.textContent = '0점'; qn.textContent = '1 / ' + QUESTION_COUNT; given.textContent = '준비!';
+  sc.textContent = '0점'; qn.textContent = '1 / ' + QUESTION_COUNT; given.textContent = '난이도 ' + LEVELS[LEVEL].name + ' · 준비!';
   var iv = setInterval(function () { n--; if (n > 0) cnt.textContent = n; else { clearInterval(iv); field.removeChild(cnt); nextQuestion(); } }, 700);
 }
 function nextQuestion() {
   var q = G.qs[G.idx], u = G.ui;
   G.wrongThis = 0; G.busy = false;
   u.qn.textContent = (G.idx + 1) + ' / ' + QUESTION_COUNT;
-  u.given.textContent = q.given + ' 일 때';
-  u.expr.innerHTML = ''; u.expr.appendChild(el('b', '', exprText(q.terms))); u.expr.appendChild(el('span', '', ' 의 값은?'));
+  u.given.innerHTML = ''; u.given.appendChild(givenNode(q)); u.given.appendChild(document.createTextNode(' 일 때'));
+  u.expr.innerHTML = ''; var eb = el('b'); eb.appendChild(exprNode(q.terms)); u.expr.appendChild(eb); u.expr.appendChild(el('span', '', ' 의 값은?'));
   u.gain.textContent = ''; u.gain.className = 'gain';
   u.field.innerHTML = '';
   var cols = shuffle([0, 1, 2, 3]), colors = shuffle(COLORS.slice());
@@ -354,7 +432,7 @@ function tick() {
   var lost = false;
   G.balloons.forEach(function (o) {
     if (o.gone) return;
-    var p = Math.max(0, (t - o.delay) / RISE_SEC);             // 0 → 1
+    var p = Math.max(0, (t - o.delay) / LEVELS[G.level].rise);             // 0 → 1
     var y = H - p * (H + bh);                                    // 아래 밖 → 위 밖
     var x = (W / 4) * (o.col + 0.5) - d / 2 + Math.sin(t * 1.6 + o.wob) * d * 0.08;
     o.el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
@@ -369,7 +447,7 @@ function hit(o) {
   o.gone = true; o.el.classList.add('pop');
   if (o.v === q.ans) {
     G.busy = true; cancelAnimationFrame(G.raf);
-    var sec = (performance.now() - G.t0) / 1000, s = Math.max(0, qScore(sec) - WRONG_PENALTY * G.wrongThis);
+    var sec = (performance.now() - G.t0) / 1000, s = Math.max(0, qScore(sec) - Math.round(LEVELS[G.level].max * WRONG_RATE) * G.wrongThis);
     G.total += s; G.log.push({ q: q, sec: sec, wrong: G.wrongThis, score: s, ok: true });
     u.sc.textContent = G.total + '점'; u.gain.className = 'gain'; u.gain.textContent = '펑! 정답 ' + num(q.ans) + ' · +' + s;
     G.balloons.forEach(function (b) { if (!b.gone) b.el.classList.add('fade'); });
@@ -377,15 +455,15 @@ function hit(o) {
   } else {
     G.wrongThis++; G.wrongTotal++;
     o.el.classList.add('bad');
-    u.gain.className = 'gain miss'; u.gain.textContent = num(o.v) + '은(는) 아니에요 · −' + WRONG_PENALTY + '점' + trapHint(q, o.v);
+    u.gain.className = 'gain miss'; u.gain.textContent = num(o.v) + '은(는) 아니에요 · −' + Math.round(LEVELS[G.level].max * WRONG_RATE) + '점' + trapHint(q, o.v);
   }
 }
 function trapHint(q, v) {
-  var vals = valsOf(q), hasFrac = Object.keys(vals).some(function (k) { return vals[k][1] > 1; });
+  var vals = valsOf(q), hasFrac = Object.keys(vals).some(function (k) { return vals[k][1] > 1; }) || q.terms.some(function (t) { return t.v === 'inv'; });
   function is(m) { var w = evalT(q.terms, vals, m); return w[1] === 1 && w[0] === v; }
   if (is('sq')) return ' · 음수의 제곱은 양수!';
   if (is('neg')) return ' · 음수는 괄호를 씌워 넣어요';
-  if (hasFrac && is('div')) return ' · 계수와 수는 곱해요';
+  if (hasFrac && is('div')) return q.terms.some(function (t) { return t.v === 'inv'; }) ? ' · 분수 꼴은 나눗셈이에요' : ' · 계수와 수는 곱해요';
   return '';
 }
 function valsOf(q) {   // 문제 문장에서 다시 읽지 않도록 저장
@@ -394,7 +472,7 @@ function valsOf(q) {   // 문제 문장에서 다시 읽지 않도록 저장
 function flyAway() {
   var q = G.qs[G.idx], u = G.ui;
   G.busy = true;
-  G.log.push({ q: q, sec: RISE_SEC, wrong: G.wrongThis, score: 0, ok: false });
+  G.log.push({ q: q, sec: LEVELS[G.level].rise, wrong: G.wrongThis, score: 0, ok: false });
   u.gain.className = 'gain miss'; u.gain.textContent = '정답 풍선이 날아갔어요 · 답은 ' + num(q.ans);
   setTimeout(advance, 1800);
 }
@@ -406,6 +484,7 @@ function showEnd() {
   var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
   card.appendChild(el('h1', '', '풍선을 다 터뜨렸어요!'));
   card.appendChild(el('div', 'score', G.total + '점'));
+  card.appendChild(el('div', 'muted', '난이도 ' + LEVELS[G.level].name + ' · 만점 ' + LEVELS[G.level].max * QUESTION_COUNT + '점'));
   var stats = el('div', 'stats');
   [['맞힌 문제', okN + ' / ' + QUESTION_COUNT], ['틀린 풍선', G.wrongTotal + '개']].forEach(function (s) { var d = el('div', 'stat'); d.appendChild(el('div', '', s[0])); d.appendChild(el('b', '', s[1])); stats.appendChild(d); });
   card.appendChild(stats);
