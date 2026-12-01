@@ -96,10 +96,10 @@ var GAME_ID = 'expr-value';
 var TITLE = '식의 값 풍선 터뜨리기';
 var SCORE_TYPE = 'high';
 var QUESTION_COUNT = 10;
-var LEVELS = {             // 난이도별 문제당 최고 점수 · 만점 시간 · 풍선이 다 올라가는 시간
-  easy:   { name: '하', max: 60,  full: 3, rise: 9 },
-  normal: { name: '중', max: 80,  full: 4, rise: 11 },
-  hard:   { name: '상', max: 100, full: 6, rise: 14 }
+var LEVELS = {             // 난이도별 문제당 최고 점수 · top초에 98% · full초 뒤로 더 빨리 줄어요 · 풍선이 다 올라가는 시간
+  easy:   { name: '하', max: 60,  top: 2.5, full: 4, rise: 9 },
+  normal: { name: '중', max: 80,  top: 3.5, full: 5, rise: 11 },
+  hard:   { name: '상', max: 100, top: 5,   full: 7, rise: 14 }
 };
 var DROP_RATE = 0.1;       // 만점 시간이 지나면 1초마다 최고 점수의 10%씩 줄어요
 var MIN_RATE = 0.4;        // 맞히기만 하면 최고 점수의 40%
@@ -143,6 +143,13 @@ function sv(tag, attrs, parent) { var e = document.createElementNS(SVGNS, tag); 
 function rint(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
 function nz(r) { var v = 0; while (v === 0) v = rint(-r, r); return v; }
 function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function p1(v) { v = Math.round(v * 10) / 10; return v % 1 ? v.toFixed(1) : String(v); }   // 점수 표시 (소수 첫째 자리)
+// 시간 점수 비율: 만점 구간 없이 0초부터 조금씩 줄어요. top초(아주 잘하는 학생)에 98%, full초 뒤로는 1초마다 drop씩, 최저 min
+function timeRate(t, top, full, drop, min) {
+  var early = function (x) { return 1 - 0.02 * x / top; };
+  return t <= full ? early(t) : Math.max(min, early(full) - drop * (t - full));
+}
+function r1(v) { return Math.round(v * 10) / 10; }
 function num(n) { return n < 0 ? '−' + (-n) : String(n); }   // 빼기 기호는 '−'로
 function pt(p) { return '(' + num(p.x) + ', ' + num(p.y) + ')'; }
 
@@ -357,7 +364,7 @@ function makeQuestions(level) {
   }
   return out;
 }
-function qScore(t) { var L = LEVELS[G.level], r = t <= L.full ? 1 : Math.max(MIN_RATE, 1 - DROP_RATE * (t - L.full)); return Math.round(L.max * r); }
+function qScore(t) { var L = LEVELS[G.level]; return r1(L.max * timeRate(t, L.top, L.full, DROP_RATE, MIN_RATE)); }
 
 /* ==================== 게임 ==================== */
 var G = null, LEVEL = 'normal', COLORS = ['#EF4444', '#3B82F6', '#F59E0B', '#10B981', '#8B5CF6', '#EC4899'];
@@ -447,9 +454,9 @@ function hit(o) {
   o.gone = true; o.el.classList.add('pop');
   if (o.v === q.ans) {
     G.busy = true; cancelAnimationFrame(G.raf);
-    var sec = (performance.now() - G.t0) / 1000, s = Math.max(0, qScore(sec) - Math.round(LEVELS[G.level].max * WRONG_RATE) * G.wrongThis);
+    var sec = (performance.now() - G.t0) / 1000, s = Math.max(0, r1(qScore(sec) - Math.round(LEVELS[G.level].max * WRONG_RATE) * G.wrongThis));
     G.total += s; G.log.push({ q: q, sec: sec, wrong: G.wrongThis, score: s, ok: true });
-    u.sc.textContent = G.total + '점'; u.gain.className = 'gain'; u.gain.textContent = '펑! 정답 ' + num(q.ans) + ' · +' + s;
+    u.sc.textContent = Math.round(G.total) + '점'; u.gain.className = 'gain'; u.gain.textContent = '펑! 정답 ' + num(q.ans) + ' · +' + p1(s);
     G.balloons.forEach(function (b) { if (!b.gone) b.el.classList.add('fade'); });
     setTimeout(advance, 1100);
   } else {
@@ -479,11 +486,11 @@ function flyAway() {
 function advance() { G.idx++; if (G.idx < G.qs.length) nextQuestion(); else showEnd(); }
 function showEnd() {
   var okN = G.log.filter(function (l) { return l.ok; }).length;
-  MLP.sendResult({ score: G.total, correctCount: okN, totalCount: QUESTION_COUNT, wrongCount: G.wrongTotal });
+  MLP.sendResult({ score: Math.round(G.total), correctCount: okN, totalCount: QUESTION_COUNT, wrongCount: G.wrongTotal });
   screen.innerHTML = '';
   var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
   card.appendChild(el('h1', '', '풍선을 다 터뜨렸어요!'));
-  card.appendChild(el('div', 'score', G.total + '점'));
+  card.appendChild(el('div', 'score', Math.round(G.total) + '점'));
   card.appendChild(el('div', 'muted', '난이도 ' + LEVELS[G.level].name + ' · 만점 ' + LEVELS[G.level].max * QUESTION_COUNT + '점'));
   var stats = el('div', 'stats');
   [['맞힌 문제', okN + ' / ' + QUESTION_COUNT], ['틀린 풍선', G.wrongTotal + '개']].forEach(function (s) { var d = el('div', 'stat'); d.appendChild(el('div', '', s[0])); d.appendChild(el('b', '', s[1])); stats.appendChild(d); });
@@ -494,7 +501,7 @@ function showEnd() {
   G.log.forEach(function (l, i) {
     var tr = el('tr');
     tr.appendChild(el('td', '', String(i + 1))); tr.appendChild(el('td', '', l.q.given)); tr.appendChild(el('td', '', exprText(l.q.terms)));
-    tr.appendChild(el('td', '', num(l.q.ans))); tr.appendChild(el('td', l.score ? '' : 'zero', String(l.score))); tb.appendChild(tr);
+    tr.appendChild(el('td', '', num(l.q.ans))); tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
   });
   card.appendChild(tb);
   if (MLP.isPractice() && window.parent === window) { var b = el('button', 'btn', '다시 하기'); b.type = 'button'; b.addEventListener('click', function () { location.reload(); }); card.appendChild(b); }

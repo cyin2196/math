@@ -91,8 +91,8 @@ var GAME_ID = 'finite-judge';
 var TITLE = '유한소수? 순환소수?';
 var SCORE_TYPE = 'high';
 var Q_COUNT = 10;
-var MAX_PER_Q = 100, MIN_PER_Q = 40; // 맞히면 100점(3초 안) ~ 40점(10초 이상)
-var FULL_SEC = 3, SLOW_SEC = 10;
+var MAX_PER_Q = 100, MIN_PER_Q = 40; // 맞히면 약 98점(1.5초) ~ 40점(10초 이상)
+var TOP_SEC = 1.5, FULL_SEC = 3, SLOW_SEC = 10;   // 1.5초에 98%, 3초 뒤로는 더 빨리 줄어 10초에 40%
 var LIMIT_SEC = 15;                 // 문제당 제한 시간
 var RANGE = 10;                     // (공통 코드용)
 
@@ -133,6 +133,13 @@ function sv(tag, attrs, parent) { var e = document.createElementNS(SVGNS, tag); 
 function rint(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
 function nz(r) { var v = 0; while (v === 0) v = rint(-r, r); return v; }
 function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function p1(v) { v = Math.round(v * 10) / 10; return v % 1 ? v.toFixed(1) : String(v); }   // 점수 표시 (소수 첫째 자리)
+// 시간 점수 비율: 만점 구간 없이 0초부터 조금씩 줄어요. top초(아주 잘하는 학생)에 98%, full초 뒤로는 1초마다 drop씩, 최저 min
+function timeRate(t, top, full, drop, min) {
+  var early = function (x) { return 1 - 0.02 * x / top; };
+  return t <= full ? early(t) : Math.max(min, early(full) - drop * (t - full));
+}
+function r1(v) { return Math.round(v * 10) / 10; }
 function num(n) { return n < 0 ? '−' + (-n) : String(n); }   // 빼기 기호는 '−'로
 function pt(p) { return '(' + num(p.x) + ', ' + num(p.y) + ')'; }
 
@@ -282,10 +289,11 @@ function answer(fin) {
   var q = G.qs[G.idx], u = G.ui, sec = (performance.now() - G.t0) / 1000, ok = fin === q.fin, s = 0;
   u.bF.disabled = u.bR.disabled = true;
   if (ok) {
-    s = sec <= FULL_SEC ? MAX_PER_Q : sec >= SLOW_SEC ? MIN_PER_Q : Math.round(MAX_PER_Q - (MAX_PER_Q - MIN_PER_Q) * (sec - FULL_SEC) / (SLOW_SEC - FULL_SEC));
+    var dropJ = (1 - 0.02 * FULL_SEC / TOP_SEC - MIN_PER_Q / MAX_PER_Q) / (SLOW_SEC - FULL_SEC);
+    s = r1(MAX_PER_Q * timeRate(sec, TOP_SEC, FULL_SEC, dropJ, MIN_PER_Q / MAX_PER_Q));
     G.combo++; G.best = Math.max(G.best, G.combo);
     u.card.className = 'qcard ok';
-    u.gain.className = 'gain'; u.gain.textContent = '+' + s + '  ·  ' + explain(q);
+    u.gain.className = 'gain'; u.gain.textContent = '+' + p1(s) + '  ·  ' + explain(q);
   } else {
     G.combo = 0;
     u.card.className = 'qcard bad';
@@ -293,18 +301,18 @@ function answer(fin) {
   }
   u.combo.textContent = G.combo >= 3 ? G.combo + ' 콤보!' : '';
   u.combo.className = 'combo' + (G.combo >= 3 ? ' on' : '');
-  G.total += s; u.sc.textContent = G.total + '점';
+  G.total += s; u.sc.textContent = Math.round(G.total) + '점';
   G.log.push({ q: q, ok: ok, sec: sec, score: s, pick: fin });
   setTimeout(advance, ok ? 1300 : 2600);
 }
 function advance() { G.idx++; if (G.idx < G.qs.length) nextQ(); else showEnd(); }
 function showEnd() {
   var okN = G.log.filter(function (l) { return l.ok; }).length;
-  MLP.sendResult({ score: G.total, correctCount: okN, totalCount: Q_COUNT, wrongCount: Q_COUNT - okN });
+  MLP.sendResult({ score: Math.round(G.total), correctCount: okN, totalCount: Q_COUNT, wrongCount: Q_COUNT - okN });
   screen.innerHTML = '';
   var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
   card.appendChild(el('h1', '', '판별을 다 했어요!'));
-  card.appendChild(el('div', 'score', G.total + '점'));
+  card.appendChild(el('div', 'score', Math.round(G.total) + '점'));
   var stats = el('div', 'stats');
   [['맞힌 문제', okN + ' / ' + Q_COUNT], ['최고 콤보', G.best + '번']].forEach(function (s) { var d = el('div', 'stat'); d.appendChild(el('div', '', s[0])); d.appendChild(el('b', '', s[1])); stats.appendChild(d); });
   card.appendChild(stats);

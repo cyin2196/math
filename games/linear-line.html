@@ -85,7 +85,8 @@ var LEVELS = {                      // 난이도별 문제당 최고 점수
   normal: { name: '보통',   max: 80 },
   hard:   { name: '어려움', max: 100 }
 };
-var FULL_SEC = 3;                   // 이 시간 안에 그리면 만점
+var TOP_SEC = 2;                    // 아주 잘하는 학생의 1문제 시간 (이때 98%)
+var FULL_SEC = 3;                   // 이 시간까지는 아주 조금씩, 그 뒤로는 더 빨리 줄어요
 var DROP_PER_SEC = 0.04;            // 그 뒤 1초마다 줄어드는 비율
 var MIN_RATE = 0.2;                 // 맞히기만 하면 받는 최소 비율
 var WRONG_PENALTY_SEC = 2;          // 틀릴 때마다 더해지는 시간
@@ -254,9 +255,11 @@ function eqText(f) {
 }
 
 /* ==================== 점수 ==================== */
-function qScore(t, max) {
-  if (t <= FULL_SEC) return max;
-  return Math.max(Math.round(max * MIN_RATE), Math.round(max * (1 - DROP_PER_SEC * (t - FULL_SEC))));
+function p1(v) { v = Math.round(v * 10) / 10; return v % 1 ? v.toFixed(1) : String(v); }   // 점수 표시 (소수 첫째 자리)
+function qScore(t, max) {      // 만점 구간 없이 0초부터 조금씩 줄어요
+  var early = function (x) { return 1 - 0.02 * x / TOP_SEC; };
+  var r = t <= FULL_SEC ? early(t) : Math.max(MIN_RATE, early(FULL_SEC) - DROP_PER_SEC * (t - FULL_SEC));
+  return Math.round(max * r * 10) / 10;
 }
 
 /* ==================== 게임 ==================== */
@@ -355,7 +358,7 @@ function onPick(p) {
     G.total += s; G.log.push({ f: F, sec: sec, wrong: G.wrongThis, score: s, ok: true });
     var ln = u.plane.line(a, p, 'var(--c-success)'); ln.parentNode.insertBefore(ln, ln.parentNode.firstChild);
     G.firstDot.setAttribute('fill', 'var(--c-success)'); d2.setAttribute('fill', 'var(--c-success)');
-    u.sc.textContent = G.total + '점'; u.gain.textContent = '+' + s;
+    u.sc.textContent = Math.round(G.total) + '점'; u.gain.textContent = '+' + p1(s);
     setTimeout(advance, 600);
   } else {
     G.wrongThis++; G.wrongTotal++;
@@ -393,11 +396,11 @@ function showEnd() {
   window.removeEventListener('resize', layout);
   var okLogs = G.log.filter(function (l) { return l.ok; }), okN = okLogs.length;
   var avg = okN ? okLogs.reduce(function (a, l) { return a + l.sec; }, 0) / okN : 0;
-  MLP.sendResult({ score: G.total, correctCount: okN, totalCount: QUESTION_COUNT, wrongCount: G.wrongTotal });
+  MLP.sendResult({ score: Math.round(G.total), correctCount: okN, totalCount: QUESTION_COUNT, wrongCount: G.wrongTotal });
   screen.innerHTML = '';
   var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
   card.appendChild(el('h1', '', '다 그렸어요!'));
-  card.appendChild(el('div', 'score', G.total + '점'));
+  card.appendChild(el('div', 'score', Math.round(G.total) + '점'));
   card.appendChild(el('div', 'muted', '난이도 ' + LEVELS[G.level].name + ' · 만점 ' + G.max * QUESTION_COUNT + '점'));
   var stats = el('div', 'stats');
   [['평균 시간', okN ? avg.toFixed(1) + '초' : '-'], ['맞힌 문제', okN + ' / ' + QUESTION_COUNT], ['틀린 횟수', G.wrongTotal + '번']].forEach(function (s) { var d = el('div', 'stat'); d.appendChild(el('div', '', s[0])); d.appendChild(el('b', '', s[1])); stats.appendChild(d); });
@@ -409,7 +412,7 @@ function showEnd() {
     var tr = el('tr');
     tr.appendChild(el('td', '', String(i + 1))); tr.appendChild(el('td', '', eqText(l.f)));
     tr.appendChild(el('td', '', l.ok ? l.sec.toFixed(1) + '초' : '시간 초과')); tr.appendChild(el('td', '', l.wrong ? l.wrong + '번' : '-'));
-    tr.appendChild(el('td', l.score ? '' : 'zero', String(l.score))); tb.appendChild(tr);
+    tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
   });
   card.appendChild(tb);
   var again = el('div', 'levels');

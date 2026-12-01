@@ -95,7 +95,6 @@ var SCORE_TYPE = 'high';
 var QUESTION_COUNT = 10;
 var ACC_POINTS = 90;                // 정확도 점수
 var SPEED_POINTS = 10;              // 빠르기 점수
-var SPEED_FULL_SEC = 3;             // 이 시간 안이면 빠르기 만점
 var SPEED_ZERO_SEC = 10;            // 이 시간이면 빠르기 0점
 var LIMIT_SEC = 15;                 // 문제당 제한 시간
 var RANGE = 10;                     // (공통 코드용, 이 게임에서는 쓰지 않음)
@@ -137,6 +136,13 @@ function sv(tag, attrs, parent) { var e = document.createElementNS(SVGNS, tag); 
 function rint(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
 function nz(r) { var v = 0; while (v === 0) v = rint(-r, r); return v; }
 function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function p1(v) { v = Math.round(v * 10) / 10; return v % 1 ? v.toFixed(1) : String(v); }   // 점수 표시 (소수 첫째 자리)
+// 시간 점수 비율: 만점 구간 없이 0초부터 조금씩 줄어요. top초(아주 잘하는 학생)에 98%, full초 뒤로는 1초마다 drop씩, 최저 min
+function timeRate(t, top, full, drop, min) {
+  var early = function (x) { return 1 - 0.02 * x / top; };
+  return t <= full ? early(t) : Math.max(min, early(full) - drop * (t - full));
+}
+function r1(v) { return Math.round(v * 10) / 10; }
 function num(n) { return n < 0 ? '−' + (-n) : String(n); }   // 빼기 기호는 '−'로
 function pt(p) { return '(' + num(p.x) + ', ' + num(p.y) + ')'; }
 
@@ -285,15 +291,14 @@ function qText(q) {
 function fmt2(v) { return num(Math.round(v * 100) / 100 === 0 ? 0 : +(v.toFixed(2))); }
 
 /* ==================== 점수 ==================== */
-function accScore(err) {
-  if (err <= CONF.full) return ACC_POINTS;
+function accScore(err) {             // 허용 오차 안이면 89~90점 (가까울수록 조금 더), 그 밖은 줄어서 0점까지
+  if (err <= CONF.full) return r1(ACC_POINTS - err / CONF.full);
   if (err >= CONF.zero) return 0;
-  return Math.round(ACC_POINTS * (CONF.zero - err) / (CONF.zero - CONF.full));
+  return r1((ACC_POINTS - 1) * (CONF.zero - err) / (CONF.zero - CONF.full));
 }
-function speedScore(sec) {
-  if (sec <= SPEED_FULL_SEC) return SPEED_POINTS;
+function speedScore(sec) {           // 만점 구간 없이 0초부터 줄어요 (2초면 8점, 10초면 0점)
   if (sec >= SPEED_ZERO_SEC) return 0;
-  return Math.round(SPEED_POINTS * (SPEED_ZERO_SEC - sec) / (SPEED_ZERO_SEC - SPEED_FULL_SEC));
+  return r1(SPEED_POINTS * (SPEED_ZERO_SEC - sec) / SPEED_ZERO_SEC);
 }
 
 /* ==================== 수직선 ==================== */
@@ -396,12 +401,12 @@ function onPick(v) {
   if (!G || G.busy) return;
   var q = G.qs[G.idx], u = G.ui;
   G.busy = true; u.line.enable(false); cancelAnimationFrame(G.raf);
-  var sec = (performance.now() - G.t0) / 1000, err = Math.abs(v - q.v), a = accScore(err), s = a + (a > 0 ? speedScore(sec) : 0);
+  var sec = (performance.now() - G.t0) / 1000, err = Math.abs(v - q.v), a = accScore(err), s = r1(a + (a > 0 ? speedScore(sec) : 0));
   G.total += s; G.log.push({ q: q, pick: v, err: err, sec: sec, score: s, ok: true });
   u.line.answer(q.v);
-  u.sc.textContent = G.total + '점';
+  u.sc.textContent = Math.round(G.total) + '점';
   u.gain.className = 'gain' + (a >= ACC_POINTS * 0.7 ? '' : ' miss');
-  u.gain.textContent = '정답 약 ' + fmt2(q.v) + ' · 오차 ' + err.toFixed(2) + ' · +' + s;
+  u.gain.textContent = '정답 약 ' + fmt2(q.v) + ' · 오차 ' + err.toFixed(2) + ' · +' + p1(s);
   setTimeout(advance, 1300);
 }
 
@@ -420,11 +425,11 @@ function showEnd() {
   var picked = G.log.filter(function (l) { return l.ok; });
   var avgErr = picked.length ? picked.reduce(function (a, l) { return a + l.err; }, 0) / picked.length : 0;
   var good = picked.filter(function (l) { return accScore(l.err) >= ACC_POINTS * 0.7; }).length;
-  MLP.sendResult({ score: G.total, correctCount: good, totalCount: QUESTION_COUNT, wrongCount: QUESTION_COUNT - good });
+  MLP.sendResult({ score: Math.round(G.total), correctCount: good, totalCount: QUESTION_COUNT, wrongCount: QUESTION_COUNT - good });
   screen.innerHTML = '';
   var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
   card.appendChild(el('h1', '', '다 찍었어요!'));
-  card.appendChild(el('div', 'score', G.total + '점'));
+  card.appendChild(el('div', 'score', Math.round(G.total) + '점'));
   var stats = el('div', 'stats');
   [['평균 오차', picked.length ? avgErr.toFixed(2) : '-'], ['거의 정확', good + ' / ' + QUESTION_COUNT]].forEach(function (s) { var d = el('div', 'stat'); d.appendChild(el('div', '', s[0])); d.appendChild(el('b', '', s[1])); stats.appendChild(d); });
   card.appendChild(stats);
@@ -436,7 +441,7 @@ function showEnd() {
     var tr = el('tr');
     tr.appendChild(el('td', '', String(i + 1))); tr.appendChild(el('td', '', qText(l.q))); tr.appendChild(el('td', '', fmt2(l.q.v)));
     tr.appendChild(el('td', '', l.ok ? fmt2(l.pick) : '시간 초과')); tr.appendChild(el('td', '', l.ok ? l.err.toFixed(2) : '-'));
-    tr.appendChild(el('td', l.score ? '' : 'zero', String(l.score))); tb.appendChild(tr);
+    tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
   });
   card.appendChild(tb);
   if (MLP.isPractice() && window.parent === window) { var b = el('button', 'btn', '다시 하기'); b.type = 'button'; b.addEventListener('click', function () { location.reload(); }); card.appendChild(b); }

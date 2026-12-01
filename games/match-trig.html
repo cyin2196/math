@@ -106,7 +106,7 @@ var SCORE_TYPE = 'high';
 var ROUNDS = 3, PAIRS = 6, TRAPS = 3;
 var PAIR_POINTS = 40;               // 짝 1쌍
 var WRONG_PENALTY = 20;             // 틀린 짝 1번
-var BONUS_MAX = 280, BONUS_FULL_SEC = 30, BONUS_DROP = 3; // 빠르기 점수: 30초 안이면 280, 1초마다 3점씩 줄어듦
+var BONUS_MAX = 280, BONUS_FULL_SEC = 30, BONUS_DROP = 3; // 빠르기 점수: 0초부터 1초마다 2/3점씩 줄어 30초에 260, 그 뒤로는 1초마다 3점씩
 var LIMIT_SEC = 180;                // 한 판 제한 시간
 var RANGE = 10;                     // (공통 코드용)
 
@@ -147,6 +147,13 @@ function sv(tag, attrs, parent) { var e = document.createElementNS(SVGNS, tag); 
 function rint(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
 function nz(r) { var v = 0; while (v === 0) v = rint(-r, r); return v; }
 function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function p1(v) { v = Math.round(v * 10) / 10; return v % 1 ? v.toFixed(1) : String(v); }   // 점수 표시 (소수 첫째 자리)
+// 시간 점수 비율: 만점 구간 없이 0초부터 조금씩 줄어요. top초(아주 잘하는 학생)에 98%, full초 뒤로는 1초마다 drop씩, 최저 min
+function timeRate(t, top, full, drop, min) {
+  var early = function (x) { return 1 - 0.02 * x / top; };
+  return t <= full ? early(t) : Math.max(min, early(full) - drop * (t - full));
+}
+function r1(v) { return Math.round(v * 10) / 10; }
 function num(n) { return n < 0 ? '−' + (-n) : String(n); }   // 빼기 기호는 '−'로
 function pt(p) { return '(' + num(p.x) + ', ' + num(p.y) + ')'; }
 
@@ -400,8 +407,8 @@ function layout() {
 }
 function score() {
   var s = G.found * PAIR_POINTS - G.wrong * WRONG_PENALTY;
-  if (G.found === ROUNDS * PAIRS) { var t = G.endSec; s += Math.max(0, Math.min(BONUS_MAX, Math.round(BONUS_MAX - BONUS_DROP * Math.max(0, t - BONUS_FULL_SEC)))); }
-  return Math.max(0, s);
+  if (G.found === ROUNDS * PAIRS) { var t = G.endSec; var early = BONUS_MAX - (20 / BONUS_FULL_SEC) * Math.min(t, BONUS_FULL_SEC); s += Math.max(0, r1(early - BONUS_DROP * Math.max(0, t - BONUS_FULL_SEC))); }
+  return Math.max(0, Math.round(s));
 }
 function nextRound() {
   var r = MAKERS[SET](), cards = [], u = G.ui;

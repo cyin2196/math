@@ -105,7 +105,7 @@ var GAME_ID = 'algebra-tiles';
 var TITLE = '대수 막대 맞추기';
 var SCORE_TYPE = 'high';
 var STAGE_COUNT = 10;
-var MAX_PER_STAGE = 100, FULL_SEC = 20, DROP_PER_SEC = 2, MIN_SCORE = 30;
+var MAX_PER_STAGE = 100, TOP_SEC = 12, FULL_SEC = 20, DROP_PER_SEC = 2, MIN_SCORE = 30;   // 12초에 98점, 20초 뒤로는 1초마다 2점씩
 var LIMIT_SEC = 90;
 var X = 3;                          // x 막대 길이(칸). x는 3이라는 뜻이 아니에요 — 판정은 '띠' 구조로 해요
 var N = 14;                         // 격자판 크기 (N × N 칸)
@@ -148,6 +148,13 @@ function sv(tag, attrs, parent) { var e = document.createElementNS(SVGNS, tag); 
 function rint(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
 function nz(r) { var v = 0; while (v === 0) v = rint(-r, r); return v; }
 function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function p1(v) { v = Math.round(v * 10) / 10; return v % 1 ? v.toFixed(1) : String(v); }   // 점수 표시 (소수 첫째 자리)
+// 시간 점수 비율: 만점 구간 없이 0초부터 조금씩 줄어요. top초(아주 잘하는 학생)에 98%, full초 뒤로는 1초마다 drop씩, 최저 min
+function timeRate(t, top, full, drop, min) {
+  var early = function (x) { return 1 - 0.02 * x / top; };
+  return t <= full ? early(t) : Math.max(min, early(full) - drop * (t - full));
+}
+function r1(v) { return Math.round(v * 10) / 10; }
 function num(n) { return n < 0 ? '−' + (-n) : String(n); }   // 빼기 기호는 '−'로
 function pt(p) { return '(' + num(p.x) + ', ' + num(p.y) + ')'; }
 
@@ -402,16 +409,16 @@ function tick() {
   if (lft <= 0) { timeout(); return; }
   G.raf = requestAnimationFrame(tick);
 }
-function stageScore(sec) { return sec <= FULL_SEC ? MAX_PER_STAGE : Math.max(MIN_SCORE, Math.round(MAX_PER_STAGE - DROP_PER_SEC * (sec - FULL_SEC))); }
+function stageScore(sec) { return r1(MAX_PER_STAGE * timeRate(sec, TOP_SEC, FULL_SEC, DROP_PER_SEC / MAX_PER_STAGE, MIN_SCORE / MAX_PER_STAGE)); }
 function win(j) {
   var s = G.stages[G.idx], u = G.ui;
   G.busy = true; cancelAnimationFrame(G.raf);
   var sec = (performance.now() - G.t0) / 1000, sc = stageScore(sec);
   G.total += sc; G.log.push({ s: s, sec: sec, score: sc, ok: true });
   draw(j);
-  u.sc.textContent = G.total + '점';
+  u.sc.textContent = Math.round(G.total) + '점';
   var t = '(' + lin(j.h[0], j.h[1]) + ')(' + lin(j.w[0], j.w[1]) + ')';
-  u.gain.className = 'gain'; u.gain.textContent = polyText(s) + ' = ' + t + ' · +' + sc;
+  u.gain.className = 'gain'; u.gain.textContent = polyText(s) + ' = ' + t + ' · +' + p1(sc);
   u.boardBox.classList.add('done');
   setTimeout(function () { u.boardBox.classList.remove('done'); advance(); }, 2000);
 }
@@ -432,11 +439,11 @@ function timeout() {
 function advance() { G.idx++; if (G.idx < G.stages.length) nextStage(); else showEnd(); }
 function showEnd() {
   var okN = G.log.filter(function (l) { return l.ok; }).length;
-  MLP.sendResult({ score: G.total, correctCount: okN, totalCount: STAGE_COUNT, wrongCount: STAGE_COUNT - okN });
+  MLP.sendResult({ score: Math.round(G.total), correctCount: okN, totalCount: STAGE_COUNT, wrongCount: STAGE_COUNT - okN });
   screen.innerHTML = '';
   var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
   card.appendChild(el('h1', '', '직사각형을 다 만들었어요!'));
-  card.appendChild(el('div', 'score', G.total + '점'));
+  card.appendChild(el('div', 'score', Math.round(G.total) + '점'));
   var stats = el('div', 'stats');
   [['완성한 단계', okN + ' / ' + STAGE_COUNT]].forEach(function (s) { var d = el('div', 'stat'); d.appendChild(el('div', '', s[0])); d.appendChild(el('b', '', s[1])); stats.appendChild(d); });
   card.appendChild(stats);
@@ -446,7 +453,7 @@ function showEnd() {
   G.log.forEach(function (l, i) {
     var tr = el('tr');
     tr.appendChild(el('td', '', String(i + 1))); tr.appendChild(el('td', '', polyText(l.s))); tr.appendChild(el('td', '', factText(l.s)));
-    tr.appendChild(el('td', '', l.ok ? Math.round(l.sec) + '초' : '시간 초과')); tr.appendChild(el('td', l.score ? '' : 'zero', String(l.score))); tb.appendChild(tr);
+    tr.appendChild(el('td', '', l.ok ? Math.round(l.sec) + '초' : '시간 초과')); tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
   });
   card.appendChild(tb);
   if (MLP.isPractice() && window.parent === window) { var b = el('button', 'btn', '다시 하기'); b.type = 'button'; b.addEventListener('click', function () { location.reload(); }); card.appendChild(b); }

@@ -112,6 +112,7 @@ var STAGE_COUNT = 10;
 var MAX_PER_STAGE = 100;
 var PENALTY_PER_MOVE = 15;          // 최소 횟수보다 1번 많을 때마다 빼는 점수
 var MIN_SCORE = 30;
+var TIME_PER_SEC = 0.25, TIME_MAX = 20; // 걸린 시간 1초마다 0.25점씩 (8초면 2점, 최대 20점)
 var LIMIT_SEC = 60;                 // 단계당 제한 시간
 var RANGE = 10;                     // (공통 코드용)
 
@@ -152,6 +153,13 @@ function sv(tag, attrs, parent) { var e = document.createElementNS(SVGNS, tag); 
 function rint(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
 function nz(r) { var v = 0; while (v === 0) v = rint(-r, r); return v; }
 function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function p1(v) { v = Math.round(v * 10) / 10; return v % 1 ? v.toFixed(1) : String(v); }   // 점수 표시 (소수 첫째 자리)
+// 시간 점수 비율: 만점 구간 없이 0초부터 조금씩 줄어요. top초(아주 잘하는 학생)에 98%, full초 뒤로는 1초마다 drop씩, 최저 min
+function timeRate(t, top, full, drop, min) {
+  var early = function (x) { return 1 - 0.02 * x / top; };
+  return t <= full ? early(t) : Math.max(min, early(full) - drop * (t - full));
+}
+function r1(v) { return Math.round(v * 10) / 10; }
 function num(n) { return n < 0 ? '−' + (-n) : String(n); }   // 빼기 기호는 '−'로
 function pt(p) { return '(' + num(p.x) + ', ' + num(p.y) + ')'; }
 
@@ -435,7 +443,7 @@ function showStart() {
   var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
   card.appendChild(el('h1', '', TITLE));
   var ul = el('ul', 'rules');
-  ['[양쪽 +] [양쪽 −] [양쪽 ×] [양쪽 ÷]로 등식의 양쪽에 똑같이 계산해서 x 하나만 남겨요.', '적은 횟수로 풀수록 점수가 높아요. 최소 횟수보다 1번 많을 때마다 15점이 줄어요. 막히면 [힌트]를 누르세요(그 단계는 최고 70점).', STAGE_COUNT + '단계 · 단계당 ' + LIMIT_SEC + '초 · 만점 ' + STAGE_COUNT * MAX_PER_STAGE + '점'].forEach(function (t) { ul.appendChild(el('li', '', t)); });
+  ['[양쪽 +] [양쪽 −] [양쪽 ×] [양쪽 ÷]로 등식의 양쪽에 똑같이 계산해서 x 하나만 남겨요.', '적은 횟수로, 빨리 풀수록 점수가 높아요. 최소 횟수보다 1번 많을 때마다 15점이 줄어요. 막히면 [힌트]를 누르세요(그 단계는 최고 70점).', STAGE_COUNT + '단계 · 단계당 ' + LIMIT_SEC + '초 · 만점 ' + STAGE_COUNT * MAX_PER_STAGE + '점'].forEach(function (t) { ul.appendChild(el('li', '', t)); });
   card.appendChild(ul);
   var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
   b.addEventListener('click', startGame);
@@ -567,15 +575,15 @@ function tick() {
   G.raf = requestAnimationFrame(tick);
 }
 var HINT_MAX = 70; // 힌트를 본 단계의 최고 점수
-function stageScore(moves, min, hinted) { return Math.max(MIN_SCORE, (hinted ? HINT_MAX : MAX_PER_STAGE) - PENALTY_PER_MOVE * Math.max(0, moves - min)); }
+function stageScore(moves, min, hinted, sec) { return r1(Math.max(MIN_SCORE, (hinted ? HINT_MAX : MAX_PER_STAGE) - PENALTY_PER_MOVE * Math.max(0, moves - min) - Math.min(TIME_MAX, TIME_PER_SEC * sec))); }
 function win() {
   var st = G.stages[G.idx], u = G.ui;
   G.busy = true; setEnabled(false); cancelAnimationFrame(G.raf);
-  var sec = (performance.now() - G.t0) / 1000, s = stageScore(G.moves, st.min, G.hinted);
+  var sec = (performance.now() - G.t0) / 1000, s = stageScore(G.moves, st.min, G.hinted, sec);
   G.total += s; G.log.push({ st: st, moves: G.moves, sec: sec, score: s, ok: true, hinted: G.hinted });
-  u.sc.textContent = G.total + '점';
+  u.sc.textContent = Math.round(G.total) + '점';
   u.eqBox.firstChild.classList.add('done');
-  say('x = ' + fs(st.x0) + ' · +' + s + (G.moves <= st.min ? ' · 최소 횟수!' : ''));
+  say('x = ' + fs(st.x0) + ' · +' + p1(s) + (G.moves <= st.min ? ' · 최소 횟수!' : ''));
   setTimeout(advance, 1300);
 }
 function timeout() {
@@ -589,11 +597,11 @@ function advance() { G.idx++; if (G.idx < G.stages.length) nextStage(); else sho
 
 function showEnd() {
   var okN = G.log.filter(function (l) { return l.ok; }).length, best = G.log.filter(function (l) { return l.ok && l.moves <= l.st.min; }).length;
-  MLP.sendResult({ score: G.total, correctCount: okN, totalCount: STAGE_COUNT, wrongCount: G.log.reduce(function (a, l) { return a + Math.max(0, l.moves - l.st.min); }, 0) });
+  MLP.sendResult({ score: Math.round(G.total), correctCount: okN, totalCount: STAGE_COUNT, wrongCount: G.log.reduce(function (a, l) { return a + Math.max(0, l.moves - l.st.min); }, 0) });
   screen.innerHTML = '';
   var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
   card.appendChild(el('h1', '', '모든 저울을 풀었어요!'));
-  card.appendChild(el('div', 'score', G.total + '점'));
+  card.appendChild(el('div', 'score', Math.round(G.total) + '점'));
   var stats = el('div', 'stats');
   [['완성한 단계', okN + ' / ' + STAGE_COUNT], ['최소 횟수로 완성', best + '단계']].forEach(function (s) { var d = el('div', 'stat'); d.appendChild(el('div', '', s[0])); d.appendChild(el('b', '', s[1])); stats.appendChild(d); });
   card.appendChild(stats);
@@ -603,7 +611,7 @@ function showEnd() {
   G.log.forEach(function (l, i) {
     var tr = el('tr');
     tr.appendChild(el('td', '', String(i + 1))); tr.appendChild(el('td', '', eqText(l.st.start))); tr.appendChild(el('td', '', 'x = ' + fs(l.st.x0)));
-    tr.appendChild(el('td', '', l.ok ? l.moves + ' / 최소 ' + l.st.min + (l.hinted ? ' · 힌트' : '') : '시간 초과')); tr.appendChild(el('td', l.score ? '' : 'zero', String(l.score))); tb.appendChild(tr);
+    tr.appendChild(el('td', '', l.ok ? l.moves + ' / 최소 ' + l.st.min + (l.hinted ? ' · 힌트' : '') : '시간 초과')); tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
   });
   card.appendChild(tb);
   if (MLP.isPractice() && window.parent === window) { var b = el('button', 'btn', '다시 하기'); b.type = 'button'; b.addEventListener('click', function () { location.reload(); }); card.appendChild(b); }
