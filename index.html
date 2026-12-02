@@ -2102,7 +2102,10 @@ function createCore(A) {
       if (q) { var s = students[r.studentId]; if (!s || (S(s.name).toLowerCase().indexOf(q) < 0 && S(s.loginId).indexOf(q) < 0 && S(s.nickname).toLowerCase().indexOf(q) < 0)) return false; }
       return true;
     }).slice(0, 300).map(function (r) { var g = gm[r.gameId]; return { playId: r.playId, at: r.receivedAt, label: adminLabel(students[r.studentId]), game: g ? g.name : r.gameId, score: N(r.score), scoreType: g ? g.scoreType : 'high', wrongCount: N(r.wrongCount), durationSec: N(r.durationSec), device: S(r.deviceId).slice(0, 8), status: r.status, invalidReason: S(r.invalidReason), pointsGiven: N(r.pointsGiven) }; });
-    var games = all('Games').map(function (g) { return { gameId: g.gameId, name: gradeName(g.gradeCode) + ' · ' + g.name }; });
+    var units = unitsMap();   // 학년 순서 → 단원 순서 → 게임 순서
+    var uo = function (g) { var u = units[g.unitId]; return u ? N(u.order) : 9999; };
+    var games = all('Games').slice().sort(function (a, b) { return (gradeOrd(a.gradeCode) - gradeOrd(b.gradeCode)) || (uo(a) - uo(b)) || (N(a.order) - N(b.order)) || S(a.name).localeCompare(S(b.name)); })
+      .map(function (g) { var u = units[g.unitId]; return { gameId: g.gameId, name: gradeName(g.gradeCode) + ' · ' + (u ? S(u.name) + ' · ' : '') + g.name }; });
     return { rows: rows, games: games };
   });
   def('admin.plays.delete', 'admin', true, function (p) {
@@ -2115,6 +2118,22 @@ function createCore(A) {
     if (wasValid) rebuildBests(play.studentId, play.gameId);
     audit('plays.delete', play.playId, undefined, { revoked: revoked });
     return { revoked: revoked };
+  });
+
+  def('admin.plays.deleteMany', 'admin', true, function (p) {
+    var ids = Array.isArray(p.playIds) ? p.playIds.map(S).slice(0, 300) : [], want = {}; ids.forEach(function (id) { want[id] = true; });
+    if (!ids.length) fail('BAD_REQUEST', '삭제할 기록을 골라 주세요.');
+    var rebuild = {}, count = 0, revoked = 0;
+    all('Plays').forEach(function (play) {
+      if (!want[play.playId] || play.status === 'deleted') return;
+      var wasValid = play.status === 'valid';
+      play.status = 'deleted'; update('Plays', play); count++;
+      if (N(play.pointsGiven) > 0) revoked += revokePoint(play.studentId, N(play.pointsGiven), play.playId, '판 삭제');
+      if (wasValid) rebuild[play.studentId + '|' + play.gameId] = [play.studentId, play.gameId];
+      audit('plays.delete', play.playId, undefined, { bulk: true });
+    });
+    Object.keys(rebuild).forEach(function (k) { rebuildBests(rebuild[k][0], rebuild[k][1]); });   // 같은 학생·게임은 한 번만 다시 계산
+    return { count: count, revoked: revoked };
   });
 
   /* ----- 미션·과제 ----- */
@@ -2329,13 +2348,29 @@ function createCore(A) {
 
   /* ============================== 요청 처리 ============================== */
   var NICK_EXEMPT = { 'auth.setNickname': 1, 'auth.logout': 1, 'play.submit': 1, 'public.config': 1, 'me.get': 1, 'auth.firstPassword': 1 };
+  /* 여러 화면 데이터를 한 번에 (읽기 전용). 시트를 한 번만 읽어서 여러 화면에 나눠 써요 */
+  var KEEP_T = false, BATCH_WRITE_OK = { 'admin.seasons.pending': 1, 'admin.dashboard': 1 };   // 대시보드·정산 대기는 밀린 정산을 먼저 해서 '쓰기'지만, 잠금 안에서 하니 같이 받아도 안전해요
+  function handleBatch(req) {
+    var calls = req.payload && req.payload.calls;
+    if (!Array.isArray(calls) || calls.length > 20) return { ok: false, code: 'BAD_REQUEST', message: '요청이 올바르지 않아요.' };
+    T = {}; ATTM = null; SET = null; KEEP_T = true;
+    try {
+      var results = calls.map(function (c) {
+        var a = S(c && c.action), act = ACT[a];
+        if (!act || (act.write && !BATCH_WRITE_OK[a]) || a === 'batch') return { ok: false, code: 'NOT_ALLOWED', message: '한 번에 받을 수 없는 동작이에요.' };
+        return handle({ action: a, payload: (c && c.payload) || {}, token: req.token, deviceId: req.deviceId, userAgent: req.userAgent });
+      });
+      return { ok: true, data: { results: results } };
+    } finally { KEEP_T = false; }
+  }
   function handle(req) {
     req = req || {};
+    if (S(req.action) === 'batch') return handleBatch(req);
     var action = S(req.action), p = req.payload || {}, act = ACT[action];
     if (!act) return { ok: false, code: 'NOT_FOUND', message: '없는 동작이에요.' };
     var preRes = null;
     var run = function (withPre) {
-      T = {}; ATTM = null; SET = null;
+      if (!KEEP_T) { T = {}; ATTM = null; SET = null; }
       var now = A.now();
       C = { now: now, nowIso: iso(now), today: dstr(now), deviceId: S(req.deviceId).slice(0, 40), token: S(req.token), userAgent: S(req.userAgent) };
       loadSettings();
@@ -2488,9 +2523,9 @@ function createMemoryAdapter(store) {
 var store = (function () {
   var mem = {}, ok = true;
   try { var k = '__mlp_test'; localStorage.setItem(k, '1'); localStorage.removeItem(k); } catch (e) { ok = false; }
-  function get(k) { try { if (ok) { var v = localStorage.getItem(k); return v === null ? null : JSON.parse(v); } } catch (e) { } return mem.hasOwnProperty(k) ? mem[k] : null; }
+  function get(k) { if (mem.hasOwnProperty(k)) return mem[k]; try { if (ok) { var v = localStorage.getItem(k); v = v === null ? null : JSON.parse(v); mem[k] = v; return v; } } catch (e) { } return null; }
   function set(k, v) { mem[k] = v; try { if (ok) localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
-  function del(k) { delete mem[k]; try { if (ok) localStorage.removeItem(k); } catch (e) { } }
+  function del(k) { mem[k] = null; try { if (ok) localStorage.removeItem(k); } catch (e) { } }
   return { get: get, set: set, del: del, persistent: function () { return ok; } };
 })();
 function randomId(n) { var c = 'abcdefghijklmnopqrstuvwxyz0123456789', s = '', i, b = null; try { b = new Uint32Array(n); crypto.getRandomValues(b); } catch (e) { b = null; } for (i = 0; i < n; i++) s += c[(b ? b[i] : Math.floor(Math.random() * 1e9)) % c.length]; return s; }
@@ -2503,11 +2538,40 @@ var state = {
   pub: store.get('mlp.cache.public'), // {texts, menus, settings, version}
   serverOffset: 0, editMode: false, dirty: false, returnTo: null, loginNotice: null, play: null, home: null
 };
-function saveSession(s) { state.session = s; if (s) store.set('mlp.session', s); else { store.del('mlp.session'); store.del('mlp.swr'); } }
+function saveSession(s) { state.session = s; if (s) store.set('mlp.session', s); else { store.del('mlp.session'); store.del('mlp.swr'); store.del('mlp.swr2'); state.prefetched = state.warmed = false; } }
 /* 지난번에 받은 화면 내용 (학생 본인 것만, 로그아웃하면 지움) */
 function swrOwner() { var s = state.session; if (!s || state.editMode) return ''; return s.role === 'student' ? String(s.studentId || '') : s.role === 'admin' ? 'admin:' + (s.adminId || '') : ''; }
-function swrGet(key) { var o = swrOwner(), c = o && store.get('mlp.swr'); return c && c.owner === o && c.items && c.items[key] ? c.items[key] : null; }
-function swrSet(key, d) { var o = swrOwner(); if (!o) return; var c = store.get('mlp.swr'); if (!c || c.owner !== o) c = { owner: o, items: {} }; c.items[key] = d; store.set('mlp.swr', c); }
+var SWR_MAX = 40; // 기기에 저장해 두는 화면 수 (오래된 것부터 지움)
+function swrRead() { var o = swrOwner(), c = o && store.get('mlp.swr2'); return c && c.owner === o ? c : null; }
+function swrEntry(key) { var c = swrRead(); return c && c.items && c.items[key] ? c.items[key] : null; }
+function swrGet(key) { var e = swrEntry(key); return e ? e.d : null; }
+function swrSet(key, d) {
+  var o = swrOwner(); if (!o) return;
+  var c = swrRead() || { owner: o, items: {} }; c.items[key] = { t: Date.now(), d: d };
+  var keys = Object.keys(c.items); if (keys.length > SWR_MAX) keys.sort(function (a, b) { return c.items[a].t - c.items[b].t; }).slice(0, keys.length - SWR_MAX).forEach(function (k) { delete c.items[k]; });
+  store.set('mlp.swr2', c);
+}
+function swrKey(action, payload) { return action + ':' + JSON.stringify(payload || {}); }
+/* 화면을 미리 받아 두기: 여러 화면을 서버에 '한 번에' 요청해요 (서버가 시트를 한 번만 읽어요).
+   예전 서버라서 한 번에 받기를 모르면, 하나씩 차례로 받아요 */
+function warmAll(list) {
+  if (!list.length || !swrOwner()) return Promise.resolve();
+  return api('batch', { calls: list.map(function (it) { return { action: it[0], payload: it[1] || {} }; }) }, { raw: true }).then(function (d) {
+    (d.results || []).forEach(function (r, i) { if (r && r.ok) { var it = list[i]; (it[2] ? [].concat(it[2]) : [swrKey(it[0], it[1])]).forEach(function (k) { swrSet(k, r.data); }); } });
+    return d.results;
+  }).catch(function (e) { if (e && e.code === 'NOT_FOUND') return warm(list, 400); });
+}
+/* 하나씩 차례로 받아 두기 (예전 방식) */
+function warm(list, gap) {
+  var i = 0;
+  return new Promise(function (resolve) {
+    (function next() {
+      if (i >= list.length || !swrOwner()) { resolve(); return; }
+      var it = list[i++], keys = it[2] ? [].concat(it[2]) : [swrKey(it[0], it[1])];
+      api(it[0], it[1] || {}).then(function (d) { keys.forEach(function (k) { swrSet(k, d); }); }).catch(function () { }).then(function () { setTimeout(next, gap || 400); });
+    })();
+  });
+}
 
 /* ===================== api ===================== */
 var demoCore = null, demoAdapter = null;
@@ -2517,7 +2581,7 @@ function initDemo() {
   if (!store.get('mlp.demo.db') || !(store.get('mlp.demo.db').Settings || []).length) demoCore.setup({ demo: true });
 }
 function resetDemo() { demoAdapter.reset(); demoCore.setup({ demo: true }); }
-var READ_ACTIONS = { 'public.config': 1, 'system.ping': 1, 'home.get': 1, 'games.list': 1, 'ranking.get': 1, 'ranking.archives': 1, 'records.get': 1, 'notices.list': 1, 'assignments.list': 1, 'assignments.get': 1, 'attendance.get': 1, 'points.get': 1, 'me.get': 1, 'admin.setupStatus': 1 };
+var READ_ACTIONS = { 'batch': 1, 'admin.seasons.pending': 1, 'admin.dashboard': 1, 'public.config': 1, 'system.ping': 1, 'home.get': 1, 'games.list': 1, 'ranking.get': 1, 'ranking.archives': 1, 'records.get': 1, 'notices.list': 1, 'assignments.list': 1, 'assignments.get': 1, 'attendance.get': 1, 'points.get': 1, 'me.get': 1, 'admin.setupStatus': 1 };
 function isWrite(action) { if (READ_ACTIONS[action]) return false; if (/^admin\./.test(action) && /\.(list|get|search|status|preview|history|backup|badges|loadDraft|printSlips|bulkPreview)$/.test(action)) return false; return true; }
 function ApiError(code, message, data) { this.code = code; this.message = message; this.data = data || null; }
 function rawCall(body, timeout) {
@@ -2534,13 +2598,14 @@ function rawCall(body, timeout) {
 function api(action, payload, opts) {
   opts = opts || {};
   var write = isWrite(action), p = Object.assign({}, payload || {});
+  if (!write && state.capture) state.capture.push(swrKey(action, payload));   // load()가 저장 이름을 알 수 있게
   if (write && !p.requestId) p.requestId = randomId(20);
   var token = opts.token !== undefined ? opts.token : (state.session ? state.session.token : '');
   var body = { action: action, token: token, deviceId: DEVICE_ID, payload: p, userAgent: navigator.userAgent };
-  var timeout = write ? 30000 : CONFIG.REQUEST_TIMEOUT_MS, tries = 0;
+  var timeout = write ? 30000 : action === 'batch' ? 60000 : CONFIG.REQUEST_TIMEOUT_MS, tries = 0;
   function attempt() {
     return rawCall(body, timeout).then(function (r) {
-      if (r && r.ok) return r.data;
+      if (r && r.ok) { if (write) { state.lastWrite = Date.now(); state.lastWriteRoute = location.hash; } return r.data; }
       if (r && r.code === 'BUSY' && tries < 3) { var wait = [2000, 4000, 8000][tries++]; return new Promise(function (res) { setTimeout(res, wait); }).then(attempt); }
       throw new ApiError(r ? r.code : 'SERVER_ERROR', r ? r.message : TEXT['E-SRV'], r ? r.data : null);
     });
@@ -2795,13 +2860,18 @@ function sw(checked, onChange, label) { var inp = h('input', { type: 'checkbox',
 /* opts.cache: 지난번 내용을 먼저 그리고, 새 내용이 오면 다시 그림 (바뀐 게 없으면 그대로) */
 function load(container, fetcher, render, opts) {
   var token = {}; container.__loadToken = token;
-  var ck = opts && opts.cache ? opts.cache : null;
   var go2 = function () {
-    var old = ck ? swrGet(ck) : null, oldStr = old ? JSON.stringify(old) : '';
+    // 데이터를 받으러 보내면서, 어떤 데이터인지(저장 이름)를 알아내요. opts.cache가 있으면 그 이름, false면 저장 안 함
+    state.capture = []; var prom; try { prom = fetcher(); } catch (e) { prom = Promise.reject(e); } var cap = state.capture || []; state.capture = null;
+    var ck = opts && opts.cache === false ? null : opts && opts.cache ? opts.cache : cap.length ? cap.join('|') : null;
+    var ent = ck ? swrEntry(ck) : null, old = ent ? ent.d : null;
+    // 바로 앞에서 이 화면에서 저장했으면(8초 안), 저장 전 내용은 보여 주지 않고 새 내용을 기다려요
+    if (ent && state.lastWrite && ent.t < state.lastWrite && Date.now() - state.lastWrite < 8000 && state.lastWriteRoute === location.hash) old = null;
+    var oldStr = old ? JSON.stringify(old) : '';
     clear(container);
     if (old) { try { render(old); container.classList.add('stale'); } catch (e) { old = null; clear(container).appendChild(skeleton()); } }
     else container.appendChild(skeleton());
-    fetcher().then(function (d) {
+    prom.then(function (d) {
       if (container.__loadToken !== token) return;
       container.classList.remove('stale');
       if (ck) swrSet(ck, d);
@@ -3075,10 +3145,28 @@ route('/nickname', function (app) {
   setTimeout(function () { form.input.focus(); }, 50);
 }, { kind: 'studentLite' });
 
+/* 학생 화면 속도: 자주 가는 메뉴를 뒤에서 하나씩 받아 둬요 (로그인한 뒤 한 번만, 서버에 몰리지 않게 1.5초 간격) */
+function warmStudent() {
+  if (state.warmed || !state.session || state.session.role !== 'student' || state.session.studentId === 'PREVIEW') return; state.warmed = true;
+  setTimeout(function () {
+    var g = studentInfo().gradeCode || 'M1';
+    var games = window.innerWidth >= 900 ? ['games.list', { gradeCode: g }, ['games-', 'games-' + g]] : ['games.list', {}, 'games'];
+    // 메뉴 전체를 서버에 한 번에 요청해요 (학생 1명당 로그인 뒤 1번)
+    warmAll([games, ['ranking.get', {}], ['assignments.list'], ['attendance.get', { month: '' }], ['records.get', { range: 'year', year: '' }], ['notices.list', { cursor: 0 }], ['points.get', {}], ['me.get']]).then(function () {
+      // 랭킹 첫 화면의 표도 받아 둬요 (랭킹 화면이 고르는 게임과 똑같이 골라요)
+      var base = swrGet(swrKey('ranking.get', {}));
+      if (!base || !base.games || !base.games.length) return;
+      var ids = base.games.map(function (x) { return x.gameId; });
+      var pick = [store.get('mlp.lastRankingGame'), (base.seasonGameIds || []).filter(function (x) { return ids.indexOf(x) >= 0; })[0], base.lastPlayedGameId, ids[0]].filter(function (x) { return x && ids.indexOf(x) >= 0; })[0];
+      return warmAll([['ranking.get', { gameId: pick, period: (base.seasonGameIds || []).indexOf(pick) >= 0 ? 'season' : 'year', periodId: '', gradeCode: base.myGrade, scope: 'grade' }]]);
+    });
+  }, 1500);
+}
 /* ---------- S-02 메인 ---------- */
 route('/home', function (app) {
   var page = shell(app, { active: 'home' });
   if (state.homeToast) { toast(state.homeToast, { ms: 6000 }); state.homeToast = null; }
+  warmStudent();
   load(page, function () { return api('home.get'); }, function (d) {
     state.balance = d.balance; var chip = $('.topbar .chip'); if (chip) chip.textContent = fmtP(d.balance);
     var st = d.student;
@@ -3740,13 +3828,21 @@ var ADMIN_MENU = [
   ['texts', '사이트 문구', '#/admin/texts'], ['notices', '공지 관리', '#/admin/notices'], ['seasons', '시즌·랭킹', '#/admin/seasons'], ['tasks', '과제·미션', '#/admin/tasks'],
   ['attendance', '출석 관리', '#/admin/attendance'], ['points', '포인트 관리', '#/admin/points'], ['settings', '설정', '#/admin/settings']
 ];
-/* 관리자 화면 속도: 학년별 콘텐츠를 뒤에서 미리 받아 기기에 저장해 둬요 (한 번 로그인할 때마다 1번) */
+/* 관리자 화면 속도: 학년별 콘텐츠와 다른 메뉴를 뒤에서 미리 받아 기기에 저장해 둬요 (한 번 로그인할 때마다 1번) */
 function prefetchContent() {
   if (state.prefetched || !state.session || state.session.role !== 'admin' || DEMO) return; state.prefetched = true;
   setTimeout(function () {
-    Promise.all(GRADES.map(function (g) { return api('admin.content.get', { gradeCode: g }).then(function (d) { swrSet('content-' + g, d); return d; }); }))
-      .then(function (list) { swrSet('allgames', list); }).catch(function () { state.prefetched = false; });
-  }, 1200);
+    var list = GRADES.map(function (g) { return ['admin.content.get', { gradeCode: g }, 'content-' + g]; }).concat([
+      ['admin.dashboard', null, 'dash'], ['admin.students.list', null, 'students'], ['admin.year.status'],
+      ['admin.texts.list', null, 'texts'], ['admin.notices.list', null, 'notices'],
+      ['admin.seasons.get', { month: 'this' }], ['admin.seasons.pending'], ['admin.plays.search', { q: '', gameId: '', range: '7', status: '', studentId: '' }], ['admin.seasons.history'],
+      ['admin.missions.list', { date: '' }], ['admin.assignments.list', null, 'assignments'],
+      ['admin.attendance.get', { month: '', classCode: '' }], ['admin.redemptions.list'], ['admin.settings.get', null, 'settings']]);
+    warmAll(list).then(function (res) {
+      var all = GRADES.map(function (g) { return swrGet('content-' + g); });
+      if (all.every(Boolean)) swrSet('allgames', all);
+    }).catch(function () { state.prefetched = false; });
+  }, 800);
 }
 // 학년 콘텐츠를 고친 뒤 기기 저장본도 같이 고쳐요 (다시 불러오지 않아도 되게)
 function commitContent(grade, d) {
@@ -4360,7 +4456,33 @@ route('/admin/seasons', function (app, p, q) {
       var search = function () { load(res, function () { return api('admin.plays.search', f); }, function (d) {
         if (first) { d.games.forEach(function (g) { gsel.appendChild(h('option', { value: g.gameId }, g.name)); }); first = false; }
         if (!d.rows.length) { res.appendChild(h('div.card', emptyState('조건에 맞는 기록이 없어요.'))); return; }
-        res.appendChild(tbl(['시각', '닉네임 (학번 이름)', '게임', ['점수', 'num'], ['틀린 횟수', 'num'], ['걸린 시간', 'num'], '기기', '상태', ''], d.rows.map(function (r) { return h('tr', h('td', fmtTime(r.at)), h('td', r.label), h('td', r.game), h('td.num', fmtScore(r.score, r.scoreType)), h('td.num', r.wrongCount), h('td.num', fmtScore(r.durationSec, 'low')), h('td', r.device), h('td', playStatus(r)), h('td', r.status !== 'deleted' ? h('button.btn.sm.danger-outline', { type: 'button', onclick: function () { deletePlay(r, search); } }, '삭제') : '')); })));
+        // 여러 개 골라서 한꺼번에 삭제
+        var picked = {}, boxes = [], live = d.rows.filter(function (r) { return r.status !== 'deleted'; });
+        var delBtn = h('button.btn.sm.danger-outline', { type: 'button' }, '선택한 기록 삭제');
+        var allBox = h('input', { type: 'checkbox', 'aria-label': '모두 고르기', disabled: !live.length });
+        var countOf = function () { return Object.keys(picked).filter(function (k) { return picked[k]; }); };
+        var sync = function () { var n = countOf().length; delBtn.textContent = n ? '선택한 ' + n + '개 삭제' : '선택한 기록 삭제'; delBtn.disabled = !n; allBox.checked = !!live.length && n === live.length; };
+        allBox.addEventListener('change', function () { boxes.forEach(function (b) { b.el.checked = allBox.checked; picked[b.id] = allBox.checked; }); sync(); });
+        delBtn.addEventListener('click', function () {
+          var ids = countOf(); if (!ids.length) return;
+          var pts = d.rows.filter(function (r) { return picked[r.playId]; }).reduce(function (a, r) { return a + (Number(r.pointsGiven) || 0); }, 0);
+          confirmBox('기록 ' + ids.length + '개를 삭제할까요?' + (pts ? ' 이 판들로 받은 ' + fmtP(pts) + '도 회수해요.' : '') + ' 되돌릴 수 없어요.', '삭제', 'danger').then(function (ok) {
+            if (!ok) return; var done = busy(delBtn, '삭제 중…');
+            api('admin.plays.deleteMany', { playIds: ids }).then(function (x) { done(); toast('기록 ' + x.count + '개를 삭제했어요.' + (x.revoked ? ' ' + fmtP(x.revoked) + '를 회수했어요.' : '')); search(); })
+              .catch(function (e) {
+                if (e && e.code !== 'NOT_FOUND') { done(); errToast(e); return; }
+                // 서버가 아직 예전 버전이면 하나씩 지워요
+                var i = 0, rev = 0; (function one() { if (i >= ids.length) { done(); toast('기록 ' + ids.length + '개를 삭제했어요.' + (rev ? ' ' + fmtP(rev) + '를 회수했어요.' : '')); search(); return; }
+                  api('admin.plays.delete', { playId: ids[i++] }).then(function (x) { rev += x.revoked || 0; one(); }).catch(function (e2) { done(); errToast(e2); search(); }); })();
+              });
+          });
+        });
+        sync();
+        res.appendChild(h('div.row', { style: 'margin-bottom:8px' }, h('span.small.muted.grow', d.rows.length + '개'), delBtn));
+        res.appendChild(tbl([h('span', allBox), '시각', '닉네임 (학번 이름)', '게임', ['점수', 'num'], ['틀린 횟수', 'num'], ['걸린 시간', 'num'], '기기', '상태', ''], d.rows.map(function (r) {
+          var cb = null; if (r.status !== 'deleted') { cb = h('input', { type: 'checkbox', 'aria-label': r.label + ' 기록 고르기' }); boxes.push({ id: r.playId, el: cb }); cb.addEventListener('change', function () { picked[r.playId] = cb.checked; sync(); }); }
+          return h('tr', h('td', cb),
+          h('td', fmtTime(r.at)), h('td', r.label), h('td', r.game), h('td.num', fmtScore(r.score, r.scoreType)), h('td.num', r.wrongCount), h('td.num', fmtScore(r.durationSec, 'low')), h('td', r.device), h('td', playStatus(r)), h('td', r.status !== 'deleted' ? h('button.btn.sm.danger-outline', { type: 'button', onclick: function () { deletePlay(r, search); } }, '삭제') : '')); })));
       }); };
       qi.addEventListener('input', function () { f.q = qi.value.trim(); f.studentId = ''; clearTimeout(tmr); tmr = setTimeout(search, 300); });
       [[gsel, 'gameId'], [rsel, 'range'], [ssel, 'status']].forEach(function (x) { x[0].addEventListener('change', function () { f[x[1]] = x[0].value; search(); }); });
