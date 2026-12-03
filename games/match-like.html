@@ -98,7 +98,7 @@ var SETS = {
   sqrt:   { id: 'match-sqrt',   title: '짝 맞추기 (근호 간단히)', hint: '같은 수를 나타내는 것끼리 짝지어요.' },
   quad:   { id: 'match-quad',   title: '짝 맞추기 (이차함수 그래프)', hint: '이차함수의 식과 그 그래프를 짝지어요.' },
   trig:   { id: 'match-trig',   title: '짝 맞추기 (삼각비)', hint: '삼각비와 그 값을 짝지어요.' },
-  like:   { id: 'match-like',   title: '짝 맞추기 (동류항 정리)', hint: '동류항끼리 계산해서 간단히 한 식과 짝지어요.' }
+  like:   { id: 'match-like',   title: '짝 맞추기 (동류항)', hint: '문자와 차수가 같은 항(동류항)끼리 짝지어요. 짝이 없는 항도 있어요.' }
 };
 var CONF = SETS[SET];
 var GAME_ID = CONF.id;
@@ -372,6 +372,8 @@ function Tetris(F, opt) {
   T.wrap = wrap; T.board = board;
   T.mount = function () { F.ui.stage.appendChild(wrap); };
   function blkH() { var b = board.querySelector('.tblk'); return b ? b.offsetHeight : 24; }
+  // 긴 수(예: 1 − √11)가 블록 밖으로 나가지 않게 글자를 줄여요
+  function fit(e) { e.style.fontSize = ''; var fs = parseFloat(getComputedStyle(e).fontSize), g = 0; while (e.scrollWidth > e.clientWidth + 1 && fs > 9 && g++ < 30) { fs -= 1; e.style.fontSize = fs + 'px'; } }
   function landY(c) { return board.clientHeight - T.cols[c].stack.offsetHeight - T.card.offsetHeight; }
   function place() { var e = T.cols[T.col].el; T.card.style.left = (e.offsetLeft + e.offsetWidth / 2) + 'px'; T.card.style.width = Math.max(e.offsetWidth - 4, 40) + 'px'; T.card.style.top = T.y + 'px'; }
   function move(d) {
@@ -393,7 +395,7 @@ function Tetris(F, opt) {
     var card = el('div', 'tcard'); card.innerHTML = opt.cardHtml(item); board.appendChild(card); T.card = card;
     var ans = opt.colOf(item); T.col = rint(0, T.cols.length - 1);
     if (T.col === ans) T.col = (T.col + rint(1, T.cols.length - 1)) % T.cols.length;
-    place();
+    place(); fit(card);
   };
   T.frame = function () {
     if (!T.card || F.busy) return;
@@ -404,7 +406,7 @@ function Tetris(F, opt) {
     place();
   };
   function addBlock(c, item) {
-    var b = el('div', 'tblk'); b.innerHTML = opt.blockHtml(item); T.cols[c].stack.appendChild(b); T.items[c].push(item);
+    var b = el('div', 'tblk'); b.innerHTML = opt.blockHtml(item); T.cols[c].stack.appendChild(b); T.items[c].push(item); fit(b);
     if (opt.footer) T.cols[c].foot.innerHTML = opt.footer(c, T.items[c]);
   }
   function flash(c, cls) { var e = T.cols[c].el; e.classList.add(cls); setTimeout(function () { e.classList.remove(cls); }, 1000); }
@@ -551,24 +553,22 @@ function termToks(c, v, first) { var t = [signed(c, first)], a = Math.abs(c); if
 function polyToks(terms) { var t = [], first = true; terms.forEach(function (x) { if (!x[0]) return; t = t.concat(termToks(x[0], x[1], first)); first = false; }); return t.length ? t : ['0']; }
 var MAKERS = {
   like: function () {
-    // 4항짜리 식 → 동류항끼리 정리한 식. 문자 x만 / x와 y 두 종류
-    function mk() {
-      var two = Math.random() < 0.45, a1 = nz(6), a2 = nz(6), b1 = nz(7), b2 = nz(7), A = a1 + a2, B = b1 + b2;
-      if (!A || !B) return null;
-      var v2 = two ? 'y' : '';
-      var raw = shuffle([[a1, 'x'], [b1, v2], [a2, 'x'], [b2, v2]]);
-      if (raw[0][1] === raw[1][1] && raw[2][1] === raw[3][1]) raw = [raw[0], raw[2], raw[1], raw[3]];   // 동류항이 떨어져 있게
-      return { k: A + v2 + B, A: A, B: B, v2: v2, raw: raw };
+    // 항 하나 ↔ 항 하나: 문자와 차수가 같은 항(동류항)끼리. 헷갈리는 짝(x²y와 xy², a와 a²)이 함께 나와요
+    var POOL = ['x', 'y', 'a', 'b', 'x²', 'y²', 'a²', 'xy', 'ab', 'x²y', 'xy²', 'a²b', 'ab²', ''];
+    function litToks(l) { var t = []; for (var k = 0; k < l.length; k++) { if (l[k] === '²') t.push({ p: '2' }); else t.push(I(l[k])); } return t; }
+    function term(l, used) {
+      for (var g = 0; g < 50; g++) {
+        var frac = l && Math.random() < 0.2, p = frac ? nz(5) : nz(9), q = frac ? [2, 3, 4][rint(0, 2)] : 1;
+        if (frac && p % q === 0) continue;
+        var key = p + '/' + q; if (used.indexOf(key) >= 0) continue; used.push(key);
+        var t = l ? coefToks(p, q, true).concat(litToks(l)) : [signed(p, true), frTok(p, q)];
+        return t;
+      }
     }
-    var ps = pickDistinct(PAIRS, mk, function (v) { return v.k; });
-    var keys = ps.map(function (v) { return v.k; });
-    var tr = pickDistinct(TRAPS, function () {   // 부호 실수로 나오는 답
-      var v = ps[rint(0, ps.length - 1)], A = v.A, B = v.B, w = rint(0, 2);
-      if (w === 0) B = -B; else if (w === 1) A = -A; else A = A + (A > 0 ? 1 : -1) * 2;
-      if (!A || !B) return null; var k = A + v.v2 + B; return keys.indexOf(k) >= 0 ? null : { k: k, A: A, B: B, v2: v.v2 };
-    }, function (v) { return v.k; });
-    return { pairs: ps.map(function (v) { return [{ toks: polyToks(v.raw), key: v.k }, { toks: polyToks([[v.A, 'x'], [v.B, v.v2]]), key: v.k }]; }),
-      traps: tr.map(function (v) { return { toks: polyToks([[v.A, 'x'], [v.B, v.v2]]), key: 'T' + v.k }; }) };
+    var lits = shuffle(POOL.slice()).slice(0, PAIRS + TRAPS);
+    var pairs = lits.slice(0, PAIRS).map(function (l) { var used = []; return [{ toks: term(l, used), key: 'L' + l }, { toks: term(l, used), key: 'L' + l }]; });
+    var traps = lits.slice(PAIRS).map(function (l) { return { toks: term(l, []), key: 'T' + l }; });
+    return { pairs: pairs, traps: traps };
   },
   propor: function () {
     var pool = [];

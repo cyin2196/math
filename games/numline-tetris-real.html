@@ -84,7 +84,7 @@
   .tcol{flex:1;min-width:0;position:relative;display:flex;flex-direction:column;justify-content:flex-end;border:0;border-right:1px dashed #CBD5E1;background:transparent;padding:0;cursor:pointer;touch-action:none}
   .tcol:first-child{border-left:1px dashed #CBD5E1}
   .tstack{display:flex;flex-direction:column-reverse}
-  .tblk{min-height:clamp(18px,5.2vh,30px);display:flex;align-items:center;justify-content:center;background:#BFDBFE;border:1px solid #2563EB;font-size:clamp(12px,3vh,16px);font-weight:800;color:#1E3A8A;margin:0 2px}
+  .tblk{min-height:clamp(18px,5.2vh,30px);line-height:clamp(18px,5.2vh,30px);white-space:nowrap;overflow:hidden;display:block;text-align:center;background:#BFDBFE;border:1px solid #2563EB;font-size:clamp(12px,3vh,16px);font-weight:800;color:#1E3A8A;margin:0 2px}
   .tlab{flex:1;text-align:center;font-size:clamp(11px,2.6vh,14px);font-weight:800;color:var(--c-text);padding-top:3px;line-height:1.15}
   .tlabs{display:flex}
   .taxis{position:relative;height:26px;margin-top:2px}
@@ -93,7 +93,7 @@
   .tfoot{display:flex;margin-top:2px}
   .tfoot span{flex:1;text-align:center;font-size:clamp(13px,3vh,17px);font-weight:900;color:#15803D;min-height:1.2em}
   .tcol.ok{background:#DCFCE7}.tcol.ans{background:#FEF3C7;outline:3px solid #D97706;outline-offset:-3px}
-  .tcard{position:absolute;transform:translateX(-50%);background:#FBBF24;border:2px solid #B45309;border-radius:8px;padding:2px 4px;box-sizing:border-box;text-align:center;font-size:clamp(16px,4.2vh,24px);font-weight:900;color:#422006;white-space:nowrap;z-index:5;pointer-events:none;transition:left .08s}
+  .tcard{position:absolute;transform:translateX(-50%);overflow:hidden;background:#FBBF24;border:2px solid #B45309;border-radius:8px;padding:2px 4px;box-sizing:border-box;text-align:center;font-size:clamp(16px,4.2vh,24px);font-weight:900;color:#422006;white-space:nowrap;z-index:5;pointer-events:none;transition:left .08s}
   .tcard.broke{background:#FCA5A5;border-color:#DC2626;animation:broke .5s forwards}
   @keyframes broke{30%{transform:translateX(-50%) rotate(-8deg)}60%{transform:translateX(-50%) rotate(8deg)}100%{transform:translateX(-50%) scale(.4);opacity:0}}
   .pad{display:flex;gap:10px;justify-content:center;width:100%}
@@ -103,7 +103,7 @@
   .fr2>span:first-child{border-bottom:.09em solid currentColor;padding:0 .12em}
   .big.tt i{font-family:'Times New Roman',serif}
   .tcard i,.tblk i,.tfoot i{font-family:'Times New Roman',serif;font-style:italic}
-  .rad{border-top:.08em solid currentColor;padding:0 .08em;margin-left:-.05em}
+  .rad{display:inline-block;line-height:1.05;border-top:.08em solid currentColor;padding:.04em .08em 0;margin-left:-.05em}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -393,6 +393,8 @@ function Tetris(F, opt) {
   T.wrap = wrap; T.board = board;
   T.mount = function () { F.ui.stage.appendChild(wrap); };
   function blkH() { var b = board.querySelector('.tblk'); return b ? b.offsetHeight : 24; }
+  // 긴 수(예: 1 − √11)가 블록 밖으로 나가지 않게 글자를 줄여요
+  function fit(e) { e.style.fontSize = ''; var fs = parseFloat(getComputedStyle(e).fontSize), g = 0; while (e.scrollWidth > e.clientWidth + 1 && fs > 9 && g++ < 30) { fs -= 1; e.style.fontSize = fs + 'px'; } }
   function landY(c) { return board.clientHeight - T.cols[c].stack.offsetHeight - T.card.offsetHeight; }
   function place() { var e = T.cols[T.col].el; T.card.style.left = (e.offsetLeft + e.offsetWidth / 2) + 'px'; T.card.style.width = Math.max(e.offsetWidth - 4, 40) + 'px'; T.card.style.top = T.y + 'px'; }
   function move(d) {
@@ -414,7 +416,7 @@ function Tetris(F, opt) {
     var card = el('div', 'tcard'); card.innerHTML = opt.cardHtml(item); board.appendChild(card); T.card = card;
     var ans = opt.colOf(item); T.col = rint(0, T.cols.length - 1);
     if (T.col === ans) T.col = (T.col + rint(1, T.cols.length - 1)) % T.cols.length;
-    place();
+    place(); fit(card);
   };
   T.frame = function () {
     if (!T.card || F.busy) return;
@@ -425,7 +427,7 @@ function Tetris(F, opt) {
     place();
   };
   function addBlock(c, item) {
-    var b = el('div', 'tblk'); b.innerHTML = opt.blockHtml(item); T.cols[c].stack.appendChild(b); T.items[c].push(item);
+    var b = el('div', 'tblk'); b.innerHTML = opt.blockHtml(item); T.cols[c].stack.appendChild(b); T.items[c].push(item); fit(b);
     if (opt.footer) T.cols[c].foot.innerHTML = opt.footer(c, T.items[c]);
   }
   function flash(c, cls) { var e = T.cols[c].el; e.classList.add(cls); setTimeout(function () { e.classList.remove(cls); }, 1000); }
