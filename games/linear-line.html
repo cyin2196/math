@@ -420,6 +420,53 @@ function showEnd() {
 }
 
 showStart();
+
+/* ==================== 정답 효과 (모든 게임 공통) ====================
+   점수 글자(.gain)에 '+점수'가 뜨면: 누른 자리에서 별이 터지고, 화면 테두리가 초록으로 번쩍, 점수 글자가 통통 튀어요 */
+(function () {
+  if (window.__fxOn || typeof MutationObserver === 'undefined' || !document.head) return; window.__fxOn = true;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var st = document.createElement('style');
+  st.textContent = '.fxp{position:fixed;z-index:80;pointer-events:none;font-weight:900;will-change:transform,opacity}' +
+    '.fxring{position:fixed;inset:0;z-index:79;pointer-events:none;box-shadow:inset 0 0 0 0 rgba(34,197,94,0);animation:fxring .55s ease-out}' +
+    '@keyframes fxring{0%{box-shadow:inset 0 0 0 0 rgba(34,197,94,.0)}25%{box-shadow:inset 0 0 0 10px rgba(34,197,94,.85),inset 0 0 60px 20px rgba(34,197,94,.35)}100%{box-shadow:inset 0 0 0 0 rgba(34,197,94,0)}}' +
+    '.fxok{position:fixed;z-index:81;pointer-events:none;transform:translate(-50%,-50%);font-size:clamp(28px,7vh,46px);font-weight:900;color:#16A34A;text-shadow:0 2px 0 #fff,0 0 12px rgba(255,255,255,.9);animation:fxok .8s cubic-bezier(.2,1.5,.4,1) forwards}' +
+    '@keyframes fxok{0%{opacity:0;transform:translate(-50%,-30%) scale(.4)}35%{opacity:1;transform:translate(-50%,-60%) scale(1.15)}100%{opacity:0;transform:translate(-50%,-140%) scale(1)}}' +
+    '.gain.fxbump{animation:fxbump .45s cubic-bezier(.2,1.8,.4,1)}@keyframes fxbump{0%{transform:scale(.7)}60%{transform:scale(1.25)}100%{transform:scale(1)}}';
+  document.head.appendChild(st);
+  var last = { x: innerWidth / 2, y: innerHeight / 2, t: 0 };
+  window.addEventListener('pointerdown', function (e) { last = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
+  var COLORS = ['#F43F5E', '#F59E0B', '#FACC15', '#22C55E', '#3B82F6', '#A855F7'], SHAPES = ['★', '✦', '●', '◆'];
+  function burst(x, y) {
+    for (var i = 0; i < 16; i++) {
+      var p = document.createElement('span'); p.className = 'fxp'; p.textContent = SHAPES[i % 4];
+      p.style.color = COLORS[i % COLORS.length]; p.style.fontSize = (12 + Math.random() * 14) + 'px';
+      p.style.left = x + 'px'; p.style.top = y + 'px'; document.body.appendChild(p);
+      var a = Math.PI * 2 * i / 16 + Math.random() * 0.4, d = 50 + Math.random() * 70;
+      p.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 1 }, { transform: 'translate(calc(-50% + ' + Math.cos(a) * d + 'px), calc(-50% + ' + (Math.sin(a) * d + 20) + 'px)) scale(1) rotate(' + (Math.random() * 360) + 'deg)', opacity: 0 }], { duration: 650 + Math.random() * 250, easing: 'cubic-bezier(.1,.8,.3,1)' }).onfinish = (function (el) { return function () { el.remove(); }; })(p);
+    }
+  }
+  function fire(gain) {
+    gain.classList.remove('fxbump'); void gain.offsetWidth; gain.classList.add('fxbump');
+    if (reduce) return;
+    var x = last.x, y = last.y; if (Date.now() - last.t > 4000) { x = innerWidth / 2; y = innerHeight / 2; }
+    burst(x, y);
+    var ok = document.createElement('div'); ok.className = 'fxok'; ok.textContent = '정답!'; ok.style.left = x + 'px'; ok.style.top = (y - 10) + 'px';
+    document.body.appendChild(ok); setTimeout(function () { ok.remove(); }, 820);
+    var ring = document.createElement('div'); ring.className = 'fxring'; document.body.appendChild(ring); setTimeout(function () { ring.remove(); }, 600);
+  }
+  new MutationObserver(function (ms) {
+    var seen = [];
+    ms.forEach(function (m) {
+      var n = m.target.nodeType === 1 ? m.target : m.target.parentNode;
+      while (n && n.nodeType === 1 && !(n.classList && n.classList.contains('gain'))) n = n.parentNode;
+      if (!n || n.nodeType !== 1) return;
+      if (seen.indexOf(n) >= 0) return; seen.push(n);
+      var txt = n.textContent || '';
+      if (!n.classList.contains('miss') && /\+\s?([1-9]|0\.\d*[1-9])/.test(txt)) fire(n);
+    });
+  }).observe(document.documentElement, { subtree: true, childList: true, characterData: true });
+})();
 </script>
 </body>
 </html>

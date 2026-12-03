@@ -78,26 +78,36 @@
   .lv{min-width:110px;min-height:68px;border:2px solid var(--c-border-strong);border-radius:12px;background:#fff;font-size:22px;font-weight:800;color:var(--c-text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:manipulation}
   .lv small{font-size:13px;font-weight:600;color:var(--c-text-2)}
   .lv.on{border-color:var(--c-primary);background:var(--c-primary-tint);color:var(--c-primary)}
-  .stage svg.full{max-width:980px;cursor:pointer}
+  .stage svg.full{max-width:1100px}
   .water{fill:#BAE6FD}
   .nline{stroke:#0369A1;stroke-width:.6}
-  .pad{fill:#4ADE80;stroke:#15803D;stroke-width:.3}
+  .pad{fill:#4ADE80;stroke:#15803D;stroke-width:.35}
   .pad.minor{fill:#86EFAC}
-  .nlab{font-size:5px;font-weight:800;fill:#0F172A}
-  .frog{font-size:11px;transition:opacity .4s}
-  .frog.sink{opacity:.15}
-  .splash{font-size:10px;animation:spl .7s forwards}
+  .pad.zero{fill:#FDE047;stroke:#A16207}
+  .nlab{font-size:7px;font-weight:900;fill:#0F172A}
+  .nlab.zero{fill:#A16207}
+  .body{fill:#22C55E;stroke:#15803D;stroke-width:.4}
+  .leg{fill:#16A34A}
+  .mouth{fill:none;stroke:#14532D;stroke-width:.4}
+  .frogg{transition:opacity .4s}
+  .frogg.sink{opacity:.15}
+  .prev{fill:none;stroke:#EA580C;stroke-width:.6;stroke-dasharray:1.6 1.2;opacity:.75}
+  .splash{font-size:10px;animation:spl .75s forwards}
   @keyframes spl{from{opacity:1}to{opacity:0;transform:translateY(-4px)}}
-  .jarc{fill:none;stroke:#16A34A;stroke-width:.5;stroke-dasharray:1.5 1.2;opacity:.7}
-  .jarc.bad{stroke:#DC2626}
-  .mkc{fill:rgba(234,88,12,.25);stroke:#EA580C;stroke-width:.6}
-  .mkt{font-size:5.5px;font-weight:900;fill:#EA580C}
-  .fly{font-size:7px}
+  .fly{font-size:8px}
   .fexpr{font-size:clamp(14px,3.2vh,18px);font-weight:700;color:var(--c-text-2)}
   .fexpr .cur{color:#EA580C;font-weight:900;text-decoration:underline}
   .fexpr .done{color:#94A3B8}
   .fr2{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;font-size:.72em;line-height:1.02;margin:0 .06em}
   .fr2>span:first-child{border-bottom:.09em solid currentColor;padding:0 .12em}
+  .fctl{display:flex;flex-direction:column;gap:6px;width:100%}
+  .frow{display:flex;align-items:center;gap:6px}
+  .flab{width:58px;font-size:13px;font-weight:800;color:var(--c-text-2);flex:none}
+  .frow .sbtn{flex:1;min-height:clamp(38px,8vh,50px);font-size:clamp(14px,3.4vh,17px);padding:0 6px;min-width:0}
+  .sbtn.tg.on{background:#DCFCE7;border-color:#16A34A;color:#15803D}
+  .fcnt{min-width:52px;text-align:center;font-size:20px;font-weight:900}
+  .fgo{min-height:clamp(42px,9vh,56px);font-size:20px}
+  #game.fx.portrait .fctl{max-width:520px;margin:0 auto}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -113,11 +123,12 @@ var TITLE = '개구리 점프';
 var SCORE_TYPE = 'high';
 var COUNT = 10;
 var RANGE = 10;
-// 난이도: 수직선 범위 · 눈금 간격 · 점프 횟수 · 덧셈만/뺄셈 섞기 · 문제당 최고 점수
+// 규칙: 수의 부호 = 개구리가 바라보는 쪽 (양수 → 오른쪽, 음수 → 왼쪽)
+//       더하기 = 앞으로, 빼기 = 뒤로 · 수의 크기 = 뛰는 칸 수
 var LEVELS = {
-  easy:   { name: '하', total: 600,  lo: -8, hi: 8, step: 1,   jumps: 2, sub: false, max: 60,  top: 5, full: 10 },
-  normal: { name: '중', total: 800,  lo: -8, hi: 8, step: 1,   jumps: 3, sub: true,  max: 80,  top: 8, full: 14 },
-  hard:   { name: '상', total: 1000, lo: -5, hi: 5, step: 0.5, jumps: 3, sub: true,  max: 100, top: 10, full: 17 }
+  easy:   { name: '하', total: 600,  lo: -6, hi: 6, step: 1,   jumps: 2, sub: false, max: 60,  top: 7,  full: 13 },
+  normal: { name: '중', total: 800,  lo: -6, hi: 6, step: 1,   jumps: 3, sub: true,  max: 80,  top: 11, full: 18 },
+  hard:   { name: '상', total: 1000, lo: -4, hi: 4, step: 0.5, jumps: 3, sub: true,  max: 100, top: 13, full: 21 }
 };
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
@@ -312,6 +323,15 @@ function Frame(o) {
     F.ui.gain.className = 'gain'; F.ui.gain.textContent = (text ? text + ' · ' : '') + '+' + p1(s);
     setTimeout(advance, wait || 1300);
   };
+  F.winWith = function (score, text, wait, ok) {   // 점수를 게임이 직접 정할 때
+    if (F.busy) return;
+    F.busy = true; cancelAnimationFrame(F.raf);
+    var s = Math.max(0, r1(score)), sec = F.sec();
+    F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: ok == null ? s > 0 : ok });
+    F.ui.sc.textContent = Math.round(F.total) + '점';
+    F.ui.gain.className = 'gain'; F.ui.gain.textContent = (text ? text + ' · ' : '') + '+' + p1(s);
+    setTimeout(advance, wait || 1300);
+  };
   F.miss = function (msg) {
     if (F.busy) return;
     var c = sc(F.idx); F.wrong++; F.wrongTotal++;
@@ -429,34 +449,73 @@ function Tetris(F, opt) {
   return T;
 }
 
+/* ==================== 정답 효과 (모든 게임 공통) ====================
+   점수 글자(.gain)에 '+점수'가 뜨면: 누른 자리에서 별이 터지고, 화면 테두리가 초록으로 번쩍, 점수 글자가 통통 튀어요 */
+(function () {
+  if (window.__fxOn || typeof MutationObserver === 'undefined' || !document.head) return; window.__fxOn = true;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var st = document.createElement('style');
+  st.textContent = '.fxp{position:fixed;z-index:80;pointer-events:none;font-weight:900;will-change:transform,opacity}' +
+    '.fxring{position:fixed;inset:0;z-index:79;pointer-events:none;box-shadow:inset 0 0 0 0 rgba(34,197,94,0);animation:fxring .55s ease-out}' +
+    '@keyframes fxring{0%{box-shadow:inset 0 0 0 0 rgba(34,197,94,.0)}25%{box-shadow:inset 0 0 0 10px rgba(34,197,94,.85),inset 0 0 60px 20px rgba(34,197,94,.35)}100%{box-shadow:inset 0 0 0 0 rgba(34,197,94,0)}}' +
+    '.fxok{position:fixed;z-index:81;pointer-events:none;transform:translate(-50%,-50%);font-size:clamp(28px,7vh,46px);font-weight:900;color:#16A34A;text-shadow:0 2px 0 #fff,0 0 12px rgba(255,255,255,.9);animation:fxok .8s cubic-bezier(.2,1.5,.4,1) forwards}' +
+    '@keyframes fxok{0%{opacity:0;transform:translate(-50%,-30%) scale(.4)}35%{opacity:1;transform:translate(-50%,-60%) scale(1.15)}100%{opacity:0;transform:translate(-50%,-140%) scale(1)}}' +
+    '.gain.fxbump{animation:fxbump .45s cubic-bezier(.2,1.8,.4,1)}@keyframes fxbump{0%{transform:scale(.7)}60%{transform:scale(1.25)}100%{transform:scale(1)}}';
+  document.head.appendChild(st);
+  var last = { x: innerWidth / 2, y: innerHeight / 2, t: 0 };
+  window.addEventListener('pointerdown', function (e) { last = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
+  var COLORS = ['#F43F5E', '#F59E0B', '#FACC15', '#22C55E', '#3B82F6', '#A855F7'], SHAPES = ['★', '✦', '●', '◆'];
+  function burst(x, y) {
+    for (var i = 0; i < 16; i++) {
+      var p = document.createElement('span'); p.className = 'fxp'; p.textContent = SHAPES[i % 4];
+      p.style.color = COLORS[i % COLORS.length]; p.style.fontSize = (12 + Math.random() * 14) + 'px';
+      p.style.left = x + 'px'; p.style.top = y + 'px'; document.body.appendChild(p);
+      var a = Math.PI * 2 * i / 16 + Math.random() * 0.4, d = 50 + Math.random() * 70;
+      p.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 1 }, { transform: 'translate(calc(-50% + ' + Math.cos(a) * d + 'px), calc(-50% + ' + (Math.sin(a) * d + 20) + 'px)) scale(1) rotate(' + (Math.random() * 360) + 'deg)', opacity: 0 }], { duration: 650 + Math.random() * 250, easing: 'cubic-bezier(.1,.8,.3,1)' }).onfinish = (function (el) { return function () { el.remove(); }; })(p);
+    }
+  }
+  function fire(gain) {
+    gain.classList.remove('fxbump'); void gain.offsetWidth; gain.classList.add('fxbump');
+    if (reduce) return;
+    var x = last.x, y = last.y; if (Date.now() - last.t > 4000) { x = innerWidth / 2; y = innerHeight / 2; }
+    burst(x, y);
+    var ok = document.createElement('div'); ok.className = 'fxok'; ok.textContent = '정답!'; ok.style.left = x + 'px'; ok.style.top = (y - 10) + 'px';
+    document.body.appendChild(ok); setTimeout(function () { ok.remove(); }, 820);
+    var ring = document.createElement('div'); ring.className = 'fxring'; document.body.appendChild(ring); setTimeout(function () { ring.remove(); }, 600);
+  }
+  new MutationObserver(function (ms) {
+    var seen = [];
+    ms.forEach(function (m) {
+      var n = m.target.nodeType === 1 ? m.target : m.target.parentNode;
+      while (n && n.nodeType === 1 && !(n.classList && n.classList.contains('gain'))) n = n.parentNode;
+      if (!n || n.nodeType !== 1) return;
+      if (seen.indexOf(n) >= 0) return; seen.push(n);
+      var txt = n.textContent || '';
+      if (!n.classList.contains('miss') && /\+\s?([1-9]|0\.\d*[1-9])/.test(txt)) fire(n);
+    });
+  }).observe(document.documentElement, { subtree: true, childList: true, characterData: true });
+})();
+
 
 /* ==================== 문제 ==================== */
-// 수를 글자로: 상에서는 1/2, 3/2 같은 분수나 0.5, 1.5 같은 소수로
-function valText(v, style) {
-  var a = Math.abs(v), s = v < 0 ? '−' : '+';
-  if (a % 1 === 0) return s + a;
-  return s + (style === 'frac' ? (a * 2) + '/2' : String(a));
-}
-function valHtml(v, style) {
-  var a = Math.abs(v), s = v < 0 ? '−' : '+';
-  if (a % 1 === 0 || style !== 'frac') return s + (a % 1 === 0 ? a : String(a));
-  return s + '<span class="fr2"><span>' + (a * 2) + '</span><span>2</span></span>';
-}
+function valText(v, style) { var a = Math.abs(v), s = v < 0 ? '−' : '+'; if (a % 1 === 0) return s + a; return s + (style === 'frac' ? (a * 2) + '/2' : String(a)); }
+function valHtml(v, style) { var a = Math.abs(v), s = v < 0 ? '−' : '+'; if (a % 1 === 0 || style !== 'frac') return s + a; return s + '<span class="fr2"><span>' + (a * 2) + '</span><span>2</span></span>'; }
 function posText(v) { return v % 1 === 0 ? num(v) : (v < 0 ? '−' : '') + String(Math.abs(v)); }
+function cntText(v) { return v % 1 === 0 ? String(v) : String(v); }
 function makeRound(level, k) {
   var L = LEVELS[level];
   for (var t = 0; t < 500; t++) {
-    var start = L.step === 1 ? rint(-4, 4) : rint(-6, 6) / 2, pos = start, ops = [], ok = true;
+    var start = L.step === 1 ? rint(-3, 3) : rint(-4, 4) / 2, pos = start, ops = [], ok = true;
     if (start === 0) continue;
     for (var j = 0; j < L.jumps; j++) {
-      var op = !L.sub ? '+' : (k < 2 && level === 'normal' ? '+' : Math.random() < 0.55 ? '−' : '+');
-      var v = L.step === 1 ? nz(6) : nz(6) / 2;
-      if (L.step !== 1 && v % 1 === 0 && Math.random() < 0.6) continue;   // 상은 0.5 단위가 많게
+      var op = !L.sub ? '+' : (k < 2 && level === 'normal' ? '+' : Math.random() < 0.6 ? '−' : '+');
+      var v = L.step === 1 ? nz(5) : nz(5) / 2;
       var next = op === '+' ? pos + v : pos - v;
       if (next < L.lo || next > L.hi || next === pos) { ok = false; break; }
-      ops.push({ op: op, v: v, style: Math.random() < 0.5 ? 'frac' : 'dec', from: pos, to: next }); pos = next;
+      ops.push({ op: op, v: v, style: Math.random() < 0.5 ? 'frac' : 'dec', to: next }); pos = next;
     }
-    if (!ok || ops.length !== L.jumps) continue;
+    if (!ok) continue;
+    if (L.sub && level !== 'easy' && k >= 2 && !ops.some(function (o) { return o.op === '−' && o.v < 0; })) continue;   // −(−a)가 꼭 들어가게
     return { start: start, ops: ops };
   }
 }
@@ -466,51 +525,78 @@ var ROUNDS = [], G2 = null;
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['개구리가 수직선 위 연잎에 있어요. 식 카드대로 개구리가 뛸 곳을 눌러요(끌어서 골라도 돼요).', '+(양수)는 오른쪽, +(음수)는 왼쪽! 빼기는 방향이 반대예요: −(−2)는 오른쪽으로 2칸.', '틀리면 개구리가 물에 풍덩 빠져요 · 문제 ' + COUNT + '개'],
+  rules: ['개구리가 바라보는 쪽 = 수의 부호: 양수면 오른쪽, 음수면 왼쪽을 봐요.', '더하기(+)는 앞으로, 빼기(−)는 뒤로 뛰어요. 칸 수는 수의 크기예요. 예: −(−3)은 왼쪽을 보고 뒤로 3칸!', '바라보기·앞뒤·칸 수를 정하고 [점프]를 눌러요. 틀리면 물에 풍덩 · 문제 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () { ROUNDS = []; for (var k = 0; k < COUNT; k++) ROUNDS.push(makeRound(F.level, k)); },
   scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.05, min: 0.3, wrong: r1(L.max * 0.12) }; },
-  limit: function () { return F.level === 'easy' ? 40 : 60; },
+  limit: function () { return F.level === 'easy' ? 50 : 75; },
   round: function (i, F) {
     var R = ROUNDS[i]; F.info = R;
-    G2 = { R: R, step: 0, pos: R.start };
-    build(); showStep();
+    G2 = { R: R, step: 0, pos: R.start, face: 1, fwd: 1, cnt: LEVELS[F.level].step };
+    build(); controls(); showStep();
   },
-  timeout: function () { var R = G2.R; jumpTo(R.ops[R.ops.length - 1].to); return 2400; },
+  timeout: function () { var R = G2.R; G2.pos = R.ops[R.ops.length - 1].to; drawFrog(); return 2400; },
   endTitle: '개구리가 다 건넜어요!',
   head: ['식', '답'],
   row: function (l) { return [exprText(l.info), posText(l.info.ops[l.info.ops.length - 1].to)]; }
 });
-function exprText(R) { return '(' + valText(R.start).replace(/^\+/, '+') + ')' + R.ops.map(function (o) { return ' ' + (o.op === '+' ? '+' : '−') + ' (' + valText(o.v, o.style) + ')'; }).join(''); }
-function X(v) { var L = LEVELS[F.level]; return (v - (L.lo + L.hi) / 2) * (180 / (L.hi - L.lo + 1)); }
+function exprText(R) { return '(' + valText(R.start) + ')' + R.ops.map(function (o) { return ' ' + (o.op === '+' ? '+' : '−') + ' (' + valText(o.v, o.style) + ')'; }).join(''); }
+function unit() { var L = LEVELS[F.level]; return 184 / (L.hi - L.lo + 1); }
+function X(v) { var L = LEVELS[F.level]; return (v - (L.lo + L.hi) / 2) * unit(); }
 function build() {
   var L = LEVELS[F.level];
-  var svg = sv('svg', { class: 'full', viewBox: '-96 -46 192 74', preserveAspectRatio: 'xMidYMid meet' });
+  var svg = sv('svg', { class: 'full', viewBox: '-96 -34 192 52', preserveAspectRatio: 'xMidYMid meet' });
   G2.svg = svg;
-  sv('rect', { x: -96, y: -2, width: 192, height: 18, rx: 4, class: 'water' }, svg);
-  sv('line', { x1: X(L.lo) - 4, y1: 8, x2: X(L.hi) + 4, y2: 8, class: 'nline' }, svg);
+  sv('rect', { x: -96, y: -1, width: 192, height: 12, rx: 3, class: 'water' }, svg);
+  sv('line', { x1: X(L.lo) - 4, y1: 5, x2: X(L.hi) + 4, y2: 5, class: 'nline' }, svg);
   for (var v = L.lo; v <= L.hi + 1e-9; v += L.step) {
     var major = v % 1 === 0, x = X(v);
-    sv('ellipse', { cx: x, cy: 8, rx: major ? 3.6 : 2.4, ry: 1.6, class: 'pad' + (major ? '' : ' minor') }, svg);
-    if (major) { var t = sv('text', { x: x, y: 20, class: 'nlab', 'text-anchor': 'middle' }, svg); t.textContent = num(v); }
+    sv('ellipse', { cx: x, cy: 5, rx: major ? 4.4 : 2.8, ry: 1.9, class: 'pad' + (major ? '' : ' minor') + (v === 0 ? ' zero' : '') }, svg);
+    if (major) { var t = sv('text', { x: x, y: 17.5, class: 'nlab' + (v === 0 ? ' zero' : ''), 'text-anchor': 'middle' }, svg); t.textContent = num(v); }
   }
-  G2.marker = sv('g', { class: 'mk', opacity: 0 }, svg);
-  sv('circle', { cx: 0, cy: 8, r: 3.4, class: 'mkc' }, G2.marker);
-  G2.mkText = sv('text', { x: 0, y: -1, 'text-anchor': 'middle', class: 'mkt' }, G2.marker);
-  G2.frog = sv('text', { x: X(G2.pos), y: 6, 'text-anchor': 'middle', class: 'frog' }, svg); G2.frog.textContent = '🐸';
-  G2.arcs = sv('g', {}, svg);
+  G2.prev = sv('path', { class: 'prev' }, svg);
+  G2.frog = frogSprite(svg);
   F.ui.stage.appendChild(svg);
-  var down = false;
-  function at(e) {
-    var p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; var m = svg.getScreenCTM(); if (!m) return null;
-    var q = p.matrixTransform(m.inverse()), unit = 180 / (L.hi - L.lo + 1), v = q.x / unit + (L.lo + L.hi) / 2;
-    v = Math.round(v / L.step) * L.step; return Math.max(L.lo, Math.min(L.hi, v));
-  }
-  function show(v) { G2.marker.setAttribute('opacity', 1); G2.marker.setAttribute('transform', 'translate(' + X(v) + ' 0)'); G2.mkText.textContent = posText(v); G2.pick = v; }
-  svg.addEventListener('pointerdown', function (e) { if (F.busy || G2.jumping) return; e.preventDefault(); down = true; try { svg.setPointerCapture(e.pointerId); } catch (er) { } var v = at(e); if (v != null) show(v); });
-  svg.addEventListener('pointermove', function (e) { if (!down) return; var v = at(e); if (v != null) show(v); });
-  svg.addEventListener('pointerup', function () { if (!down) return; down = false; G2.marker.setAttribute('opacity', 0); if (G2.pick != null) tryJump(G2.pick); G2.pick = null; });
-  svg.addEventListener('pointercancel', function () { down = false; G2.marker.setAttribute('opacity', 0); });
+  drawFrog();
+}
+function frogSprite(svg) {
+  var g = sv('g', { class: 'frogg' }, svg), b = sv('g', {}, g);
+  sv('ellipse', { cx: -2.4, cy: 1.2, rx: 3.6, ry: 2, class: 'leg' }, b);
+  sv('ellipse', { cx: 0, cy: -2.2, rx: 5.6, ry: 3.8, class: 'body' }, b);
+  sv('circle', { cx: 4.4, cy: -5.2, r: 2.9, class: 'body' }, b);
+  sv('circle', { cx: 5.3, cy: -6.4, r: 1.25, fill: '#fff' }, b);
+  sv('circle', { cx: 5.8, cy: -6.4, r: 0.6, fill: '#111' }, b);
+  sv('path', { d: 'M6.2 -4 Q7.4 -3.4 6.8 -2.6', class: 'mouth' }, b);
+  sv('ellipse', { cx: 3.4, cy: 1.6, rx: 1.6, ry: 0.9, class: 'leg' }, b);
+  return { g: g, b: b };
+}
+function drawFrog(x, y) {
+  var fx = x == null ? X(G2.pos) : x, fy = y == null ? 2.6 : y;
+  G2.frog.g.setAttribute('transform', 'translate(' + fx + ' ' + fy + ')');
+  G2.frog.b.setAttribute('transform', 'scale(' + G2.face + ' 1)');
+  preview();
+}
+function landing() { return G2.pos + G2.face * G2.fwd * G2.cnt; }
+function preview() {
+  if (!G2.prev) return;
+  if (G2.jumping || F.busy) { G2.prev.setAttribute('d', ''); return; }
+  var x0 = X(G2.pos), x1 = X(landing()), h = 8 + Math.abs(x1 - x0) * 0.22;
+  G2.prev.setAttribute('d', 'M' + x0 + ' 0 Q' + (x0 + x1) / 2 + ' ' + (-h * 2) + ' ' + x1 + ' 3');
+}
+function controls() {
+  var L = LEVELS[F.level], box = el('div', 'fctl');
+  function row(label, items) { var r = el('div', 'frow'); r.appendChild(el('span', 'flab', label)); items.forEach(function (x) { r.appendChild(x); }); box.appendChild(r); return r; }
+  function tbtn(text, on, fn) { var b = el('button', 'sbtn tg' + (on ? ' on' : ''), text); b.type = 'button'; b.addEventListener('click', fn); return b; }
+  var fL = tbtn('◀ 왼쪽', G2.face < 0, function () { setFace(-1); }), fR = tbtn('오른쪽 ▶', G2.face > 0, function () { setFace(1); });
+  var mF = tbtn('앞으로', G2.fwd > 0, function () { setFwd(1); }), mB = tbtn('뒤로', G2.fwd < 0, function () { setFwd(-1); });
+  var minus = tbtn('−', false, function () { setCnt(-1); }), plus = tbtn('+', false, function () { setCnt(1); }), cv = el('b', 'fcnt', cntText(G2.cnt) + '칸');
+  row('바라보기', [fL, fR]); row('뛰기', [mF, mB]); row('칸 수', [minus, cv, plus]);
+  var go = el('button', 'sbtn primary fgo', '🐸 점프!'); go.type = 'button'; go.addEventListener('click', jump); box.appendChild(go);
+  F.ui.extra.innerHTML = ''; F.ui.extra.appendChild(box);
+  function setFace(d) { G2.face = d; fL.classList.toggle('on', d < 0); fR.classList.toggle('on', d > 0); drawFrog(); }
+  function setFwd(d) { G2.fwd = d; mF.classList.toggle('on', d > 0); mB.classList.toggle('on', d < 0); preview(); }
+  function setCnt(d) { G2.cnt = Math.max(L.step, Math.min(6, G2.cnt + d * L.step)); cv.textContent = cntText(G2.cnt) + '칸'; preview(); }
+  G2.reset = function () { setFace(1); setFwd(1); G2.cnt = L.step; cv.textContent = cntText(G2.cnt) + '칸'; preview(); };
 }
 function showStep() {
   var R = G2.R, o = R.ops[G2.step], pr = F.ui.prompt;
@@ -518,40 +604,35 @@ function showStep() {
   var line = el('div', 'fexpr'); line.innerHTML = '(' + valHtml(R.start) + ')' + R.ops.map(function (op, j) { return ' <span class="' + (j === G2.step ? 'cur' : j < G2.step ? 'done' : '') + '">' + (op.op === '+' ? '+' : '−') + ' (' + valHtml(op.v, op.style) + ')</span>'; }).join('');
   pr.appendChild(line);
   var big = el('span', 'big'); big.innerHTML = (o.op === '+' ? '+' : '−') + ' (' + valHtml(o.v, o.style) + ')'; pr.appendChild(big);
-  pr.appendChild(el('span', 'sub', '지금 ' + posText(G2.pos) + '에 있어요 · 어디로 뛸까요?'));
+  pr.appendChild(el('span', 'sub', '지금 ' + posText(G2.pos) + '에 있어요'));
+  if (G2.reset) G2.reset();
 }
-function jumpTo(v, cb, splash) {
-  G2.jumping = true;
-  var x0 = X(G2.pos), x1 = X(v), t0 = performance.now(), dur = 520, h = 18 + Math.abs(x1 - x0) * 0.25;
-  var path = sv('path', { d: 'M' + x0 + ' 4 Q' + (x0 + x1) / 2 + ' ' + (4 - h * 2) + ' ' + x1 + ' 4', class: 'jarc' }, G2.arcs);
+function jump() {
+  if (F.busy || G2.jumping) return;
+  var o = G2.R.ops[G2.step], wantFace = o.v > 0 ? 1 : -1, wantFwd = o.op === '+' ? 1 : -1, wantCnt = Math.abs(o.v);
+  var to = landing(), ok = G2.face === wantFace && G2.fwd === wantFwd && Math.abs(G2.cnt - wantCnt) < 1e-9;
+  var L = LEVELS[F.level];
+  var why = G2.face !== wantFace ? (o.v > 0 ? '양수' : '음수') + '이니까 ' + (o.v > 0 ? '오른쪽' : '왼쪽') + '을 봐요'
+    : G2.fwd !== wantFwd ? (o.op === '+' ? '더하기는 앞으로' : '빼기는 뒤로') + ' 뛰어요' : cntText(wantCnt) + '칸 뛰어요';
+  if (to < L.lo - 1e-9 || to > L.hi + 1e-9) { F.miss('수직선 밖으로 나가요 · ' + why); return; }
+  G2.jumping = true; preview();
+  var x0 = X(G2.pos), x1 = X(to), t0 = performance.now(), dur = 560, h = 9 + Math.abs(x1 - x0) * 0.22;
   (function anim() {
-    var p = Math.min(1, (performance.now() - t0) / dur), x = x0 + (x1 - x0) * p, y = 6 - 4 * h * p * (1 - p);
-    G2.frog.setAttribute('x', x); G2.frog.setAttribute('y', y);
-    if (p < 1) requestAnimationFrame(anim);
-    else {
-      if (splash) {
-        var s = sv('text', { x: x1, y: 8, 'text-anchor': 'middle', class: 'splash' }, G2.svg); s.textContent = '💦';
-        G2.frog.classList.add('sink'); path.classList.add('bad');
-        setTimeout(function () { s.remove(); path.remove(); G2.frog.classList.remove('sink'); G2.frog.setAttribute('x', X(G2.pos)); G2.frog.setAttribute('y', 6); G2.jumping = false; if (cb) cb(); }, 700);
-      } else { G2.pos = v; G2.jumping = false; if (cb) cb(); }
+    var p = Math.min(1, (performance.now() - t0) / dur);
+    drawFrog(x0 + (x1 - x0) * p, 2.6 - 4 * h * p * (1 - p));
+    if (p < 1) { requestAnimationFrame(anim); return; }
+    if (ok) {
+      G2.pos = to; G2.jumping = false; G2.step++;
+      if (G2.step >= G2.R.ops.length) { var fly = sv('text', { x: X(to), y: -14, 'text-anchor': 'middle', class: 'fly' }, G2.svg); fly.textContent = '🪰'; drawFrog(); F.win('냠! 답은 ' + posText(to), 1500); }
+      else { drawFrog(); showStep(); }
+    } else {
+      var s = sv('text', { x: x1, y: 6, 'text-anchor': 'middle', class: 'splash' }, G2.svg); s.textContent = '💦';
+      G2.frog.g.classList.add('sink');
+      var msg = why;
+      F.miss(Math.abs(to - o.to) < 1e-9 ? '도착은 맞지만 ' + msg : msg);
+      setTimeout(function () { s.remove(); G2.frog.g.classList.remove('sink'); G2.jumping = false; drawFrog(); }, 750);
     }
   })();
-}
-function tryJump(v) {
-  if (F.busy || G2.jumping) return;
-  var o = G2.R.ops[G2.step];
-  if (Math.abs(v - G2.pos) < 1e-9) return;
-  if (Math.abs(v - o.to) < 1e-9) {
-    jumpTo(v, function () {
-      G2.step++;
-      if (G2.step >= G2.R.ops.length) { var fly = sv('text', { x: X(v), y: -10, 'text-anchor': 'middle', class: 'fly' }, G2.svg); fly.textContent = '🪰'; F.win('냠! 답은 ' + posText(v), 1500); }
-      else showStep();
-    });
-  } else {
-    var wrongDir = (v - G2.pos) * (o.to - G2.pos) < 0;
-    jumpTo(v, null, true);
-    F.miss(wrongDir ? (o.op === '−' ? '빼기는 방향이 반대예요' : '방향이 반대예요') : '뛰는 거리가 달라요');
-  }
 }
 
 F.start();
