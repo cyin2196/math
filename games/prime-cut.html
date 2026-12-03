@@ -74,13 +74,41 @@
   .sbtn{min-height:52px;min-width:64px;padding:0 16px;border:2px solid var(--c-border-strong);border-radius:12px;background:#fff;font-size:18px;font-weight:800;color:var(--c-text);cursor:pointer;touch-action:manipulation}
   .sbtn.primary{background:var(--c-primary);border-color:var(--c-primary);color:#fff}
   .sbtn:disabled{opacity:.45;cursor:default}
+  .levels{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:4px 0 12px}
+  .lv{min-width:110px;min-height:68px;border:2px solid var(--c-border-strong);border-radius:12px;background:#fff;font-size:22px;font-weight:800;color:var(--c-text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:manipulation}
+  .lv small{font-size:13px;font-weight:600;color:var(--c-text-2)}
+  .lv.on{border-color:var(--c-primary);background:var(--c-primary-tint);color:var(--c-primary)}
   .pwrap{width:100%;height:100%;display:flex;flex-direction:column;gap:8px}
   .pwrap svg{flex:1;min-height:0}
   .tray{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding-bottom:4px}
-  .knife{min-width:64px;min-height:56px;border:2px solid #94A3B8;border-radius:14px;background:#F8FAFC;font-size:22px;font-weight:900;color:#1E293B;cursor:grab;touch-action:none;display:flex;align-items:center;gap:4px;padding:0 10px}
-  .knife .kb{font-size:18px}
-  .knife:active{background:#FEF3C7;border-color:#D97706}
-  .kghost{position:fixed;z-index:50;transform:translate(-50%,-50%);font-size:26px;font-weight:900;background:#FEF3C7;border:2px solid #D97706;border-radius:12px;padding:4px 10px;pointer-events:none}
+  .knife{min-width:72px;min-height:58px;border:2px solid #94A3B8;border-radius:14px;background:#F8FAFC;font-size:22px;font-weight:900;color:#1E293B;cursor:grab;touch-action:none;user-select:none;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 10px}
+  .knife .blade svg,.kghost .blade svg{width:34px;height:14px;display:block}
+  .knife.held{background:#FEF3C7;border-color:#D97706}
+  .kghost{position:fixed;z-index:60;transform:translate(-30%,-50%) rotate(var(--a,0deg));display:flex;align-items:center;gap:2px;font-size:22px;font-weight:900;color:#1E293B;pointer-events:none;filter:drop-shadow(0 3px 4px rgba(0,0,0,.25))}
+  .kghost .blade svg{width:64px;height:24px}
+  .kghost.bad{color:#DC2626}
+  .kghost.bad .blade svg path{fill:#FCA5A5}
+  .trail{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:55}
+  .trail path{fill:none;stroke:#CBD5E1;stroke-width:7;stroke-linecap:round;stroke-linejoin:round;opacity:.8}
+  .nd rect{fill:#fff;stroke:#CBD5E1;stroke-width:.6}
+  .nd text{font-size:6px;font-weight:800;fill:#1E293B}
+  .nd.active rect{fill:#FEF3C7;stroke:#D97706;stroke-width:.9}
+  .nd.done rect{fill:#F1F5F9;stroke:#CBD5E1}
+  .nd.done text{fill:#64748B}
+  .nd.prime rect{fill:#DCFCE7;stroke:#16A34A}
+  .nd.prime text{fill:#15803D}
+  .nd.new,.tl.new{opacity:0}
+  .nd,.tl{transition:opacity .15s}
+  .tl{stroke:#94A3B8;stroke-width:.7}
+  .nd.shake{animation:nshake .35s}
+  @keyframes nshake{25%{transform:translateX(-1.2px)}75%{transform:translateX(1.2px)}}
+  .slash{position:fixed;z-index:58;height:6px;border-radius:3px;background:#fff;box-shadow:0 0 10px 3px rgba(251,191,36,.9);pointer-events:none;animation:slash .32s forwards}
+  @keyframes slash{0%{opacity:0;clip-path:inset(0 100% 0 0)}30%{opacity:1;clip-path:inset(0 0 0 0)}100%{opacity:0}}
+  .half{position:fixed;z-index:57;display:flex;align-items:center;justify-content:center;background:#FEF3C7;border:2px solid #D97706;border-radius:8px;font-weight:800;color:#1E293B;pointer-events:none;transition:transform .42s cubic-bezier(.3,.7,.4,1),opacity .42s}
+  .half.l{clip-path:polygon(0 0,56% 0,44% 100%,0 100%)}
+  .half.r{clip-path:polygon(56% 0,100% 0,100% 100%,44% 100%)}
+  .clang{position:fixed;z-index:59;transform:translate(-50%,-100%);font-size:24px;font-weight:900;color:#DC2626;pointer-events:none;animation:clang .65s forwards}
+  @keyframes clang{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-30px}}
   .presult{font-size:clamp(20px,4.8vh,28px);font-weight:900;color:#15803D;text-align:center}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
@@ -96,8 +124,13 @@ var GAME_ID = 'prime-cut';
 var TITLE = '소인수 칼로 쪼개기';
 var SCORE_TYPE = 'high';
 var COUNT = 10;
-var KNIVES = [2, 3, 5, 7, 11];
 var RANGE = 10;
+// 난이도: 칼 종류 · 수의 크기 · 문제당 최고 점수 · 시간(top초에 98%, full초 뒤로 더 빨리 줄어요)
+var LEVELS = {
+  easy:   { name: '하', total: 600,  knives: [2, 3, 5, 7],                 max: 60,  top: 4, full: 8 },
+  normal: { name: '중', total: 800,  knives: [2, 3, 5, 7, 11],             max: 80,  top: 6, full: 11 },
+  hard:   { name: '상', total: 1000, knives: [2, 3, 5, 7, 11, 13, 17],     max: 100, top: 8, full: 14 }
+};
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
 var MLP = (function () {
@@ -211,6 +244,17 @@ function Frame(o) {
     var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.title));
     var ul = el('ul', 'rules'); o.rules.forEach(function (t) { ul.appendChild(el('li', '', t)); }); card.appendChild(ul);
+    if (o.levels) {   // 난이도 고르기: o.levels = { easy: { name: '하', total: 600 }, … }
+      var keys = Object.keys(o.levels); F.level = F.level || o.defaultLevel || keys[1] || keys[0];
+      var lv = el('div', 'levels'); lv.setAttribute('role', 'radiogroup'); lv.setAttribute('aria-label', '난이도');
+      keys.forEach(function (k) {
+        var b2 = el('button', 'lv' + (k === F.level ? ' on' : '')); b2.type = 'button'; b2.setAttribute('role', 'radio'); b2.setAttribute('aria-checked', String(k === F.level));
+        b2.appendChild(document.createTextNode(o.levels[k].name)); b2.appendChild(el('small', '', '만점 ' + o.levels[k].total + '점'));
+        b2.addEventListener('click', function () { F.level = k; Array.prototype.forEach.call(lv.children, function (x) { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); }); b2.classList.add('on'); b2.setAttribute('aria-checked', 'true'); });
+        lv.appendChild(b2);
+      });
+      card.appendChild(lv);
+    }
     var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
     b.addEventListener('click', go); card.appendChild(b);
     MLP.onStart(function () { b.disabled = false; });
@@ -231,7 +275,7 @@ function Frame(o) {
     F.ui = { game: game, stage: stage, panel: panel, qn: qn, tm: tm, sc: scEl, prompt: prompt, extra: extra, bar: bar, barIn: barIn, gain: gain };
     layout(); window.addEventListener('resize', layout);
     var cnt = el('div', 'count'), n = 3; stage.appendChild(cnt); cnt.textContent = n;
-    scEl.textContent = '0점'; qn.textContent = '1 / ' + o.count; prompt.textContent = '준비!';
+    scEl.textContent = '0점'; qn.textContent = '1 / ' + o.count; prompt.textContent = (o.levels ? '난이도 ' + o.levels[F.level].name + ' · ' : '') + '준비!';
     var iv = setInterval(function () { n--; if (n > 0) cnt.textContent = n; else { clearInterval(iv); next(); } }, 700);
   }
   function layout() {
@@ -296,6 +340,7 @@ function Frame(o) {
     var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.endTitle || '끝!'));
     card.appendChild(el('div', 'score', total + '점'));
+    if (o.levels) card.appendChild(el('div', 'muted', '난이도 ' + o.levels[F.level].name + ' · 만점 ' + o.levels[F.level].total + '점'));
     var stats = el('div', 'stats');
     [['맞힌 문제', okN + ' / ' + o.count], ['틀린 횟수', F.wrongTotal + '번']].forEach(function (s) { var d = el('div', 'stat'); d.appendChild(el('div', '', s[0])); d.appendChild(el('b', '', s[1])); stats.appendChild(d); });
     card.appendChild(stats);
@@ -316,26 +361,32 @@ function Frame(o) {
 
 
 /* ==================== 문제 ==================== */
-// 단계별: 1~3 소인수 2~3개 · 4~7 소인수 4~5개 · 8~10 7, 11이 섞인 큰 수
-function makeNums() {
-  var out = [], seen = {};
-  function prod(a) { return a.reduce(function (x, y) { return x * y; }, 1); }
-  for (var k = 0; k < COUNT; k++) {
-    for (var t = 0; t < 500; t++) {
-      var f;
-      if (k < 3) f = [2, 3, 5].map(function () { return [2, 2, 3, 3, 5][rint(0, 4)]; }).slice(0, rint(2, 3));
-      else if (k < 7) { f = []; var n = rint(4, 5); for (var i = 0; i < n; i++) f.push([2, 2, 2, 3, 3, 5][rint(0, 5)]); }
-      else { f = [[7, 11][rint(0, 1)]]; var m = rint(3, 4); for (var j = 0; j < m; j++) f.push([2, 2, 3, 3, 5, 7][rint(0, 5)]); }
-      var v = prod(f), lim = k < 3 ? 60 : k < 7 ? 400 : 1000;
-      if (v > lim || v < 10 || seen[v] || f.every(function (x) { return x === f[0]; })) continue;
-      seen[v] = 1; out.push(v); break;
-    }
+function prod(a) { return a.reduce(function (x, y) { return x * y; }, 1); }
+function pickFrom(a) { return a[rint(0, a.length - 1)]; }
+function oneNum(level, k) {
+  var f, lim, lo;
+  if (level === 'easy') {
+    if (k < 5) { f = []; var n = rint(2, 3); for (var i = 0; i < n; i++) f.push(pickFrom([2, 2, 3, 3, 5])); lim = 60; lo = 10; }
+    else { f = []; var m = rint(3, 4); for (var j = 0; j < m; j++) f.push(pickFrom([2, 2, 3, 3, 5, 7])); lim = 200; lo = 40; }
+  } else if (level === 'normal') {
+    if (k < 4) { f = []; var n2 = 4; for (var a = 0; a < n2; a++) f.push(pickFrom([2, 2, 3, 3, 5, 7])); lim = 400; lo = 60; }
+    else { f = [pickFrom([7, 11])]; var m2 = rint(3, 4); for (var b = 0; b < m2; b++) f.push(pickFrom([2, 2, 3, 3, 5, 7])); lim = 1000; lo = 150; }
+  } else {
+    if (k < 4) { f = [pickFrom([7, 11, 13])]; var n3 = rint(4, 5); for (var c = 0; c < n3; c++) f.push(pickFrom([2, 2, 3, 3, 5, 7])); lim = 3000; lo = 400; }
+    else { f = [pickFrom([11, 13, 17]), pickFrom([7, 11, 13])]; var m3 = rint(2, 3); for (var d = 0; d < m3; d++) f.push(pickFrom([2, 3, 3, 5, 7])); lim = 5000; lo = 500; }
   }
+  var v = prod(f);
+  if (v > lim || v < lo || f.every(function (x) { return x === f[0]; })) return null;
+  return v;
+}
+function makeNums(level) {
+  var out = [], seen = {};
+  for (var k = 0; k < COUNT; k++) for (var t = 0; t < 800; t++) { var v = oneNum(level, k); if (v && !seen[v]) { seen[v] = 1; out.push(v); break; } }
   return out;
 }
 function factorize(n) { var r = {}, p = 2; while (n > 1) { while (n % p === 0) { r[p] = (r[p] || 0) + 1; n /= p; } p++; } return r; }
 function powerText(n) {
-  var f = factorize(n), sup = { 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷' };
+  var f = factorize(n), sup = { 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸' };
   return Object.keys(f).map(Number).sort(function (a, b) { return a - b; }).map(function (p) { return p + (f[p] > 1 ? sup[f[p]] : ''); }).join(' × ');
 }
 function isPrime(n) { if (n < 2) return false; for (var p = 2; p * p <= n; p++) if (n % p === 0) return false; return true; }
@@ -344,89 +395,157 @@ function isPrime(n) { if (n < 2) return false; for (var p = 2; p * p <= n; p++) 
 var NUMS = [], T = null;
 var F = Frame({
   title: TITLE,
-  rules: ['맨 위의 수에 소수 칼(2, 3, 5, 7, 11)을 끌어다 놓아요. 칼을 그냥 눌러도 돼요.', '나누어떨어지면 수가 둘로 쪼개져요. 모두 소수가 될 때까지 쪼개면 거듭제곱 꼴로 정리돼요.', '나누어떨어지지 않는 칼을 쓰면 점수가 깎여요 · 빨리 쪼갤수록 점수가 높아요 · 문제 ' + COUNT + '개 · 만점 1000점'],
+  levels: LEVELS,
+  rules: ['아래의 소수 칼을 잡고 끌어서, 노란 수 블록 위를 쓱 그어요.', '나누어떨어지면 수가 싹둑 잘려 둘로 나뉘어요. 모두 소수가 될 때까지 잘라요.', '나누어떨어지지 않는 칼로 그으면 칼이 튕겨 나가고 점수가 깎여요 · 문제 ' + COUNT + '개'],
   count: COUNT,
-  prepare: function () { NUMS = makeNums(); },
-  scoring: function (i) { return i < 3 ? { max: 100, top: 3, full: 6, drop: 0.06, min: 0.3, wrong: 10 } : { max: 100, top: 5, full: 10, drop: 0.05, min: 0.3, wrong: 10 }; },
-  limit: function () { return 45; },
+  prepare: function () { NUMS = makeNums(F.level); },
+  scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.05, min: 0.3, wrong: r1(L.max * 0.12) }; },
+  limit: function () { return F.level === 'hard' ? 75 : 50; },
   round: function (i, F) {
     var n = NUMS[i]; F.info = n;
-    T = { n: n, nodes: [{ v: n, x: -14, y: 0, leaf: false }], cur: 0, depth: 0 };
+    T = { n: n, nodes: [{ v: n, x: -14, y: 0, leaf: false, k: 0 }], cur: 0 };
     F.ui.prompt.innerHTML = '';
     F.ui.prompt.appendChild(el('span', 'big', String(n)));
-    F.ui.prompt.appendChild(el('span', 'sub', '소인수분해 하세요'));
-    var svg = sv('svg', { class: 'full', viewBox: '-50 -8 100 100', preserveAspectRatio: 'xMidYMin meet' });
+    F.ui.prompt.appendChild(el('span', 'sub', '칼로 그어서 소인수분해 하세요'));
+    var svg = sv('svg', { class: 'full', viewBox: '-50 -8 100 60', preserveAspectRatio: 'xMidYMin meet' });
     T.svg = svg; T.g = sv('g', {}, svg);
     var wrap = el('div', 'pwrap'); wrap.appendChild(svg);
     var tray = el('div', 'tray');
-    KNIVES.forEach(function (k) { var b = el('button', 'knife'); b.type = 'button'; b.appendChild(el('span', 'kb', '🔪')); b.appendChild(el('b', '', String(k))); bindKnife(b, k); tray.appendChild(b); });
+    LEVELS[F.level].knives.forEach(function (k) { var b = el('div', 'knife'); b.setAttribute('role', 'button'); b.setAttribute('aria-label', k + ' 칼'); b.appendChild(blade()); b.appendChild(el('b', '', String(k))); bindKnife(b, k); tray.appendChild(b); });
     wrap.appendChild(tray);
     F.ui.stage.appendChild(wrap);
     draw();
   },
-  timeout: function () { finishDraw(true); return 2600; },
-  endTitle: '다 쪼갰어요!',
+  timeout: function () { finish(true); return 2600; },
+  endTitle: '다 잘랐어요!',
   head: ['수', '소인수분해'],
   row: function (l) { return [String(l.info), powerText(l.info)]; }
 });
-function nodePos(k) { return { x: -6 + k * 9, y: k * 13 }; }   // 몫은 오른쪽 아래로 한 칸씩
-function draw() {
+function blade() { var s = el('span', 'blade'); s.innerHTML = '<svg viewBox="0 0 40 14" aria-hidden="true"><path d="M2 7 L28 2 L38 7 L28 12 Z" fill="#E2E8F0" stroke="#64748B" stroke-width="1.2"/><rect x="0" y="5" width="9" height="4" rx="1.5" fill="#92400E"/></svg>'; return s; }
+
+/* ----- 나무 그리기 ----- */
+function draw(fresh) {
   var g = T.g; while (g.firstChild) g.removeChild(g.firstChild);
   var depth = 0; T.nodes.forEach(function (nd) { depth = Math.max(depth, nd.k || 0); });
-  var vbH = Math.max(60, depth * 13 + 26);
-  T.svg.setAttribute('viewBox', '-50 -8 100 ' + vbH);
+  T.svg.setAttribute('viewBox', '-50 -8 100 ' + Math.max(60, depth * 13 + 26));
   T.nodes.forEach(function (nd) {
-    if (nd.parent != null) { var p = T.nodes[nd.parent]; sv('line', { x1: p.x, y1: p.y + 3.6, x2: nd.x, y2: nd.y - 3.6, stroke: '#94A3B8', 'stroke-width': 0.7 }, g); }
+    if (nd.parent != null) { var p = T.nodes[nd.parent]; sv('line', { x1: p.x, y1: p.y + 3.6, x2: nd.x, y2: nd.y - 3.6, class: 'tl' + (fresh && fresh.indexOf(nd) >= 0 ? ' new' : '') }, g); }
   });
+  T.els = [];
   T.nodes.forEach(function (nd, i) {
-    var w = String(nd.v).length * 3.2 + 6, prime = nd.leaf, active = i === T.cur && !prime;
-    var r = sv('rect', { x: nd.x - w / 2, y: nd.y - 4.2, width: w, height: 8.4, rx: 2, fill: prime ? '#DCFCE7' : active ? '#FEF3C7' : '#fff', stroke: prime ? '#16A34A' : active ? '#D97706' : '#CBD5E1', 'stroke-width': active ? 0.9 : 0.6 }, g);
-    if (active) { T.target = r; r.classList.add('drop'); }
-    var t = sv('text', { x: nd.x, y: nd.y + 2.2, 'text-anchor': 'middle', 'font-size': 6, 'font-weight': 800, fill: prime ? '#15803D' : '#1E293B' }, g); t.textContent = nd.v;
+    var w = String(nd.v).length * 3.2 + 6, active = i === T.cur && !nd.leaf;
+    var gg = sv('g', { class: 'nd' + (nd.leaf ? ' prime' : active ? ' active' : ' done') + (fresh && fresh.indexOf(nd) >= 0 ? ' new' : '') }, g);
+    var r = sv('rect', { x: nd.x - w / 2, y: nd.y - 4.2, width: w, height: 8.4, rx: 2 }, gg);
+    var t = sv('text', { x: nd.x, y: nd.y + 2.2, 'text-anchor': 'middle' }, gg); t.textContent = nd.v;
+    if (active) T.target = r;
+    T.els.push(gg);
   });
 }
-function cut(k) {
-  if (F.busy) return;
-  var nd = T.nodes[T.cur];
-  if (nd.v % k !== 0) { F.miss(nd.v + '은(는) ' + k + '(으)로 나누어떨어지지 않아요'); return; }
-  var q = nd.v / k, lvl = (nd.k || 0) + 1, base = nodePos(lvl);
-  var leaf = { v: k, x: nd.x - 9, y: nd.y + 13, leaf: true, parent: T.cur, k: lvl };
-  var quo = { v: q, x: nd.x + 9, y: nd.y + 13, leaf: isPrime(q), parent: T.cur, k: lvl };
-  T.nodes.push(leaf); T.nodes.push(quo); T.cur = T.nodes.length - 1;
-  draw();
-  if (quo.leaf || q === 1) finishDraw(false);
-}
-function finishDraw(timeout) {
-  if (timeout) { // 남은 부분을 대신 쪼개서 보여 줘요
-    var guard = 0; while (!T.nodes[T.cur].leaf && guard++ < 20) { var v = T.nodes[T.cur].v, p = KNIVES.filter(function (x) { return v % x === 0; })[0] || v; var nd = T.nodes[T.cur], lvl = (nd.k || 0) + 1; T.nodes.push({ v: p, x: nd.x - 9, y: nd.y + 13, leaf: true, parent: T.cur, k: lvl }); T.nodes.push({ v: v / p, x: nd.x + 9, y: nd.y + 13, leaf: isPrime(v / p), parent: T.cur, k: lvl }); T.cur = T.nodes.length - 1; }
+function finish(timeout) {
+  if (timeout) { // 남은 부분을 대신 잘라서 보여 줘요
+    var guard = 0;
+    while (!T.nodes[T.cur].leaf && guard++ < 20) {
+      var nd = T.nodes[T.cur], v = nd.v, p = 2; while (v % p) p++;
+      T.nodes.push({ v: p, x: nd.x - 9, y: nd.y + 13, leaf: true, parent: T.cur, k: nd.k + 1 });
+      T.nodes.push({ v: v / p, x: nd.x + 9, y: nd.y + 13, leaf: isPrime(v / p), parent: T.cur, k: nd.k + 1 });
+      T.cur = T.nodes.length - 1;
+    }
     draw();
   }
-  var res = el('div', 'presult', T.n + ' = ' + powerText(T.n));
-  F.ui.extra.appendChild(res);
+  F.ui.extra.appendChild(el('div', 'presult', T.n + ' = ' + powerText(T.n)));
   if (!timeout) F.win('', 1600);
 }
-/* 칼: 끌어서 놓거나, 그냥 누르기 */
+
+/* ----- 자르기 ----- */
+function cut(k, from, to) {
+  if (F.busy) return;
+  var idx = T.cur, nd = T.nodes[idx], rect = T.target.getBoundingClientRect();
+  if (nd.v % k !== 0) {
+    bounce(rect); F.miss(nd.v + '은(는) ' + k + '(으)로 나누어떨어지지 않아요'); return false;
+  }
+  slashFx(rect, from, to);
+  var q = nd.v / k;
+  var leaf = { v: k, x: nd.x - 9, y: nd.y + 13, leaf: true, parent: idx, k: nd.k + 1 };
+  var quo = { v: q, x: nd.x + 9, y: nd.y + 13, leaf: isPrime(q), parent: idx, k: nd.k + 1 };
+  T.nodes.push(leaf); T.nodes.push(quo); T.cur = T.nodes.length - 1;
+  var done = quo.leaf;
+  if (done) F.busy = true;   // 마지막 조각이 내려앉을 때까지 기다려요
+  draw([leaf, quo]);
+  var tl = T.els[T.nodes.length - 2].getBoundingClientRect(), tr = T.els[T.nodes.length - 1].getBoundingClientRect();
+  halves(rect, nd.v, tl, tr, function () {
+    T.svg.querySelectorAll('.new').forEach(function (e) { e.classList.remove('new'); });
+    if (done) { F.busy = false; finish(false); }
+  });
+  return true;
+}
+function slashFx(r, from, to) {
+  var cx = r.left + r.width / 2, cy = r.top + r.height / 2, ang = Math.atan2(to.y - from.y, to.x - from.x) * 180 / Math.PI;
+  var s = el('div', 'slash'); s.style.left = cx + 'px'; s.style.top = cy + 'px'; s.style.width = (r.width * 1.8) + 'px'; s.style.transform = 'translate(-50%,-50%) rotate(' + ang + 'deg)';
+  document.body.appendChild(s); setTimeout(function () { s.remove(); }, 320);
+}
+function halves(r, v, tl, tr, done) {
+  [['l', tl], ['r', tr]].forEach(function (h) {
+    var d = el('div', 'half ' + h[0], String(v));
+    d.style.left = r.left + 'px'; d.style.top = r.top + 'px'; d.style.width = r.width + 'px'; d.style.height = r.height + 'px'; d.style.fontSize = (r.height * 0.62) + 'px';
+    document.body.appendChild(d);
+    var dx = (h[1].left + h[1].width / 2) - (r.left + r.width / 2), dy = (h[1].top + h[1].height / 2) - (r.top + r.height / 2);
+    requestAnimationFrame(function () { requestAnimationFrame(function () { d.style.transform = 'translate(' + dx + 'px,' + dy + 'px) rotate(' + (h[0] === 'l' ? -18 : 18) + 'deg) scale(.7)'; d.style.opacity = '0'; }); });
+    setTimeout(function () { d.remove(); }, 460);
+  });
+  setTimeout(done, 300);
+}
+function bounce(r) {
+  var b = el('div', 'clang', '팅!'); b.style.left = (r.left + r.width / 2) + 'px'; b.style.top = r.top + 'px';
+  document.body.appendChild(b); setTimeout(function () { b.remove(); }, 650);
+  var e = T.els[T.cur]; e.classList.remove('shake'); void e.getBBox(); e.classList.add('shake');
+}
+
+/* ----- 칼 끌기: 끄는 동안 칼자국이 남고, 수 블록 위를 지나가면 잘려요 ----- */
+var trail = null;
+function trailInit() {
+  if (trail) return trail;
+  var s = sv('svg', { class: 'trail' }); document.body.appendChild(s);
+  trail = { svg: s, path: sv('path', {}, s), pts: [], raf: 0 };
+  function loop() {
+    var now = performance.now(); trail.pts = trail.pts.filter(function (p) { return now - p.t < 160; });
+    trail.path.setAttribute('d', trail.pts.length > 1 ? 'M' + trail.pts.map(function (p) { return p.x + ' ' + p.y; }).join(' L') : '');
+    trail.raf = trail.pts.length ? requestAnimationFrame(loop) : 0;
+  }
+  trail.add = function (x, y) { trail.pts.push({ x: x, y: y, t: performance.now() }); if (!trail.raf) trail.raf = requestAnimationFrame(loop); };
+  return trail;
+}
 function bindKnife(b, k) {
   var drag = null;
   b.addEventListener('pointerdown', function (e) {
     if (F.busy) return; e.preventDefault();
-    drag = { x: e.clientX, y: e.clientY, moved: false, ghost: null };
+    drag = { x: e.clientX, y: e.clientY, moved: false, ghost: null, inside: null, used: false };
+    b.classList.add('held');
     try { b.setPointerCapture(e.pointerId); } catch (err) { }
   });
   b.addEventListener('pointermove', function (e) {
     if (!drag) return;
-    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) { drag.moved = true; drag.ghost = el('div', 'kghost', '🔪' + k); document.body.appendChild(drag.ghost); }
-    if (drag.ghost) { drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px'; }
+    var x = e.clientX, y = e.clientY;
+    if (!drag.moved && Math.hypot(x - drag.x, y - drag.y) > 6) { drag.moved = true; drag.ghost = el('div', 'kghost'); drag.ghost.appendChild(blade()); drag.ghost.appendChild(el('b', '', String(k))); document.body.appendChild(drag.ghost); }
+    if (!drag.moved) return;
+    drag.ghost.style.left = x + 'px'; drag.ghost.style.top = y + 'px';
+    var ang = Math.atan2(y - drag.y, x - drag.x) * 180 / Math.PI; drag.ghost.style.setProperty('--a', ang + 'deg'); drag.y = y; drag.x = x;
+    trailInit().add(x, y);
+    if (F.busy || drag.used || !T.target) return;
+    var r = T.target.getBoundingClientRect(), pad = 6, inR = x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
+    if (inR && !drag.inside) drag.inside = { x: x, y: y };
+    // 블록을 가로질러 나가거나, 블록 안에서 충분히 그으면 잘라요
+    if (drag.inside && (!inR || Math.hypot(x - drag.inside.x, y - drag.inside.y) > Math.max(r.width, r.height) * 0.7)) {
+      var from = drag.inside; drag.inside = null;
+      var ok = cut(k, from, { x: x, y: y });
+      if (ok === false) { drag.used = true; drag.ghost.classList.add('bad'); }
+    }
   });
-  function up(e) {
-    if (!drag) return;
-    var d = drag; drag = null; if (d.ghost) d.ghost.remove();
-    if (!d.moved) { cut(k); return; }
-    if (!T.target) return;
-    var r = T.target.getBoundingClientRect(), pad = 30;
-    if (e.clientX >= r.left - pad && e.clientX <= r.right + pad && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad) cut(k);
+  function up() {
+    if (!drag) return; var d = drag; drag = null; b.classList.remove('held');
+    if (d.ghost) d.ghost.remove();
+    if (!d.moved && !F.busy) F.say('칼을 끌어서 노란 수 블록 위를 쓱 그어요');
   }
-  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', function () { if (drag && drag.ghost) drag.ghost.remove(); drag = null; });
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
 }
 
 F.start();

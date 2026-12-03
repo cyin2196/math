@@ -74,21 +74,28 @@
   .sbtn{min-height:52px;min-width:64px;padding:0 16px;border:2px solid var(--c-border-strong);border-radius:12px;background:#fff;font-size:18px;font-weight:800;color:var(--c-text);cursor:pointer;touch-action:manipulation}
   .sbtn.primary{background:var(--c-primary);border-color:var(--c-primary);color:#fff}
   .sbtn:disabled{opacity:.45;cursor:default}
+  .levels{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:4px 0 12px}
+  .lv{min-width:110px;min-height:68px;border:2px solid var(--c-border-strong);border-radius:12px;background:#fff;font-size:22px;font-weight:800;color:var(--c-text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:manipulation}
+  .lv small{font-size:13px;font-weight:600;color:var(--c-text-2)}
+  .lv.on{border-color:var(--c-primary);background:var(--c-primary-tint);color:var(--c-primary)}
   .hwrap{width:100%;height:100%;display:flex;flex-direction:column;max-width:720px}
-  .hfield{position:relative;height:28%;min-height:60px}
-  .vcard{position:absolute;left:50%;top:0;transform:translate(-50%,0);background:#fff;border:3px solid var(--c-primary);border-radius:14px;padding:6px 16px;font-size:clamp(20px,5vh,28px);font-weight:900;color:var(--c-primary);cursor:grab;touch-action:none;z-index:5;box-shadow:0 4px 10px rgba(0,0,0,.12);white-space:nowrap}
-  .vcard.drag{cursor:grabbing;border-color:#D97706;color:#B45309}
-  .hcols{flex:1;min-height:0;display:flex;gap:0;align-items:stretch;border-bottom:3px solid #334155;border-left:3px solid #334155}
-  .hcol{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;border:0;border-right:1px dashed #CBD5E1;background:transparent;padding:0;cursor:pointer;position:relative;touch-action:manipulation}
-  .hcol:hover{background:#F1F5F9}
-  .hstack{display:flex;flex-direction:column-reverse;gap:0}
-  .hblk{display:block;height:clamp(10px,3.2vh,22px);background:#60A5FA;border:1px solid #2563EB}
-  .hcnt{font-size:15px;font-weight:800;color:#1E3A8A;text-align:center}
+  .hboard{position:relative;flex:1;min-height:0;display:flex;touch-action:none}
+  .hcols{flex:1;display:flex;align-items:stretch;border-bottom:3px solid #334155;border-left:3px solid #334155}
+  .hcol{flex:1;min-width:0;position:relative;display:flex;flex-direction:column;justify-content:flex-end;border:0;border-right:1px dashed #CBD5E1;background:transparent;padding:0;cursor:pointer;touch-action:none}
+  .hstack{display:flex;flex-direction:column-reverse;align-items:stretch}
+  .hblk{display:block;height:clamp(10px,4.2vh,22px);background:#60A5FA;border:1px solid #2563EB}
+  .hcnt{order:99;font-size:14px;font-weight:800;color:#1E3A8A;text-align:center;min-height:1em}
   .hlab{position:absolute;top:100%;left:0;right:0;text-align:center;font-size:clamp(11px,2.6vh,14px);font-weight:700;color:var(--c-text);line-height:1.15;padding-top:3px}
   .hlab small{font-size:.75em;color:var(--c-text-2);font-weight:600}
   .hcap{margin-top:calc(clamp(11px,2.6vh,14px) * 2.6 + 6px);font-size:13px;color:var(--c-text-2);text-align:center}
   .hcol.ok{background:#DCFCE7}.hcol.bad{background:#FEE2E2}.hcol.ans{background:#FEF3C7;outline:3px solid #D97706;outline-offset:-3px}
-  .hwrap.reading .hcol{background:#F8FAFC}
+  .hwrap.reading .hcol:hover{background:#F1F5F9}
+  .vcard{position:absolute;transform:translateX(-50%);background:#FBBF24;border:2px solid #B45309;border-radius:8px;padding:2px 4px;text-align:center;box-sizing:border-box;font-size:clamp(16px,4.2vh,24px);font-weight:900;color:#422006;white-space:nowrap;z-index:5;pointer-events:none;transition:left .08s}
+  .vcard.broke{background:#FCA5A5;border-color:#DC2626;animation:broke .5s forwards}
+  @keyframes broke{30%{transform:translateX(-50%) rotate(-8deg)}60%{transform:translateX(-50%) rotate(8deg)}100%{transform:translateX(-50%) scale(.4);opacity:0}}
+  .pad{display:flex;gap:10px;justify-content:center;width:100%}
+  .padb{min-width:72px;min-height:64px;font-size:26px}
+  #game.fx.portrait .padb{min-width:96px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -103,8 +110,13 @@ var GAME_ID = 'histo-stack';
 var TITLE = '히스토그램 쌓기';
 var SCORE_TYPE = 'high';
 var PER_SET = 10;          // 자료 하나에 값 10개
-var FALL_SEC = 7;          // 값 카드가 바닥까지 떨어지는 시간
 var RANGE = 10;
+// 난이도: 떨어지는 시간(초) · 경계값이 나올 확률 · 값 넣기/읽기 문제 최고 점수 · 시간 점수
+var LEVELS = {
+  easy:   { name: '하', total: 600,  fall: 7,   edge: 0.25, put: 24, read: 60,  top: 3,   full: 6 },
+  normal: { name: '중', total: 800,  fall: 4.5, edge: 0.35, put: 32, read: 80,  top: 2,   full: 4 },
+  hard:   { name: '상', total: 1000, fall: 3,   edge: 0.5,  put: 40, read: 100, top: 1.5, full: 3 }
+};
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
 var MLP = (function () {
@@ -218,6 +230,17 @@ function Frame(o) {
     var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.title));
     var ul = el('ul', 'rules'); o.rules.forEach(function (t) { ul.appendChild(el('li', '', t)); }); card.appendChild(ul);
+    if (o.levels) {   // 난이도 고르기: o.levels = { easy: { name: '하', total: 600 }, … }
+      var keys = Object.keys(o.levels); F.level = F.level || o.defaultLevel || keys[1] || keys[0];
+      var lv = el('div', 'levels'); lv.setAttribute('role', 'radiogroup'); lv.setAttribute('aria-label', '난이도');
+      keys.forEach(function (k) {
+        var b2 = el('button', 'lv' + (k === F.level ? ' on' : '')); b2.type = 'button'; b2.setAttribute('role', 'radio'); b2.setAttribute('aria-checked', String(k === F.level));
+        b2.appendChild(document.createTextNode(o.levels[k].name)); b2.appendChild(el('small', '', '만점 ' + o.levels[k].total + '점'));
+        b2.addEventListener('click', function () { F.level = k; Array.prototype.forEach.call(lv.children, function (x) { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); }); b2.classList.add('on'); b2.setAttribute('aria-checked', 'true'); });
+        lv.appendChild(b2);
+      });
+      card.appendChild(lv);
+    }
     var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
     b.addEventListener('click', go); card.appendChild(b);
     MLP.onStart(function () { b.disabled = false; });
@@ -238,7 +261,7 @@ function Frame(o) {
     F.ui = { game: game, stage: stage, panel: panel, qn: qn, tm: tm, sc: scEl, prompt: prompt, extra: extra, bar: bar, barIn: barIn, gain: gain };
     layout(); window.addEventListener('resize', layout);
     var cnt = el('div', 'count'), n = 3; stage.appendChild(cnt); cnt.textContent = n;
-    scEl.textContent = '0점'; qn.textContent = '1 / ' + o.count; prompt.textContent = '준비!';
+    scEl.textContent = '0점'; qn.textContent = '1 / ' + o.count; prompt.textContent = (o.levels ? '난이도 ' + o.levels[F.level].name + ' · ' : '') + '준비!';
     var iv = setInterval(function () { n--; if (n > 0) cnt.textContent = n; else { clearInterval(iv); next(); } }, 700);
   }
   function layout() {
@@ -303,6 +326,7 @@ function Frame(o) {
     var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.endTitle || '끝!'));
     card.appendChild(el('div', 'score', total + '점'));
+    if (o.levels) card.appendChild(el('div', 'muted', '난이도 ' + o.levels[F.level].name + ' · 만점 ' + o.levels[F.level].total + '점'));
     var stats = el('div', 'stats');
     [['맞힌 문제', okN + ' / ' + o.count], ['틀린 횟수', F.wrongTotal + '번']].forEach(function (s) { var d = el('div', 'stat'); d.appendChild(el('div', '', s[0])); d.appendChild(el('b', '', s[1])); stats.appendChild(d); });
     card.appendChild(stats);
@@ -324,7 +348,6 @@ function Frame(o) {
 
 /* ==================== 문제 ==================== */
 // 자료 2개 × (값 10개 넣기 + 히스토그램 읽기 1문제) = 22문제
-// 값 넣기 40점 × 20 = 800점, 읽기 100점 × 2 = 200점
 var TOPICS = [
   { name: '수학 점수', unit: '점', start: 40, width: 10, n: 6 },
   { name: '하루 운동 시간', unit: '분', start: 0, width: 20, n: 5 },
@@ -333,26 +356,24 @@ var TOPICS = [
   { name: '턱걸이 횟수', unit: '회', start: 0, width: 3, n: 5 }
 ];
 var SETS = [], Q = [];
-function makeSet(tp) {
+function makeSet(tp, edge) {
   for (var t = 0; t < 200; t++) {
     var counts = []; for (var i = 0; i < tp.n; i++) counts.push(0);
     var vals = [];
     for (var j = 0; j < PER_SET; j++) {
       var c = Math.min(tp.n - 1, Math.max(0, Math.round((tp.n - 1) / 2 + (Math.random() + Math.random() - 1) * tp.n * 0.6)));
-      // 경계값(계급의 시작 값)을 자주 넣어요: 60점은 60 이상 70 미만
-      var off = Math.random() < 0.35 ? 0 : rint(0, tp.width - 1);
+      var off = Math.random() < edge ? 0 : rint(0, tp.width - 1);   // 경계값(계급의 시작 값)도 자주 나와요
       vals.push(tp.start + c * tp.width + off); counts[c]++;
     }
     var max = Math.max.apply(null, counts);
-    if (counts.filter(function (x) { return x === max; }).length !== 1) continue;      // 가장 많은 계급이 하나만
+    if (counts.filter(function (x) { return x === max; }).length !== 1) continue;
     return { tp: tp, vals: vals, counts: counts };
   }
 }
 function classOf(tp, v) { return Math.floor((v - tp.start) / tp.width); }
 function classText(tp, c) { return (tp.start + c * tp.width) + ' 이상 ' + (tp.start + (c + 1) * tp.width) + ' 미만'; }
 function makeRead(set) {
-  var tp = set.tp, counts = set.counts, kinds = [];
-  var max = Math.max.apply(null, counts);
+  var counts = set.counts, kinds = [], max = Math.max.apply(null, counts);
   kinds.push({ text: '도수가 가장 큰 계급을 누르세요', ans: counts.indexOf(max) });
   var uniq = counts.map(function (c, i) { return { c: c, i: i }; }).filter(function (o) { return o.c > 0 && o.c !== max && counts.filter(function (x) { return x === o.c; }).length === 1; });
   if (uniq.length) { var u = uniq[rint(0, uniq.length - 1)]; kinds.push({ text: '도수가 ' + u.c + '인 계급을 누르세요', ans: u.i }); }
@@ -364,94 +385,129 @@ var H = null;
 var COUNT = 2 * (PER_SET + 1);
 var F = Frame({
   title: TITLE,
-  rules: ['위에서 떨어지는 값 카드를 맞는 계급 칸에 끌어다 놓거나, 계급 칸을 눌러요.', '‘60 이상 70 미만’에는 60은 들어가고 70은 안 들어가요.', '값을 다 넣으면 완성된 히스토그램을 보고 문제를 풀어요 · 문제 ' + COUNT + '개 · 만점 1000점'],
+  levels: LEVELS,
+  rules: ['위에서 떨어지는 값 블록을 ◀ ▶ 버튼(또는 키보드 방향키)으로 움직여서 맞는 계급 칸에 쌓아요. 칸을 누르면 그 칸 위로 바로 가요.', '▼를 누르면 빨리 떨어져요. 빨리 쌓을수록 점수가 높아요. ‘60 이상 70 미만’에는 60은 들어가고 70은 안 들어가요.', '값을 다 쌓으면 완성된 히스토그램을 보고 문제를 풀어요 · 문제 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () {
-    var tps = shuffle(TOPICS.slice()).slice(0, 2);
-    SETS = tps.map(makeSet); Q = [];
+    var L = LEVELS[F.level];
+    SETS = shuffle(TOPICS.slice()).slice(0, 2).map(function (tp) { return makeSet(tp, L.edge); }); Q = []; H = null;
     SETS.forEach(function (s, si) { s.vals.forEach(function (v) { Q.push({ kind: 'put', set: si, v: v }); }); Q.push({ kind: 'read', set: si, read: makeRead(s) }); });
+    window.addEventListener('keydown', onKey);
   },
-  scoring: function (i) { return Q[i].kind === 'put' ? { max: 40, top: 1.6, full: 3, drop: 0.1, min: 0.4, wrong: 10 } : { max: 100, top: 2.5, full: 5, drop: 0.08, min: 0.3, wrong: 25 }; },
-  limit: function (i) { return Q[i].kind === 'put' ? FALL_SEC : 30; },
+  scoring: function (i) { var L = LEVELS[F.level]; return Q[i].kind === 'put' ? { max: L.put, top: L.top, full: L.full, drop: 0.1, min: 0.4, wrong: 0 } : { max: L.read, top: 2.5, full: 5, drop: 0.08, min: 0.3, wrong: r1(L.read * 0.25) }; },
+  limit: function (i) { return Q[i].kind === 'put' ? 999 : 30; },
   round: function (i, F) {
     var q = Q[i], set = SETS[q.set], tp = set.tp;
     F.info = q;
-    if (!H || H.set !== q.set) buildBoard(q.set);
-    else F.ui.stage.appendChild(H.wrap);
+    if (!H || H.set !== q.set) buildBoard(q.set); else F.ui.stage.appendChild(H.wrap);
     H.q = q;
     var pr = F.ui.prompt; pr.innerHTML = '';
     pr.appendChild(el('span', 'sub', tp.name + ' (' + tp.unit + ')'));
     if (q.kind === 'put') {
       pr.appendChild(el('span', 'big', q.v + tp.unit));
-      pr.appendChild(el('span', 'sub', '어느 계급에 들어갈까요?'));
-      var card = el('div', 'vcard', q.v + tp.unit); H.card = card; H.fieldBox.appendChild(card);
-      bindCard(card);
+      var pad = el('div', 'pad');
+      [['◀', -1, '왼쪽'], ['▼', 0, '빨리 내리기'], ['▶', 1, '오른쪽']].forEach(function (b) {
+        var x = el('button', 'sbtn padb', b[0]); x.type = 'button'; x.setAttribute('aria-label', b[2]);
+        x.addEventListener('pointerdown', function (e) { e.preventDefault(); if (b[1]) move(b[1]); else H.fast = true; });
+        pad.appendChild(x);
+      });
+      F.ui.extra.appendChild(pad);
+      var card = el('div', 'vcard', q.v + tp.unit); H.board.appendChild(card);
+      H.card = card; H.fast = false; H.y = 0; H.last = performance.now();
+      H.col = rint(0, tp.n - 1);
+      if (H.col === classOf(tp, q.v)) H.col = (H.col + rint(1, tp.n - 1)) % tp.n;   // 처음부터 정답 칸 위에 있지 않게
+      place();
+      H.wrap.classList.remove('reading');
     } else {
       pr.appendChild(el('span', '', q.read.text));
       H.card = null; H.wrap.classList.add('reading');
     }
   },
   frame: function (F, t) {
-    if (!H || !H.card) return;
-    var hgt = H.fieldBox.clientHeight - 50, p = Math.min(1, t / FALL_SEC);
-    if (!H.dragging) H.card.style.transform = 'translate(-50%,' + (p * hgt) + 'px)';
+    if (!H || !H.card || F.busy) return;
+    var now = performance.now(), dt = (now - H.last) / 1000; H.last = now;
+    var L = LEVELS[F.level], bh = H.board.clientHeight, speed = bh / L.fall * (H.fast ? 9 : 1);
+    H.y += speed * dt;
+    var floor = landY(H.col);
+    if (H.y >= floor) { H.y = floor; place(); land(); return; }
+    place();
   },
-  timeout: function (i, F) {
-    var q = Q[i];
-    if (q.kind === 'put') { var c = classOf(SETS[q.set].tp, q.v); addBlock(c); flash(c, 'ans'); if (H.card) H.card.remove(); H.card = null; }
-    else flash(q.read.ans, 'ans');
-    return 2000;
-  },
+  timeout: function (i) { var q = Q[i]; if (q.kind === 'read') flash(q.read.ans, 'ans'); return 2000; },
   endTitle: '히스토그램 완성!',
   head: ['값·질문', '답'],
   row: function (l) { var q = l.info, tp = SETS[q.set].tp; return q.kind === 'put' ? [q.v + tp.unit, classText(tp, classOf(tp, q.v))] : [q.read.text.replace(' 누르세요', ''), classText(tp, q.read.ans)]; }
 });
 function buildBoard(si) {
-  var set = SETS[si], tp = set.tp;
-  var wrap = el('div', 'hwrap'), field = el('div', 'hfield'), cols = el('div', 'hcols');
-  H = { set: si, wrap: wrap, fieldBox: field, cols: [], stacks: [], counts: tp.n ? Array(tp.n).fill(0) : [] };
+  var tp = SETS[si].tp;
+  var wrap = el('div', 'hwrap'), board = el('div', 'hboard'), cols = el('div', 'hcols');
+  H = { set: si, wrap: wrap, board: board, cols: [], counts: [] };
   for (var c = 0; c < tp.n; c++) {
-    var col = el('button', 'hcol'); col.type = 'button'; col.dataset.c = c;
-    var cnt = el('span', 'hcnt', '0'), stack = el('div', 'hstack'), lab = el('span', 'hlab'); lab.innerHTML = (tp.start + c * tp.width) + '<small>이상</small><br>' + (tp.start + (c + 1) * tp.width) + '<small>미만</small>';
-    col.appendChild(cnt); col.appendChild(stack); col.appendChild(lab);
-    (function (cc) { col.addEventListener('click', function () { choose(cc); }); })(c);
-    cols.appendChild(col); H.cols.push({ el: col, cnt: cnt, stack: stack });
+    var col = el('button', 'hcol'); col.type = 'button';
+    var stack = el('div', 'hstack'), cnt = el('span', 'hcnt', ''), lab = el('span', 'hlab');
+    lab.innerHTML = (tp.start + c * tp.width) + '<small>이상</small><br>' + (tp.start + (c + 1) * tp.width) + '<small>미만</small>';
+    col.appendChild(stack); col.appendChild(lab); stack.appendChild(cnt);
+    (function (cc) { col.addEventListener('pointerdown', function (e) { e.preventDefault(); tapCol(cc); }); })(c);
+    cols.appendChild(col); H.cols.push({ el: col, stack: stack, cnt: cnt }); H.counts.push(0);
   }
-  wrap.appendChild(field); wrap.appendChild(cols);
+  board.appendChild(cols); wrap.appendChild(board);
   wrap.appendChild(el('div', 'hcap', tp.name + ' (' + tp.unit + ') · 세로: 도수'));
+  bindSwipe(board);
   F.ui.stage.appendChild(wrap);
+}
+function blkH() { var b = H.board.querySelector('.hblk'); return b ? b.offsetHeight : Math.max(10, Math.min(22, window.innerHeight * 0.042)); }
+function landY(c) { return H.board.clientHeight - H.counts[c] * blkH() - H.card.offsetHeight; }
+function place() {
+  var colEl = H.cols[H.col].el, x = colEl.offsetLeft + colEl.offsetWidth / 2;
+  H.card.style.left = x + 'px'; H.card.style.top = H.y + 'px'; H.card.style.width = (colEl.offsetWidth - 4) + 'px';
+}
+function move(d) {
+  if (F.busy || !H.card) return;
+  var n = H.cols.length, nc = Math.max(0, Math.min(n - 1, H.col + d));
+  if (nc === H.col) return;
+  if (H.y > landY(nc)) return;   // 옆 칸이 더 높이 쌓여 있으면 못 가요 (테트리스처럼)
+  H.col = nc; place();
+}
+function tapCol(c) {
+  if (F.busy || !H.q) return;
+  if (H.q.kind === 'read') { choose(c); return; }
+  if (!H.card) return;
+  var d = c > H.col ? 1 : -1; while (H.col !== c) { var before = H.col; move(d); if (H.col === before) break; }
+}
+function onKey(e) {
+  if (!H || !H.card || F.busy) return;
+  if (e.key === 'ArrowLeft') { move(-1); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { move(1); e.preventDefault(); }
+  else if (e.key === 'ArrowDown' || e.key === ' ') { H.fast = true; e.preventDefault(); }
+}
+function bindSwipe(board) {
+  var s = null;
+  board.addEventListener('pointerdown', function (e) { s = { x: e.clientX, y: e.clientY }; });
+  board.addEventListener('pointerup', function (e) {
+    if (!s) return; var dx = e.clientX - s.x, dy = e.clientY - s.y; s = null;
+    if (dy > 50 && Math.abs(dy) > Math.abs(dx)) { if (H.card) H.fast = true; }
+  });
 }
 function addBlock(c) { H.counts[c]++; var b = el('i', 'hblk'); H.cols[c].stack.appendChild(b); H.cols[c].cnt.textContent = H.counts[c]; }
 function flash(c, cls) { var e = H.cols[c].el; e.classList.add(cls); setTimeout(function () { e.classList.remove(cls); }, 1200); }
-function choose(c) {
-  if (F.busy || !H.q) return;
-  var q = H.q, tp = SETS[q.set].tp;
-  if (q.kind === 'put') {
-    var ans = classOf(tp, q.v);
-    if (c === ans) { addBlock(c); if (H.card) H.card.remove(); H.card = null; flash(c, 'ok'); F.win(q.v + tp.unit + ' → ' + classText(tp, c), 700); }
-    else {
-      var lo = tp.start + c * tp.width, hi = lo + tp.width;
-      F.miss(q.v === hi ? q.v + '은(는) ' + hi + ' 미만이 아니에요' : q.v + '은(는) ' + lo + ' 이상 ' + hi + ' 미만이 아니에요'); flash(c, 'bad');
-    }
+function land() {
+  var q = H.q, tp = SETS[q.set].tp, ans = classOf(tp, q.v), card = H.card; H.card = null;
+  F.ui.extra.innerHTML = '';
+  if (H.col === ans) {
+    card.remove(); addBlock(ans); flash(ans, 'ok');
+    F.win(q.v + tp.unit + ' → ' + classText(tp, ans), 450);
   } else {
-    if (c === q.read.ans) { flash(c, 'ok'); H.wrap.classList.remove('reading'); F.win('정답', 1400); }
-    else { F.miss('다시 세어 보세요'); flash(c, 'bad'); }
+    // 틀린 칸: 블록이 깨지고 맞는 칸으로 옮겨져요 (이 값은 0점)
+    F.wrongTotal++; card.classList.add('broke');
+    var lo = tp.start + H.col * tp.width, hi = lo + tp.width;
+    var msg = q.v === hi ? q.v + '은(는) ' + hi + ' 미만이 아니에요' : q.v + tp.unit + '은(는) ' + classText(tp, ans) + '이에요';
+    setTimeout(function () { card.remove(); addBlock(ans); flash(ans, 'ans'); }, 500);
+    F.timeout('틀렸어요 · ' + msg);
   }
 }
-function bindCard(card) {
-  var d = null;
-  card.addEventListener('pointerdown', function (e) { if (F.busy) return; e.preventDefault(); d = { x0: e.clientX, y0: e.clientY }; H.dragging = true; card.classList.add('drag'); try { card.setPointerCapture(e.pointerId); } catch (er) { } });
-  card.addEventListener('pointermove', function (e) {
-    if (!d) return; var r = H.fieldBox.getBoundingClientRect();
-    card.style.transform = 'translate(-50%,0)'; card.style.left = (e.clientX - r.left) + 'px'; card.style.top = (e.clientY - r.top - 20) + 'px';
-  });
-  function up(e) {
-    if (!d) return; d = null; H.dragging = false; card.classList.remove('drag');
-    var hit = null; H.cols.forEach(function (c, i) { var r = c.el.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top - 60 && e.clientY <= r.bottom) hit = i; });
-    card.style.left = ''; card.style.top = '';
-    if (hit != null) choose(hit);
-  }
-  card.addEventListener('pointerup', up); card.addEventListener('pointercancel', up);
+function choose(c) {
+  var q = H.q;
+  if (c === q.read.ans) { flash(c, 'ok'); H.wrap.classList.remove('reading'); F.win('정답', 1400); }
+  else { F.miss('다시 세어 보세요'); flash(c, 'bad'); }
 }
 
 F.start();
