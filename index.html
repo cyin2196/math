@@ -305,6 +305,20 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 @keyframes stalebar{from{left:0}to{left:70%}}
 @media (prefers-reduced-motion:reduce){.stale::before{animation:none;width:100%;left:0;opacity:.5}}
 
+/* 최고 기록 축하 */
+.celebrate{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;pointer-events:auto}
+.cconf{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.cbanner{position:relative;text-align:center;padding:20px 36px;border-radius:24px;background:rgba(255,255,255,.92);box-shadow:0 10px 40px rgba(0,0,0,.25),0 0 0 6px #FACC15;animation:cpop .7s cubic-bezier(.2,1.6,.4,1) both}
+.ctrophy{font-size:72px;line-height:1;animation:cspin 1.2s ease-out .2s both}
+.ctitle{font-size:34px;font-weight:900;background:linear-gradient(90deg,#F43F5E,#F59E0B,#22C55E,#3B82F6,#A855F7);-webkit-background-clip:text;background-clip:text;color:transparent;animation:cglow 1s ease-in-out infinite alternate}
+.cscore{font-size:26px;font-weight:900;color:#1E293B;margin-top:4px}
+@keyframes cpop{0%{transform:scale(.2) rotate(-12deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
+@keyframes cspin{0%{transform:scale(.4) rotateY(0)}60%{transform:scale(1.25) rotateY(360deg)}100%{transform:scale(1) rotateY(360deg)}}
+@keyframes cglow{from{filter:drop-shadow(0 0 0 #FDE047)}to{filter:drop-shadow(0 0 10px #FDE047)}}
+.recbadge{font-size:16px;padding:6px 14px;background:#FEF3C7;color:#B45309;animation:cbadge 1s ease-in-out 3}
+@keyframes cbadge{50%{transform:scale(1.15)}}
+@media (prefers-reduced-motion: reduce){.cbanner,.ctrophy,.ctitle,.recbadge{animation:none}}
+
 </style>
 </head>
 <body>
@@ -3791,13 +3805,44 @@ route('/play/:gameId', function (app, prm) {
     clearTimeout(ps.timer);
     ps.timer = setTimeout(function () { setCover([h('div', TEXT['GM-01']), h('div.row', h('button.btn', { type: 'button', onclick: function () { endPlay(); go('#/games/' + (gameGrade || '')); } }, '목록으로'), h('button.btn.primary', { type: 'button', onclick: start }, '다시 시도'))]); }, 10000);
   }
+  /* 최고 기록 축하: 화면 가득 꽃가루 + 폭죽 + 큰 글자 (움직임 줄이기 설정이면 글자만) */
+  function celebrate(kind, scoreText) {
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var layer = h('div.celebrate', { 'aria-hidden': 'true' });
+    var banner = h('div.cbanner', h('div.ctrophy', kind === 'best' ? '🏆' : '🌟'), h('div.ctitle', kind === 'best' ? '최고 기록 갱신!' : '첫 기록!'), h('div.cscore', scoreText));
+    layer.appendChild(banner); document.body.appendChild(layer);
+    var end = function () { if (layer.parentNode) layer.parentNode.removeChild(layer); };
+    layer.addEventListener('click', end);
+    if (reduce) { setTimeout(end, 1800); return; }
+    var cv = h('canvas.cconf'); layer.insertBefore(cv, banner);
+    var W = cv.width = window.innerWidth, H = cv.height = window.innerHeight, ctx = cv.getContext('2d');
+    var colors = ['#F43F5E', '#F59E0B', '#FACC15', '#22C55E', '#3B82F6', '#A855F7', '#EC4899'], parts = [];
+    function burst(x, y, n, sp) { for (var i = 0; i < n; i++) { var a = Math.random() * Math.PI * 2, v = sp * (0.4 + Math.random()); parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - sp * 0.3, c: colors[i % colors.length], s: 4 + Math.random() * 6, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, life: 1, star: Math.random() < 0.3 }); } }
+    // 아래 양쪽에서 꽃가루 대포 + 하늘에서 폭죽
+    for (var k = 0; k < 70; k++) { parts.push({ x: 0, y: H, vx: 6 + Math.random() * 9, vy: -(12 + Math.random() * 10), c: colors[k % 7], s: 5 + Math.random() * 6, r: 0, vr: 0.3, life: 1 }); parts.push({ x: W, y: H, vx: -(6 + Math.random() * 9), vy: -(12 + Math.random() * 10), c: colors[(k + 3) % 7], s: 5 + Math.random() * 6, r: 0, vr: -0.3, life: 1 }); }
+    var shots = kind === 'best' ? 5 : 2;
+    for (var f = 0; f < shots; f++) (function (f) { setTimeout(function () { burst(W * (0.2 + Math.random() * 0.6), H * (0.15 + Math.random() * 0.3), 46, 9); }, 250 + f * 380); })(f);
+    var t0 = performance.now();
+    (function loop() {
+      var t = performance.now() - t0; ctx.clearRect(0, 0, W, H);
+      parts.forEach(function (p) {
+        p.vy += 0.32; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr; if (t > 2400) p.life -= 0.03;
+        ctx.save(); ctx.globalAlpha = Math.max(0, p.life); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c;
+        if (p.star) { ctx.beginPath(); for (var i = 0; i < 10; i++) { var rr = i % 2 ? p.s * 0.45 : p.s, aa = i * Math.PI / 5; ctx.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr); } ctx.fill(); }
+        else ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2);
+        ctx.restore();
+      });
+      if (t < 3600 && layer.parentNode) requestAnimationFrame(loop); else end();
+    })();
+  }
   function showResult(r) {
     var type = r.scoreType || (info && info.game.scoreType) || 'high';
     var title = r.practice ? '연습 끝!' : r.queued ? '게임 끝!' : r.valid ? '게임 끝!' : '기록되지 않은 판이에요';
     var body = h('div.col.gap12', { style: 'text-align:center;align-items:center' }, h('div.bignum', fmtScore(r.score, type)));
     if (r.valid) {
       var bd = h('div.row.wrap', { style: 'justify-content:center' });
-      if (r.isFirst) bd.appendChild(h('span.badge.info', '첫 기록')); else if (r.isBest) bd.appendChild(h('span.badge.info', '내 최고 기록 갱신'));
+      if (r.isFirst) bd.appendChild(h('span.badge.info.recbadge', '첫 기록')); else if (r.isBest) bd.appendChild(h('span.badge.info.recbadge', '🏆 내 최고 기록 갱신!'));
+      if (r.isBest || r.isFirst) setTimeout(function () { celebrate(r.isBest ? 'best' : 'first', fmtScore(r.score, type)); }, 150);
       body.appendChild(bd);
       var pts = r.points, lines = [];
       if (pts.play) lines.push('참여 포인트 +' + pts.play + ' P');
