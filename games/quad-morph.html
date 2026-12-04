@@ -554,11 +554,11 @@ function nameOf(o) {
 }
 var MISSIONS = {
   easy: [
-    ['평행사변형을 만드세요', function (o) { return o.twoPar; }],
-    ['직사각형을 만드세요', function (o) { return o.twoPar && o.right; }],
-    ['마름모를 만드세요', function (o) { return o.twoPar && o.allEq; }],
-    ['정사각형을 만드세요', function (o) { return o.twoPar && o.allEq && o.right; }],
-    ['사다리꼴을 만드세요', function (o) { return o.anyPar; }]
+    ['직사각형을 만드세요 (정사각형 말고)', function (o) { return o.twoPar && o.right && !o.allEq; }],
+    ['마름모를 만드세요 (정사각형 말고)', function (o) { return o.twoPar && o.allEq && !o.right; }],
+    ['평행사변형을 만드세요 (직사각형·마름모 말고)', function (o) { return o.twoPar && !o.right && !o.allEq; }],
+    ['사다리꼴을 만드세요 (평행사변형 말고)', function (o) { return o.anyPar && !o.twoPar; }],
+    ['정사각형을 만드세요', function (o) { return o.twoPar && o.allEq && o.right; }]
   ],
   normal: [
     ['직사각형이 아닌 평행사변형', function (o) { return o.twoPar && !o.right; }],
@@ -568,8 +568,8 @@ var MISSIONS = {
     ['평행사변형이 아닌 사다리꼴', function (o) { return o.anyPar && !o.twoPar; }]
   ],
   hard: [
-    ['두 대각선이 서로를 수직이등분하는 사각형', function (o) { return o.twoPar && o.diagPerp; }],
-    ['두 대각선의 길이가 같고 서로를 이등분하는 사각형', function (o) { return o.twoPar && o.diagEq; }],
+    ['두 대각선이 서로를 수직이등분하지만, 길이는 다른 사각형', function (o) { return o.twoPar && o.diagPerp && !o.diagEq; }],
+    ['두 대각선의 길이가 같고 서로를 이등분하지만, 수직은 아닌 사각형', function (o) { return o.twoPar && o.diagEq && !o.diagPerp; }],
     ['두 대각선이 길이가 같고 서로를 수직이등분하는 사각형', function (o) { return o.twoPar && o.diagEq && o.diagPerp; }],
     ['두 쌍의 대각의 크기가 각각 같고, 네 각이 직각은 아닌 사각형', function (o) { return o.twoPar && !o.right; }],
     ['두 대각선의 길이가 같은 사다리꼴 (평행사변형 아님)', function (o) { return o.isoTrap && !o.twoPar; }]
@@ -581,14 +581,14 @@ var QS = [], Q2 = null;
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['주황 꼭짓점을 끌어서 사각형 모양을 바꿔요. 빈 칸을 누르면 가까운 꼭짓점이 그리로 와요.', '오른쪽에 지금 사각형의 성질이 바로바로 표시돼요. 미션에 맞는 사각형을 만들고 손을 떼면 성공!', '미션 ' + COUNT + '개 · 빨리 만들수록 점수가 높아요'],
+  rules: ['검은 네모 꼭짓점은 못 움직여요. 주황 꼭짓점만 끌어서 사각형 모양을 바꿔요. 빈 칸을 누르면 가까운 주황 꼭짓점이 그리로 와요.', '오른쪽에 지금 사각형의 성질이 바로바로 표시돼요. 미션에 맞는 사각형을 만들고 손을 떼면 성공!', '미션 ' + COUNT + '개 · 빨리 만들수록 점수가 높아요'],
   count: COUNT,
   prepare: function () { var ms = MISSIONS[F.level]; QS = []; var order = shuffle(ms.slice()); for (var k = 0; k < COUNT; k++) QS.push(order[k % order.length]); },
   scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.05, min: 0.3, wrong: 0 }; },
   limit: function () { return 75; },
   round: function (i, F) {
     var m = QS[i]; F.info = m;
-    Q2 = { m: m, P: startQuad(m) };
+    Q2 = { m: m }; Q2.P = startQuad(m);
     F.ui.prompt.innerHTML = '';
     F.ui.prompt.appendChild(el('span', 'sub', '미션'));
     F.ui.prompt.appendChild(el('span', 'big qm', m[0]));
@@ -596,20 +596,40 @@ var F = Frame({
     if (F.level !== 'hard') F.ui.extra.appendChild(Q2.name);
     F.ui.extra.appendChild(chk);
     var G = Grid(GW, GH); Q2.G = G;
-    G.bind(function () { return Q2.P; }, function (i2, p) { var c = Q2.P.slice(); c[i2] = { x: p.x, y: p.y }; if (Q2.P.some(function (q, j) { return j !== i2 && q.x === p.x && q.y === p.y; })) return; Q2.P = c; draw(); }, judge);
+    G.bind(function () { return Q2.P; }, function (i2, p) {
+      if (Q2.fixed.indexOf(i2) >= 0) return; var c = Q2.P.slice(); c[i2] = { x: p.x, y: p.y }; if (Q2.P.some(function (q, j) { return j !== i2 && q.x === p.x && q.y === p.y; })) return; Q2.P = c; draw(); }, judge, Q2.fixed);
     F.ui.stage.appendChild(G.svg);
     draw();
   },
-  timeout: function () { return 2000; },
+  timeout: function () { Q2.P = Q2.sol; draw(); Q2.G.svg.classList.add('won'); return 2400; },
   endTitle: '변신 끝!',
   head: ['미션', '만든 모양'],
   row: function (l) { return [l.info[0], l.info.made || '-']; }
 });
-function startQuad(m) {
-  for (var t = 0; t < 500; t++) {
-    var P = [{ x: rint(0, 3), y: rint(0, 2) }, { x: rint(5, 8), y: rint(0, 2) }, { x: rint(5, 8), y: rint(4, 6) }, { x: rint(0, 3), y: rint(4, 6) }];
-    var o = props(P); if (o.convex && !o.anyPar && !m[1](o)) return P;
+function v(x, y) { return { x: x, y: y }; }
+function addv(a, b) { return { x: a.x + b.x, y: a.y + b.y }; }
+function solution(m) {   // 미션에 맞는 격자 사각형 하나 찾기
+  var vecs = []; for (var a = -4; a <= 4; a++) for (var b = -4; b <= 4; b++) if (a || b) vecs.push(v(a, b));
+  for (var t = 0; t < 20000; t++) {
+    var P0 = v(rint(0, GW), rint(0, GH)), u = vecs[rint(0, vecs.length - 1)], w = vecs[rint(0, vecs.length - 1)], P;
+    var kind = rint(0, 2);
+    if (kind === 0) P = [P0, addv(P0, u), addv(addv(P0, u), w), addv(P0, w)];                        // 평행사변형 계열
+    else if (kind === 1) { var k = rint(1, 2); P = [P0, addv(P0, v(u.x * (k + 1), u.y * (k + 1))), addv(addv(P0, w), v(u.x * k, u.y * k)), addv(P0, w)]; }   // 사다리꼴
+    else { var mid = v(u.x * 2, u.y * 2), n = v(-u.y, u.x), h = rint(1, 2), s2 = rint(0, 1); P = [P0, addv(P0, mid), addv(addv(P0, v(u.x * (2 - s2), u.y * (2 - s2))), v(n.x * h, n.y * h)), addv(addv(P0, v(u.x * s2, u.y * s2)), v(n.x * h, n.y * h))]; }   // 등변사다리꼴 계열
+    if (P.some(function (q) { return q.x < 0 || q.y < 0 || q.x > GW || q.y > GH; })) continue;
+    var o = props(P); if (o.convex && m[1](o)) return P;
   }
+}
+function startQuad(m) {
+  var sol = solution(m), nFix = F.level === 'easy' ? 1 : 2, st = rint(0, 3);
+  var fixed = []; for (var i = 0; i < nFix; i++) fixed.push((st + i) % 4);   // 이웃한 꼭짓점을 고정
+  Q2.fixed = fixed; Q2.sol = sol;
+  for (var t = 0; t < 2000; t++) {
+    var P = sol.map(function (q, i) { return fixed.indexOf(i) >= 0 ? q : v(rint(0, GW), rint(0, GH)); });
+    var o = props(P), dup = P.some(function (a, i) { return P.some(function (b, j) { return i !== j && a.x === b.x && a.y === b.y; }); });
+    if (!dup && o.convex && !m[1](o) && !o.anyPar) return P;
+  }
+  return sol.map(function (q, i) { return fixed.indexOf(i) >= 0 ? q : v((q.x + 3) % (GW + 1), q.y); });
 }
 function draw() {
   var G = Q2.G, g = G.layer, P = Q2.P, o = props(P);
@@ -618,7 +638,7 @@ function draw() {
   sv('polygon', { points: S.map(function (p) { return p.x + ',' + p.y; }).join(' '), class: 'qpoly' + (o.convex ? '' : ' bad') }, g);
   sv('line', { x1: S[0].x, y1: S[0].y, x2: S[2].x, y2: S[2].y, class: 'diag' }, g);
   sv('line', { x1: S[1].x, y1: S[1].y, x2: S[3].x, y2: S[3].y, class: 'diag' }, g);
-  S.forEach(function (p) { sv('circle', { cx: p.x, cy: p.y, r: 0.55, class: 'hdlbg' }, g); sv('circle', { cx: p.x, cy: p.y, r: 0.26, class: 'hdl' }, g); });
+  S.forEach(function (p, i) { if (Q2.fixed.indexOf(i) >= 0) { sv('rect', { x: p.x - 0.28, y: p.y - 0.28, width: 0.56, height: 0.56, rx: 0.08, class: 'hdl fix' }, g); return; } sv('circle', { cx: p.x, cy: p.y, r: 0.55, class: 'hdlbg' }, g); sv('circle', { cx: p.x, cy: p.y, r: 0.26, class: 'hdl' }, g); });
   Q2.name.textContent = '지금 모양: ' + nameOf(o);
   var rows = [['한 쌍 이상의 대변이 평행', o.anyPar], ['두 쌍의 대변이 각각 평행', o.twoPar], ['네 변의 길이가 모두 같음', o.allEq], ['네 각이 모두 직각', o.right], ['두 대각선의 길이가 같음', o.diagEq], ['두 대각선이 서로 수직', o.diagPerp]];
   Q2.chk.innerHTML = ''; rows.forEach(function (r) { Q2.chk.appendChild(el('div', r[1] && o.convex ? 'on' : '', r[0])); });
