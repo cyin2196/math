@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>작도 도구</title>
+<style>
+  :root{--c-primary:#1E3A8A;--c-primary-tint:#EEF2FB;--c-accent:#B45309;--c-accent-strong:#92400E;--c-accent-tint:#FEF3E2;--c-bg:#F5F6F8;--c-border:#E3E6EC;--c-border-strong:#D4D9E2;--c-text:#1A1F2B;--c-text-2:#566072;--c-danger:#B42318;--c-danger-tint:#FEF3F2;--c-success:#067647;--c-success-tint:#ECFDF3;--c-grid:#D9DEE7;--c-axis:#4B5565;--c-hint:#2563EB}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;color:var(--c-text);background:#fff;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  button{font-family:inherit}
+  .center{height:100%;display:flex;align-items:center;justify-content:center;padding:16px}
+  .card{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;text-align:center}
+  h1{font-size:28px;margin:0}
+  .muted{color:var(--c-text-2)}
+  .rules{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:17px;line-height:1.5}
+  .rules li{background:var(--c-bg);border-radius:12px;padding:10px 14px}
+  .btn{min-height:56px;padding:0 36px;border:0;border-radius:12px;background:var(--c-primary);color:#fff;font-size:19px;font-weight:700;cursor:pointer;align-self:center;touch-action:manipulation}
+  .btn:disabled{background:#E9ECF1;color:#6B7485;cursor:default}
+  .btn.ghost{background:#fff;color:var(--c-primary);border:2px solid var(--c-border-strong)}
+
+  /* 게임 화면: 가로로 넓으면 좌표평면 왼쪽 + 정보 오른쪽, 좁으면 위아래 */
+  #game{height:100%;display:flex;align-items:center;justify-content:center;gap:20px;padding:12px}
+  #game.portrait{flex-direction:column;gap:10px}
+  .panel{display:flex;flex-direction:column;gap:14px;width:260px}
+  #game.portrait .panel{width:100%;max-width:560px;gap:8px;order:-1}
+  .top{display:flex;justify-content:space-between;font-weight:700;color:var(--c-text-2);font-size:16px}
+  .prompt{font-size:20px;font-weight:600;line-height:1.3;text-align:center}
+  .prompt b{display:block;font-size:44px;font-weight:800;color:var(--c-primary);letter-spacing:.5px;white-space:nowrap}
+  #game.portrait .prompt b{display:inline;font-size:34px}
+  .timebar{height:10px;border-radius:5px;background:var(--c-bg);overflow:hidden}
+  .timebar i{display:block;height:100%;width:100%;background:var(--c-primary);transform-origin:left;border-radius:5px}
+  .timebar.low i{background:var(--c-accent)}
+  .gain{min-height:32px;font-size:24px;font-weight:800;text-align:center;color:var(--c-success)}
+  .gain.miss{color:var(--c-danger);font-size:18px}
+  .board{position:relative;flex:none}
+  .board svg{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  .shake{animation:shake .3s}
+  @keyframes shake{0%,100%{transform:none}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+  .count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:800;color:var(--c-primary);background:rgba(255,255,255,.75);pointer-events:none}
+
+  .score{font-size:56px;font-weight:800;color:var(--c-primary);line-height:1}
+  .stats{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+  .stat{background:var(--c-bg);border-radius:12px;padding:10px 16px;min-width:110px}
+  .stat div{font-size:13px;color:var(--c-text-2)} .stat b{font-size:20px}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  th,td{padding:6px 8px;border-bottom:1px solid var(--c-border);text-align:center}
+  th{color:var(--c-text-2);font-weight:600}
+  td.zero{color:var(--c-danger)}
+  .endscroll{height:100%;overflow:auto;display:block}
+  .endscroll .card{margin:8px auto 24px}
+  #practice{position:fixed;right:8px;bottom:8px;font-size:12px;font-weight:600;background:var(--c-accent-tint);color:var(--c-accent-strong);padding:4px 8px;border-radius:6px;display:none}
+  .eq{display:inline-flex;align-items:center;gap:.22em;font-size:34px;font-weight:800;color:var(--c-primary);white-space:nowrap;font-family:'Times New Roman',serif;font-style:italic}
+  .eq .op{font-style:normal;font-family:inherit}
+  .eq .n{font-style:normal}
+  .eq sup{font-size:.55em;align-self:flex-start;margin-top:.1em}
+  .eq .term{display:inline-flex;align-items:center;gap:.04em}
+  .eq .term .op{margin:0 .08em}
+  .fr{display:inline-flex;flex-direction:column;align-items:center;font-size:.62em;line-height:1.05;font-style:normal;vertical-align:middle}
+  .fr span:first-child{border-bottom:2px solid currentColor;padding:0 .12em}
+  .eqwrap{text-align:center;min-height:52px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700}
+  .ct{height:100%;display:flex;flex-direction:column;gap:6px;padding:8px;background:#F8FAFC}
+  .cthead{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .ctsel{flex:1;min-width:180px;min-height:44px;border:2px solid var(--c-border-strong);border-radius:10px;font-size:16px;font-weight:700;padding:0 10px;background:#fff;font-family:inherit;color:var(--c-text)}
+  .ctb{min-height:44px;padding:0 12px;border:2px solid var(--c-border-strong);border-radius:10px;background:#fff;font-size:15px;font-weight:800;color:var(--c-text);cursor:pointer;touch-action:manipulation}
+  .ctb.ghost{color:var(--c-primary)}
+  .cttools{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+  .ctt{flex:none;min-width:74px;min-height:58px;border:2px solid var(--c-border-strong);border-radius:12px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;color:var(--c-text);touch-action:manipulation;padding:2px 8px}
+  .ctt .ico{font-size:20px;line-height:1.1;font-weight:900}
+  .ctt .nm{font-size:13px;font-weight:800;white-space:nowrap}
+  .ctt.on{border-color:var(--c-primary);background:var(--c-primary);color:#fff}
+  .ctstatus{font-size:15px;line-height:1.4;background:#fff;border:1px solid var(--c-border);border-radius:10px;padding:7px 12px;min-height:38px}
+  .ctstatus b{color:var(--c-primary)}
+  .ctbody{flex:1;min-height:0;display:flex;gap:8px}
+  .ctsteps{display:none;width:260px;flex:none;overflow:auto;background:#fff;border:1px solid var(--c-border);border-radius:12px;padding:6px 10px;font-size:15px;line-height:1.5}
+  .ctsteps ol{margin:4px 0;padding-left:20px}.ctsteps li{margin:6px 0}
+  .ct.showsteps .ctsteps{display:block}
+  .ctarea{flex:1;min-width:0;min-height:0;border-radius:12px;overflow:hidden;border:1px solid var(--c-border-strong);background:#FFFDF7}
+  .ctsvg{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  @media (max-aspect-ratio:1/1){.ctbody{flex-direction:column}.ctsteps{width:auto;max-height:28%}}
+  @media (max-width:600px){.ctsel{min-width:100%}.ctb{flex:1;padding:0 6px;font-size:14px;min-height:40px}.cttools{flex-wrap:wrap;overflow:visible}.ctt{flex:1 0 22%;min-width:0;min-height:50px;padding:2px}.ctt .nm{font-size:12px}.ctstatus{font-size:14px;padding:5px 10px}}
+
+  @media (prefers-reduced-motion:reduce){.shake{animation:none}}
+</style>
+</head>
+<body>
+<div id="screen" style="height:100%"></div>
+<div id="practice">연습 모드 · 기록되지 않아요</div>
+
+<script>/* ==================== 작도 도구 (눈금 없는 자와 컴퍼스) ==================== */
+var GAME_ID = 'construct-tool';
+var SCORE_TYPE = 'high';
+var IS_TOOL = true;                   // 점수 없는 도구: 플랫폼이 나갈 때 묻지 않아요
+var RANGE = 10;
+
+/* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
+var MLP = (function () {
+  var params = new URLSearchParams(location.search), mode = params.get('mode') || null, playId = params.get('playId') || null;
+  var started = false, sent = false, startFns = [], inFrame = window.parent !== window;
+  function begin(m) {
+    if (started) return; started = true; mode = m || mode || 'practice';
+    if (mode === 'practice' && !inFrame) document.getElementById('practice').style.display = 'block';
+    startFns.forEach(function (f) { f(mode); });
+  }
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent) return;
+    var d = e.data; if (!d || d.source !== 'mlp-host' || d.type !== 'init') return;
+    if (d.playId) playId = d.playId;
+    begin(d.mode);
+  });
+  if (inFrame) window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'ready', gameId: GAME_ID, tool: typeof IS_TOOL !== 'undefined' && IS_TOOL }, '*');
+  setTimeout(function () { if (!started && !inFrame) begin('practice'); }, 2000);
+  return {
+    isPractice: function () { return mode === 'practice' || !inFrame; },
+    onStart: function (fn) { if (started) fn(mode); else startFns.push(fn); },
+    sendResult: function (r) {
+      if (sent) return; sent = true;
+      if (!inFrame) return;
+      window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'result', gameId: GAME_ID, playId: playId, completed: true,
+        score: Number(r.score) || 0, correctCount: r.correctCount | 0, totalCount: r.totalCount | 0, wrongCount: r.wrongCount | 0 }, '*');
+    }
+  };
+})();
+
+/* ==================== 도우미 ==================== */
+var screen = document.getElementById('screen');
+var SVGNS = 'http://www.w3.org/2000/svg';
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function sv(tag, attrs, parent) { var e = document.createElementNS(SVGNS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function rint(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+function nz(r) { var v = 0; while (v === 0) v = rint(-r, r); return v; }
+function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function p1(v) { v = Math.round(v * 10) / 10; return v % 1 ? v.toFixed(1) : String(v); }   // 점수 표시 (소수 첫째 자리)
+// 시간 점수 비율: 만점 구간 없이 0초부터 조금씩 줄어요. top초(아주 잘하는 학생)에 98%, full초 뒤로는 1초마다 drop씩, 최저 min
+function timeRate(t, top, full, drop, min) {
+  var early = function (x) { return 1 - 0.02 * x / top; };
+  return t <= full ? early(t) : Math.max(min, early(full) - drop * (t - full));
+}
+function r1(v) { return Math.round(v * 10) / 10; }
+function num(n) { return n < 0 ? '−' + (-n) : String(n); }   // 빼기 기호는 '−'로
+function pt(p) { return '(' + num(p.x) + ', ' + num(p.y) + ')'; }
+
+/* ==================== 좌표평면 (두 좌표 게임 공통) ==================== */
+/* makePlane(onPick): 좌표평면 SVG를 만들고, 손가락을 떼면 가장 가까운 격자점으로 onPick({x, y})를 부름 */
+function makePlane(onPick) {
+  var R = RANGE, M = 1.4; // 바깥 여백(눈금 숫자 자리)
+  var svg = sv('svg', { viewBox: (-R - M) + ' ' + (-R - M) + ' ' + (2 * (R + M)) + ' ' + (2 * (R + M)), role: 'img', 'aria-label': '좌표평면' });
+  var g = sv('g', {}, svg);
+  for (var i = -R; i <= R; i++) {
+    if (i === 0) continue;
+    sv('line', { x1: i, y1: -R, x2: i, y2: R, stroke: 'var(--c-grid)', 'stroke-width': i % 5 === 0 ? 0.07 : 0.04 }, g);
+    sv('line', { x1: -R, y1: i, x2: R, y2: i, stroke: 'var(--c-grid)', 'stroke-width': i % 5 === 0 ? 0.07 : 0.04 }, g);
+  }
+  // 축 (화살표 머리 포함)
+  sv('line', { x1: -R - 0.6, y1: 0, x2: R + 0.6, y2: 0, stroke: 'var(--c-axis)', 'stroke-width': 0.09 }, g);
+  sv('line', { x1: 0, y1: R + 0.6, x2: 0, y2: -R - 0.6, stroke: 'var(--c-axis)', 'stroke-width': 0.09 }, g);
+  sv('path', { d: 'M' + (R + 0.95) + ' 0 L' + (R + 0.45) + ' -0.28 L' + (R + 0.45) + ' 0.28 Z', fill: 'var(--c-axis)' }, g);
+  sv('path', { d: 'M0 ' + (-R - 0.95) + ' L-0.28 ' + (-R - 0.45) + ' L0.28 ' + (-R - 0.45) + ' Z', fill: 'var(--c-axis)' }, g);
+  function label(x, y, t, anchor) { var e = sv('text', { x: x, y: y, 'font-size': 0.62, 'text-anchor': anchor || 'middle', fill: 'var(--c-text-2)', 'font-weight': 600 }, g); e.textContent = t; }
+  [-10, -5, 5, 10].forEach(function (v) { if (Math.abs(v) <= R) { label(v, 0.95, num(v)); label(-0.35, -v + 0.22, num(v), 'end'); } });
+  label(-0.4, 0.85, 'O', 'end');
+  label(R + 0.9, 0.95, 'x'); label(0.55, -R - 0.55, 'y', 'start');
+
+  var marks = sv('g', {}, svg), live = sv('g', {}, svg);
+  var ring = sv('circle', { r: 0.55, fill: 'none', stroke: 'var(--c-hint)', 'stroke-width': 0.1, 'stroke-dasharray': '0.22 0.14', visibility: 'hidden' }, live);
+  var cur = null, down = false, enabled = true;
+
+  function toGrid(ev) {
+    var p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY;
+    var m = svg.getScreenCTM(); if (!m) return null;
+    var q = p.matrixTransform(m.inverse()), x = Math.round(q.x), y = -Math.round(q.y);
+    if (Math.abs(q.x) > R + 0.5 || Math.abs(q.y) > R + 0.5) return null; // 좌표평면 밖
+    return { x: x, y: y };
+  }
+  function show(p) { cur = p; if (p) { ring.setAttribute('cx', p.x); ring.setAttribute('cy', -p.y); ring.setAttribute('visibility', 'visible'); } else ring.setAttribute('visibility', 'hidden'); }
+  svg.addEventListener('pointerdown', function (ev) { if (!enabled) return; ev.preventDefault(); down = true; try { svg.setPointerCapture(ev.pointerId); } catch (e) { } show(toGrid(ev)); });
+  svg.addEventListener('pointermove', function (ev) { if (down) show(toGrid(ev)); });
+  svg.addEventListener('pointerup', function (ev) { if (!down) return; down = false; var p = toGrid(ev); show(null); if (p && enabled) onPick(p); });
+  svg.addEventListener('pointercancel', function () { down = false; show(null); });
+  svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  return {
+    svg: svg,
+    enable: function (v) { enabled = v; if (!v) { down = false; show(null); } },
+    dot: function (p, color, r) { return sv('circle', { cx: p.x, cy: -p.y, r: r || 0.36, fill: color }, marks); },
+    cross: function (p) { var s = 0.42, gg = sv('g', { stroke: 'var(--c-danger)', 'stroke-width': 0.16, 'stroke-linecap': 'round' }, marks); sv('line', { x1: p.x - s, y1: -p.y - s, x2: p.x + s, y2: -p.y + s }, gg); sv('line', { x1: p.x - s, y1: -p.y + s, x2: p.x + s, y2: -p.y - s }, gg); return gg; },
+    line: function (a, b, color) { // 두 점을 지나는 직선을 좌표평면 끝까지
+      var dx = b.x - a.x, dy = b.y - a.y, t1 = -1e9, t2 = 1e9;
+      [[dx, a.x], [dy, a.y]].forEach(function (d) { if (d[0] === 0) return; var ta = (-R - d[1]) / d[0], tb = (R - d[1]) / d[0]; t1 = Math.max(t1, Math.min(ta, tb)); t2 = Math.min(t2, Math.max(ta, tb)); });
+      return sv('line', { x1: a.x + dx * t1, y1: -(a.y + dy * t1), x2: a.x + dx * t2, y2: -(a.y + dy * t2), stroke: color, 'stroke-width': 0.14, 'stroke-linecap': 'round' }, marks);
+    },
+    remove: function (node) { if (node && node.parentNode) node.parentNode.removeChild(node); },
+    clear: function () { while (marks.firstChild) marks.removeChild(marks.firstChild); }
+  };
+}
+/* ==================== 판 진행 틀 (새 게임용) ====================
+   o = { title, rules[], count, scoring(i) → {max, top, full, drop, min, wrong}, round(i, F), timeout(i, F), limit(i),
+         endTitle, head[], row(l) → [칸…], board: 'square' | 'free' }
+   게임은 round()에서 판을 그리고, 맞히면 F.win(info), 틀리면 F.miss(글자)를 불러요 */
+function Frame(o) {
+  var F = { total: 0, log: [], idx: 0, busy: true, wrong: 0, wrongTotal: 0, raf: 0, ui: null };
+  function sc(i) { return o.scoring(i); }
+  F.start = function () {
+    screen.innerHTML = '';
+    var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
+    card.appendChild(el('h1', '', o.title));
+    var ul = el('ul', 'rules'); o.rules.forEach(function (t) { ul.appendChild(el('li', '', t)); }); card.appendChild(ul);
+    if (o.levels) {   // 난이도 고르기: o.levels = { easy: { name: '하', total: 600 }, … }
+      var keys = Object.keys(o.levels); F.level = F.level || o.defaultLevel || keys[1] || keys[0];
+      var lv = el('div', 'levels'); lv.setAttribute('role', 'radiogroup'); lv.setAttribute('aria-label', '난이도');
+      keys.forEach(function (k) {
+        var b2 = el('button', 'lv' + (k === F.level ? ' on' : '')); b2.type = 'button'; b2.setAttribute('role', 'radio'); b2.setAttribute('aria-checked', String(k === F.level));
+        b2.appendChild(document.createTextNode(o.levels[k].name)); b2.appendChild(el('small', '', '만점 ' + o.levels[k].total + '점'));
+        b2.addEventListener('click', function () { F.level = k; Array.prototype.forEach.call(lv.children, function (x) { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); }); b2.classList.add('on'); b2.setAttribute('aria-checked', 'true'); });
+        lv.appendChild(b2);
+      });
+      card.appendChild(lv);
+    }
+    var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
+    b.addEventListener('click', go); card.appendChild(b);
+    MLP.onStart(function () { b.disabled = false; });
+  };
+  function go() {
+    if (o.prepare) o.prepare();
+    screen.innerHTML = '';
+    var game = el('div', 'fx'); game.id = 'game'; screen.appendChild(game);
+    var stage = el('div', 'stage'), panel = el('div', 'panel');
+    var top = el('div', 'top'), qn = el('span'), tm = el('span'), scEl = el('span');
+    top.appendChild(qn); top.appendChild(tm); top.appendChild(scEl);
+    var prompt = el('div', 'fprompt'); prompt.setAttribute('aria-live', 'polite');
+    var extra = el('div', 'fextra');
+    var bar = el('div', 'timebar'), barIn = el('i'); bar.appendChild(barIn);
+    var gain = el('div', 'gain');
+    [top, prompt, extra, bar, gain].forEach(function (x) { panel.appendChild(x); });
+    game.appendChild(stage); game.appendChild(panel);
+    F.ui = { game: game, stage: stage, panel: panel, qn: qn, tm: tm, sc: scEl, prompt: prompt, extra: extra, bar: bar, barIn: barIn, gain: gain };
+    layout(); window.addEventListener('resize', layout);
+    var cnt = el('div', 'count'), n = 3; stage.appendChild(cnt); cnt.textContent = n;
+    scEl.textContent = '0점'; qn.textContent = '1 / ' + o.count; prompt.textContent = (o.levels ? '난이도 ' + o.levels[F.level].name + ' · ' : '') + '준비!';
+    var iv = setInterval(function () { n--; if (n > 0) cnt.textContent = n; else { clearInterval(iv); next(); } }, 700);
+  }
+  function layout() {
+    if (!F.ui) return;
+    var w = window.innerWidth, h = window.innerHeight;
+    F.ui.game.classList.toggle('portrait', w < h * 1.15);
+    if (o.onResize) o.onResize(F);
+  }
+  F.limit = function () { return o.limit ? o.limit(F.idx) : 60; };
+  F.sec = function () { return (performance.now() - F.t0) / 1000; };
+  function next() {
+    var u = F.ui;
+    F.wrong = 0; F.busy = false;
+    u.stage.innerHTML = ''; u.extra.innerHTML = ''; u.prompt.innerHTML = '';
+    u.qn.textContent = (F.idx + 1) + ' / ' + o.count;
+    u.gain.textContent = ''; u.gain.className = 'gain';
+    o.round(F.idx, F);
+    F.t0 = performance.now(); tick();
+  }
+  function tick() {
+    cancelAnimationFrame(F.raf);
+    if (F.busy) return;
+    var t = F.sec(), L = F.limit(), left = Math.max(0, L - t);
+    F.ui.tm.textContent = t.toFixed(1) + '초';
+    F.ui.barIn.style.transform = 'scaleX(' + (left / L) + ')';
+    F.ui.bar.classList.toggle('low', left < Math.min(10, L / 4));
+    if (o.frame) o.frame(F, t);
+    if (left <= 0) { F.timeout(); return; }
+    F.raf = requestAnimationFrame(tick);
+  }
+  F.timeout = function (msg) {
+    if (F.busy) return;
+    F.busy = true; cancelAnimationFrame(F.raf);
+    F.log.push({ i: F.idx, info: F.info, sec: F.limit(), wrong: F.wrong, score: 0, ok: false });
+    var wait = o.timeout ? o.timeout(F.idx, F) : 0;
+    F.ui.gain.className = 'gain miss'; F.ui.gain.textContent = msg || '시간이 끝났어요';
+    setTimeout(advance, wait || 2200);
+  };
+  F.win = function (text, wait) {
+    if (F.busy) return;
+    F.busy = true; cancelAnimationFrame(F.raf);
+    var c = sc(F.idx), sec = F.sec();
+    var s = Math.max(0, r1(c.max * timeRate(sec, c.top, c.full, c.drop, c.min) - (c.wrong || 0) * F.wrong));
+    F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: true });
+    F.ui.sc.textContent = Math.round(F.total) + '점';
+    F.ui.gain.className = 'gain'; F.ui.gain.textContent = (text ? text + ' · ' : '') + '+' + p1(s);
+    setTimeout(advance, wait || 1300);
+  };
+  F.winWith = function (score, text, wait, ok) {   // 점수를 게임이 직접 정할 때
+    if (F.busy) return;
+    F.busy = true; cancelAnimationFrame(F.raf);
+    var s = Math.max(0, r1(score)), sec = F.sec();
+    F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: ok == null ? s > 0 : ok });
+    F.ui.sc.textContent = Math.round(F.total) + '점';
+    F.ui.gain.className = 'gain'; F.ui.gain.textContent = (text ? text + ' · ' : '') + '+' + p1(s);
+    setTimeout(advance, wait || 1300);
+  };
+  F.miss = function (msg) {
+    if (F.busy) return;
+    var c = sc(F.idx); F.wrong++; F.wrongTotal++;
+    F.ui.gain.className = 'gain miss'; F.ui.gain.textContent = (msg || '아니에요') + (c.wrong ? ' · −' + c.wrong : '');
+    var st = F.ui.stage; st.classList.remove('shake'); void st.offsetWidth; st.classList.add('shake');
+  };
+  F.finish = function () { F.busy = true; cancelAnimationFrame(F.raf); end(); };   // 목숨이 다 떨어졌을 때처럼 일찍 끝내기
+  F.say = function (msg, bad) { F.ui.gain.className = bad ? 'gain miss' : 'gain'; F.ui.gain.textContent = msg; };
+  function advance() { if (F.ended || F.halt) return; F.idx++; if (F.idx < o.count) next(); else end(); }
+  function end() {
+    if (F.ended) return; F.ended = true;
+    window.removeEventListener('resize', layout);
+    var okN = F.log.filter(function (l) { return l.ok; }).length, total = Math.round(F.total);
+    MLP.sendResult({ score: total, correctCount: okN, totalCount: o.count, wrongCount: F.wrongTotal });
+    screen.innerHTML = '';
+    var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
+    card.appendChild(el('h1', '', o.endTitle || '끝!'));
+    card.appendChild(el('div', 'score', total + '점'));
+    if (o.levels) card.appendChild(el('div', 'muted', '난이도 ' + o.levels[F.level].name + ' · 만점 ' + o.levels[F.level].total + '점'));
+    var stats = el('div', 'stats');
+    [['맞힌 문제', okN + ' / ' + o.count], ['틀린 횟수', F.wrongTotal + '번']].forEach(function (s) { var d = el('div', 'stat'); d.appendChild(el('div', '', s[0])); d.appendChild(el('b', '', s[1])); stats.appendChild(d); });
+    card.appendChild(stats);
+    if (o.endExtra) card.appendChild(o.endExtra(F));
+    if (MLP.isPractice()) card.appendChild(el('p', 'muted', '연습 모드라 기록되지 않아요'));
+    var tb = el('table'), hr = el('tr');
+    ['문제'].concat(o.head, ['시간', '점수']).forEach(function (t) { hr.appendChild(el('th', '', t)); }); tb.appendChild(hr);
+    F.log.forEach(function (l) {
+      var tr = el('tr'); tr.appendChild(el('td', '', String(l.i + 1)));
+      o.row(l).forEach(function (x) { tr.appendChild(el('td', '', x)); });
+      tr.appendChild(el('td', '', l.ok ? l.sec.toFixed(1) + '초' : '시간 초과')); tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
+    });
+    card.appendChild(tb);
+    if (MLP.isPractice() && window.parent === window) { var b = el('button', 'btn', '다시 하기'); b.type = 'button'; b.addEventListener('click', function () { location.reload(); }); card.appendChild(b); }
+  }
+  return F;
+}
+
+/* ==================== 떨어지는 블록 쌓기 틀 (테트리스형 게임용) ====================
+   opt = { cols: [html…], axis: [글자…] (칸 경계 아래 눈금, 없어도 됨), fall: 초, cardHtml(item), blockHtml(item),
+           colOf(item) → 정답 칸, okText(item), wrongText(item, col), footer(c, items) → 칸 아래 글자 }
+   Frame의 round에서 TT.spawn(item), frame에서 TT.frame()을 불러요 */
+function Tetris(F, opt) {
+  var T = { cols: [], items: [], card: null, fast: false };
+  var wrap = el('div', 'twrap'), board = el('div', 'tboard'), cols = el('div', 'tcols');
+  opt.cols.forEach(function (html, c) {
+    var col = el('button', 'tcol'); col.type = 'button';
+    var stack = el('div', 'tstack');
+    col.appendChild(stack);
+    col.addEventListener('pointerdown', function (e) { e.preventDefault(); tapCol(c); });
+    cols.appendChild(col); T.cols.push({ el: col, stack: stack, items: [], foot: null }); T.items.push([]);
+  });
+  board.appendChild(cols); wrap.appendChild(board);
+  if (!opt.axis) { var lr = el('div', 'tlabs'); opt.cols.forEach(function (html) { var l = el('span', 'tlab'); l.innerHTML = html; lr.appendChild(l); }); wrap.appendChild(lr); }
+  if (opt.axis) { // 칸 경계에 수직선 눈금
+    var ax = el('div', 'taxis');
+    opt.axis.forEach(function (t, i) { var s = el('span', 'tick', t); s.style.left = (i / (opt.axis.length - 1) * 100) + '%'; ax.appendChild(s); });
+    wrap.appendChild(ax);
+  }
+  if (opt.footer) { var fr = el('div', 'tfoot'); T.cols.forEach(function (c) { c.foot = el('span', '', ''); fr.appendChild(c.foot); }); wrap.appendChild(fr); }
+  T.wrap = wrap; T.board = board;
+  T.mount = function () { F.ui.stage.appendChild(wrap); };
+  function blkH() { var b = board.querySelector('.tblk'); return b ? b.offsetHeight : 24; }
+  // 긴 수(예: 1 − √11)가 블록 밖으로 나가지 않게 글자를 줄여요
+  function fit(e) { e.style.fontSize = ''; var fs = parseFloat(getComputedStyle(e).fontSize), g = 0; while (e.scrollWidth > e.clientWidth + 1 && fs > 9 && g++ < 30) { fs -= 1; e.style.fontSize = fs + 'px'; } }
+  function landY(c) { return board.clientHeight - T.cols[c].stack.offsetHeight - T.card.offsetHeight; }
+  function place() { var e = T.cols[T.col].el; T.card.style.left = (e.offsetLeft + e.offsetWidth / 2) + 'px'; T.card.style.width = Math.max(e.offsetWidth - 4, 40) + 'px'; T.card.style.top = T.y + 'px'; }
+  function move(d) {
+    if (F.busy || !T.card) return;
+    var nc = Math.max(0, Math.min(T.cols.length - 1, T.col + d)); if (nc === T.col) return;
+    if (T.y > landY(nc)) return;   // 옆 칸이 더 높으면 못 가요
+    T.col = nc; place();
+  }
+  function tapCol(c) { if (F.busy || !T.card) return; var d = c > T.col ? 1 : -1; while (T.col !== c) { var b = T.col; move(d); if (T.col === b) break; } }
+  T.spawn = function (item) {
+    T.item = item; T.y = 0; T.fast = false; T.last = performance.now();
+    var pad = el('div', 'pad');
+    [['◀', -1, '왼쪽'], ['▼', 0, '빨리 내리기'], ['▶', 1, '오른쪽']].forEach(function (b) {
+      var x = el('button', 'sbtn padb', b[0]); x.type = 'button'; x.setAttribute('aria-label', b[2]);
+      x.addEventListener('pointerdown', function (e) { e.preventDefault(); if (b[1]) move(b[1]); else T.fast = true; });
+      pad.appendChild(x);
+    });
+    F.ui.extra.appendChild(pad);
+    var card = el('div', 'tcard'); card.innerHTML = opt.cardHtml(item); board.appendChild(card); T.card = card;
+    var ans = opt.colOf(item); T.col = rint(0, T.cols.length - 1);
+    if (T.col === ans) T.col = (T.col + rint(1, T.cols.length - 1)) % T.cols.length;
+    place(); fit(card);
+  };
+  T.frame = function () {
+    if (!T.card || F.busy) return;
+    var now = performance.now(), dt = Math.min(0.1, (now - T.last) / 1000); T.last = now;
+    T.y += board.clientHeight / opt.fall() * (T.fast ? 9 : 1) * dt;
+    var fl = landY(T.col);
+    if (T.y >= fl) { T.y = fl; place(); land(); return; }
+    place();
+  };
+  function addBlock(c, item) {
+    var b = el('div', 'tblk'); b.innerHTML = opt.blockHtml(item); T.cols[c].stack.appendChild(b); T.items[c].push(item); fit(b);
+    if (opt.footer) T.cols[c].foot.innerHTML = opt.footer(c, T.items[c]);
+  }
+  function flash(c, cls) { var e = T.cols[c].el; e.classList.add(cls); setTimeout(function () { e.classList.remove(cls); }, 1000); }
+  function land() {
+    var item = T.item, ans = opt.colOf(item), card = T.card; T.card = null; F.ui.extra.innerHTML = '';
+    if (T.col === ans) { card.remove(); addBlock(ans, item); flash(ans, 'ok'); F.win(opt.okText(item), 450); }
+    else {
+      F.wrongTotal++; card.classList.add('broke'); var c0 = T.col;
+      setTimeout(function () { card.remove(); addBlock(ans, item); flash(ans, 'ans'); }, 500);
+      F.timeout('틀렸어요 · ' + opt.wrongText(item, c0));
+    }
+  }
+  window.addEventListener('keydown', function (e) {
+    if (!T.card || F.busy || !document.body.contains(wrap)) return;
+    if (e.key === 'ArrowLeft') { move(-1); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { move(1); e.preventDefault(); }
+    else if (e.key === 'ArrowDown' || e.key === ' ') { T.fast = true; e.preventDefault(); }
+  });
+  var sw = null;
+  board.addEventListener('pointerdown', function (e) { sw = { x: e.clientX, y: e.clientY }; });
+  board.addEventListener('pointerup', function (e) { if (!sw) return; var dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null; if (dy > 50 && dy > Math.abs(dx) && T.card) T.fast = true; });
+  return T;
+}
+
+/* ==================== 정답 효과 (모든 게임 공통) ====================
+   점수 글자(.gain)에 '+점수'가 뜨면: 누른 자리에서 별이 터지고, 화면 테두리가 초록으로 번쩍, 점수 글자가 통통 튀어요 */
+(function () {
+  if (window.__fxOn || typeof MutationObserver === 'undefined' || !document.head) return; window.__fxOn = true;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var st = document.createElement('style');
+  st.textContent = '.fxp{position:fixed;z-index:80;pointer-events:none;font-weight:900;will-change:transform,opacity}' +
+    '.fxring{position:fixed;inset:0;z-index:79;pointer-events:none;box-shadow:inset 0 0 0 0 rgba(34,197,94,0);animation:fxring .55s ease-out}' +
+    '@keyframes fxring{0%{box-shadow:inset 0 0 0 0 rgba(34,197,94,.0)}25%{box-shadow:inset 0 0 0 10px rgba(34,197,94,.85),inset 0 0 60px 20px rgba(34,197,94,.35)}100%{box-shadow:inset 0 0 0 0 rgba(34,197,94,0)}}' +
+    '.fxok{position:fixed;z-index:81;pointer-events:none;transform:translate(-50%,-50%);font-size:clamp(28px,7vh,46px);font-weight:900;color:#16A34A;text-shadow:0 2px 0 #fff,0 0 12px rgba(255,255,255,.9);animation:fxok .8s cubic-bezier(.2,1.5,.4,1) forwards}' +
+    '@keyframes fxok{0%{opacity:0;transform:translate(-50%,-30%) scale(.4)}35%{opacity:1;transform:translate(-50%,-60%) scale(1.15)}100%{opacity:0;transform:translate(-50%,-140%) scale(1)}}' +
+    '.gain.fxbump{animation:fxbump .45s cubic-bezier(.2,1.8,.4,1)}@keyframes fxbump{0%{transform:scale(.7)}60%{transform:scale(1.25)}100%{transform:scale(1)}}';
+  document.head.appendChild(st);
+  var last = { x: innerWidth / 2, y: innerHeight / 2, t: 0 };
+  window.addEventListener('pointerdown', function (e) { last = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
+  var COLORS = ['#F43F5E', '#F59E0B', '#FACC15', '#22C55E', '#3B82F6', '#A855F7'], SHAPES = ['★', '✦', '●', '◆'];
+  function burst(x, y) {
+    for (var i = 0; i < 16; i++) {
+      var p = document.createElement('span'); p.className = 'fxp'; p.textContent = SHAPES[i % 4];
+      p.style.color = COLORS[i % COLORS.length]; p.style.fontSize = (12 + Math.random() * 14) + 'px';
+      p.style.left = x + 'px'; p.style.top = y + 'px'; document.body.appendChild(p);
+      var a = Math.PI * 2 * i / 16 + Math.random() * 0.4, d = 50 + Math.random() * 70;
+      p.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 1 }, { transform: 'translate(calc(-50% + ' + Math.cos(a) * d + 'px), calc(-50% + ' + (Math.sin(a) * d + 20) + 'px)) scale(1) rotate(' + (Math.random() * 360) + 'deg)', opacity: 0 }], { duration: 650 + Math.random() * 250, easing: 'cubic-bezier(.1,.8,.3,1)' }).onfinish = (function (el) { return function () { el.remove(); }; })(p);
+    }
+  }
+  function fire(gain) {
+    gain.classList.remove('fxbump'); void gain.offsetWidth; gain.classList.add('fxbump');
+    if (reduce) return;
+    var x = last.x, y = last.y; if (Date.now() - last.t > 4000) { x = innerWidth / 2; y = innerHeight / 2; }
+    burst(x, y);
+    var ok = document.createElement('div'); ok.className = 'fxok'; ok.textContent = '정답!'; ok.style.left = x + 'px'; ok.style.top = (y - 10) + 'px';
+    document.body.appendChild(ok); setTimeout(function () { ok.remove(); }, 820);
+    var ring = document.createElement('div'); ring.className = 'fxring'; document.body.appendChild(ring); setTimeout(function () { ring.remove(); }, 600);
+  }
+  new MutationObserver(function (ms) {
+    var seen = [];
+    ms.forEach(function (m) {
+      var n = m.target.nodeType === 1 ? m.target : m.target.parentNode;
+      while (n && n.nodeType === 1 && !(n.classList && n.classList.contains('gain'))) n = n.parentNode;
+      if (!n || n.nodeType !== 1) return;
+      if (seen.indexOf(n) >= 0) return; seen.push(n);
+      var txt = n.textContent || '';
+      if (!n.classList.contains('miss') && /\+\s?([1-9]|0\.\d*[1-9])/.test(txt)) fire(n);
+    });
+  }).observe(document.documentElement, { subtree: true, childList: true, characterData: true });
+})();
+
+
+/* ==================== 격자판 (도형 게임용) ====================
+   Grid(w, h): 0~w, 0~h 격자 (y는 위로). handles: [{x,y}], onMove(i, p), onUp() */
+function Grid(w, h, pad) {
+  pad = pad == null ? 0.8 : pad;
+  var svg = sv('svg', { class: 'full grid', viewBox: (-pad) + ' ' + (-pad) + ' ' + (w + 2 * pad) + ' ' + (h + 2 * pad), preserveAspectRatio: 'xMidYMid meet' });
+  var bg = sv('g', {}, svg);
+  for (var x = 0; x <= w; x++) sv('line', { x1: x, y1: 0, x2: x, y2: h, class: 'gl' }, bg);
+  for (var y = 0; y <= h; y++) sv('line', { x1: 0, y1: y, x2: w, y2: y, class: 'gl' }, bg);
+  var G = { svg: svg, w: w, h: h, layer: sv('g', {}, svg), top: null, handles: [], drag: null };
+  G.top = sv('g', {}, svg);
+  G.S = function (p) { return { x: p.x, y: h - p.y }; };   // 수학 좌표 → 화면
+  G.toXY = function (ev) {
+    var p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; var m = svg.getScreenCTM(); if (!m) return null;
+    var q = p.matrixTransform(m.inverse()), fx = q.x, fy = h - q.y;
+    return { fx: fx, fy: fy, x: Math.max(0, Math.min(w, Math.round(fx))), y: Math.max(0, Math.min(h, Math.round(fy))) };
+  };
+  G.bind = function (getPts, onMove, onUp, fixed) {   // 손잡이 끌기 (fixed: 못 움직이는 손잡이 번호들)
+    var which = null;
+    svg.addEventListener('pointerdown', function (e) {
+      if (G.locked) return; var p = G.toXY(e); if (!p) return; e.preventDefault();
+      var pts = getPts(), best = -1, bd = 1e9;
+      pts.forEach(function (q, i) { if (fixed && fixed.indexOf(i) >= 0) return; var d = Math.hypot(q.x - p.fx, q.y - p.fy); if (d < bd) { bd = d; best = i; } });
+      if (best < 0) return; which = best;
+      try { svg.setPointerCapture(e.pointerId); } catch (er) { }
+      onMove(which, p);
+    });
+    svg.addEventListener('pointermove', function (e) { if (which == null || G.locked) return; var p = G.toXY(e); if (p) onMove(which, p); });
+    function up() { if (which == null) return; which = null; if (onUp && !G.locked) onUp(); }
+    svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+  };
+  return G;
+}
+
+
+/* ----- 화면 만들기 ----- */
+var WW = 1000, WH = 680;              // 그림 좌표 크기 (세로 화면이면 바꿔요)
+if (window.innerWidth < window.innerHeight) { WW = 640; WH = 900; }
+var UNIT = 50;                        // 50 = 1cm 로 재요
+var objs = [], undoStack = [], redoStack = [], tool = 'seg', pick = [], temp = null, measures = [], radius = null;
+var root, svg, gObj, gTemp, gHint, statusEl, toolBtns = {}, stepsEl, missionSel;
+
+var TOOLS = [
+  { k: 'pt',   name: '점·교점',    ico: '•' ,  help: '빈 곳을 누르면 점, 선과 선이 만나는 곳을 누르면 교점이 생겨요.' },
+  { k: 'seg',  name: '선분',       ico: '／', help: '두 점을 차례로 누르면 선분을 그어요.' },
+  { k: 'line', name: '직선',       ico: '⟷', help: '두 점을 지나는 직선을 그어요.' },
+  { k: 'ray',  name: '반직선',     ico: '→',  help: '시작점, 지나는 점 순서로 눌러요.' },
+  { k: 'circ', name: '컴퍼스',     ico: '◠',  help: '① 중심 → ② 원이 지날 점 → ③ 손가락으로 빙 돌려 호를 그려요. (그냥 누르면 원 전체)' },
+  { k: 'copy', name: '길이 옮기기', ico: '⇢',  help: '① ② 두 점을 눌러 컴퍼스를 벌려요 → ③ 옮길 곳(중심)을 누르고 → ④ 빙 돌려 호를 그려요.' },
+  { k: 'mea',  name: '재어 보기',   ico: '📏', help: '두 점을 누르면 길이, 세 번째 점까지 누르면 두 번째 점에서의 각도를 보여 줘요. (확인용)' },
+  { k: 'del',  name: '지우기',     ico: '⌫',  help: '지울 선이나 점을 누르세요.' }
+];
+
+/* ----- 과제 ----- */
+function C() { return { x: WW / 2, y: WH / 2, u: Math.min(WW, WH) / 10 }; }
+function P(x, y, n) { return { t: 'pt', x: x, y: y, n: n, given: true }; }
+function S(a, b, t) { return { t: t || 'seg', a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, given: true }; }
+var MISSIONS = [
+  { k: 'free', name: '자유롭게 작도하기', steps: ['도구를 골라 마음대로 작도해 보세요.', '컴퍼스로 원을 그리고, 원과 원이 만나는 곳을 [점·교점]으로 눌러 보세요.'], make: function () { return []; } },
+  { k: 'seg', name: '길이가 같은 선분', steps: ['[길이 옮기기]로 A, B를 차례로 눌러 컴퍼스를 AB만큼 벌려요.', '점 P를 중심으로 눌러요.', '직선과 만나도록 호를 그려요.', '[점·교점]으로 호와 직선이 만나는 점 Q를 찍으면 PQ = AB!'],
+    make: function () { var c = C(), u = c.u; var A = P(c.x - 3.2 * u, c.y - 2.2 * u, 'A'), B = P(c.x + 0.4 * u, c.y - 2.9 * u, 'B'), Pp = P(c.x - 3 * u, c.y + 1.6 * u, 'P');
+      return [S(A, B), A, B, S(Pp, { x: c.x + 4.4 * u, y: c.y + 1.6 * u }, 'ray'), Pp]; } },
+  { k: 'tri', name: '정삼각형', steps: ['[컴퍼스]: 중심 A, 지나는 점 B로 원(호)을 그려요.', '[컴퍼스]: 중심 B, 지나는 점 A로 원(호)을 그려요.', '두 원이 만나는 점 C를 [점·교점]으로 찍어요.', '[선분]으로 AC, BC를 그으면 정삼각형 ABC!'],
+    make: function () { var c = C(), u = c.u, A = P(c.x - 1.8 * u, c.y + 1.5 * u, 'A'), B = P(c.x + 1.8 * u, c.y + 1.5 * u, 'B'); return [S(A, B), A, B]; } },
+  { k: 'perp', name: '선분의 수직이등분선', steps: ['[컴퍼스]: 중심 A, 반지름은 AB의 절반보다 크게 원을 그려요.', '[길이 옮기기]로 같은 반지름을 B로 옮겨 원을 그려요.', '두 원이 만나는 두 점을 찍어요.', '[직선]으로 두 교점을 이으면 수직이등분선! [재어 보기]로 확인해 보세요.'],
+    make: function () { var c = C(), u = c.u, A = P(c.x - 2.2 * u, c.y + 0.6 * u, 'A'), B = P(c.x + 2.2 * u, c.y - 0.2 * u, 'B'); return [S(A, B), A, B]; } },
+  { k: 'bis', name: '각의 이등분선', steps: ['[컴퍼스]: 중심 O로 두 반직선과 만나는 호를 그려요.', '만나는 두 점을 찍어요 (X, Y 쪽).', '각 점을 중심으로 같은 반지름의 호를 그려요 ([길이 옮기기] 활용).', '두 호의 교점과 O를 [반직선]으로 이으면 각의 이등분선!'],
+    make: function () { var c = C(), u = c.u, O = P(c.x - 3 * u, c.y + 2 * u, 'O'), X = P(c.x + 3.2 * u, c.y + 2 * u, 'X'), Y = P(c.x + 1.2 * u, c.y - 3 * u, 'Y'); return [S(O, X, 'ray'), S(O, Y, 'ray'), O, X, Y]; } },
+  { k: 'ang', name: '크기가 같은 각', steps: ['[컴퍼스]: 중심 O로 호를 그려 두 반직선과 만나는 점을 찍어요.', '[길이 옮기기]로 같은 반지름을 P로 옮겨 호를 그리고, 반직선과 만나는 점을 찍어요.', '[길이 옮기기]로 첫 번째 각의 두 교점 사이 거리를 재어 옮겨요.', '두 호의 교점과 P를 [반직선]으로 이으면 같은 크기의 각!'],
+    make: function () { var c = C(), u = c.u, dx = WW > WH ? 0 : 0; var O = P(c.x - 4 * u, c.y - 0.2 * u, 'O'), X = P(c.x - 0.8 * u, c.y - 0.2 * u, 'X'), Y = P(c.x - 2.2 * u, c.y - 3 * u, 'Y'), Pp = P(c.x - 0.6 * u + dx, c.y + 3 * u, 'P');
+      if (WW < WH) { O = P(c.x - 3 * u, c.y - 2.4 * u, 'O'); X = P(c.x + 1.5 * u, c.y - 2.4 * u, 'X'); Y = P(c.x - 1 * u, c.y - 5.5 * u, 'Y'); Pp = P(c.x - 3 * u, c.y + 2.6 * u, 'P'); }
+      return [S(O, X, 'ray'), S(O, Y, 'ray'), O, X, Y, S(Pp, { x: Pp.x + 5 * u, y: Pp.y }, 'ray'), Pp]; } },
+  { k: 'drop', name: '직선 밖의 점에서 수선 긋기', steps: ['[컴퍼스]: 중심 P로 직선 l과 두 점에서 만나는 호를 그려요.', '만나는 두 점 A, B를 찍어요.', 'A, B를 중심으로 반지름이 같은 호를 직선 아래쪽에 그려요.', '그 교점과 P를 [직선]으로 이으면 수선!'],
+    make: function () { var c = C(), u = c.u, Pp = P(c.x + 0.3 * u, c.y - 2.4 * u, 'P'); return [S({ x: c.x - 4.6 * u, y: c.y + 0.8 * u }, { x: c.x + 4.6 * u, y: c.y + 0.8 * u }, 'line'), Pp]; } },
+  { k: 'par', name: '점을 지나는 평행선', steps: ['P를 지나고 l과 만나는 직선을 그어요 (교점 Q).', '‘크기가 같은 각’ 작도로 Q에서의 각을 P로 옮겨요.', '동위각이 같으면 두 직선은 평행!'],
+    make: function () { var c = C(), u = c.u, Pp = P(c.x - 0.6 * u, c.y - 2.2 * u, 'P'); return [S({ x: c.x - 4.6 * u, y: c.y + 1.6 * u }, { x: c.x + 4.6 * u, y: c.y + 1.6 * u }, 'line'), Pp]; } },
+  { k: 'sss', name: '세 변의 길이가 주어진 삼각형', steps: ['[길이 옮기기]로 a의 길이를 직선 위 B에서 옮겨 점 C를 찍어요.', 'B를 중심으로 c만큼, C를 중심으로 b만큼 호를 그려요.', '두 호의 교점 A를 찍고 AB, AC를 이어요.'],
+    make: function () { var c = C(), u = c.u, x0 = c.x - 4.4 * u, y0 = c.y - 3.6 * u, out = [];
+      [['a', 3.6], ['b', 2.8], ['c', 2.4]].forEach(function (s, i) { var A = P(x0, y0 + i * 0.8 * u, ''), B = P(x0 + s[1] * u, y0 + i * 0.8 * u, ''); A.small = B.small = 1; out.push(S(A, B)); out.push(A, B); out.push({ t: 'lab', x: x0 - 0.35 * u, y: y0 + i * 0.8 * u + 6, s: s[0], given: true }); });
+      var Bp = P(c.x - 2.8 * u, c.y + 2.4 * u, 'B'); out.push(S(Bp, { x: c.x + 4.2 * u, y: c.y + 2.4 * u }, 'ray'), Bp); return out; } }
+];
+
+/* ----- 기하 계산 ----- */
+function d2(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+function norm(a) { while (a <= -Math.PI) a += 2 * Math.PI; while (a > Math.PI) a -= 2 * Math.PI; return a; }
+function onArc(o, p) {
+  if (o.sw == null) return true;
+  var a = Math.atan2(p.y - o.c.y, p.x - o.c.x), rel = a - o.a0;
+  if (o.sw > 0) { rel = ((rel % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return rel <= o.sw + 1e-6; }
+  rel = ((-rel % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return rel <= -o.sw + 1e-6;
+}
+function tOK(o, t) { return o.t === 'line' || (o.t === 'ray' && t >= -1e-9) || (o.t === 'seg' && t >= -1e-9 && t <= 1 + 1e-9); }
+function inter(o1, o2) {
+  var out = [];
+  var L1 = o1.t !== 'circ', L2 = o2.t !== 'circ';
+  if (L1 && L2) {
+    var r = { x: o1.b.x - o1.a.x, y: o1.b.y - o1.a.y }, s = { x: o2.b.x - o2.a.x, y: o2.b.y - o2.a.y }, den = r.x * s.y - r.y * s.x;
+    if (Math.abs(den) < 1e-9) return out;
+    var qp = { x: o2.a.x - o1.a.x, y: o2.a.y - o1.a.y }, t = (qp.x * s.y - qp.y * s.x) / den, u = (qp.x * r.y - qp.y * r.x) / den;
+    if (tOK(o1, t) && tOK(o2, u)) out.push({ x: o1.a.x + r.x * t, y: o1.a.y + r.y * t });
+    return out;
+  }
+  if (!L1 && L2) return inter(o2, o1);
+  if (L1 && !L2) {
+    var dx = o1.b.x - o1.a.x, dy = o1.b.y - o1.a.y, fx = o1.a.x - o2.c.x, fy = o1.a.y - o2.c.y;
+    var A = dx * dx + dy * dy, B = 2 * (fx * dx + fy * dy), Cc = fx * fx + fy * fy - o2.r * o2.r, D = B * B - 4 * A * Cc;
+    if (D < 0) return out;
+    [(-B - Math.sqrt(D)) / (2 * A), (-B + Math.sqrt(D)) / (2 * A)].forEach(function (t, i) { if (i && D < 1e-9) return; var p = { x: o1.a.x + dx * t, y: o1.a.y + dy * t }; if (tOK(o1, t) && onArc(o2, p)) out.push(p); });
+    return out;
+  }
+  var d = d2(o1.c, o2.c);
+  if (d < 1e-9 || d > o1.r + o2.r + 1e-9 || d < Math.abs(o1.r - o2.r) - 1e-9) return out;
+  var a = (o1.r * o1.r - o2.r * o2.r + d * d) / (2 * d), h = Math.sqrt(Math.max(0, o1.r * o1.r - a * a));
+  var mx = o1.c.x + a * (o2.c.x - o1.c.x) / d, my = o1.c.y + a * (o2.c.y - o1.c.y) / d;
+  [1, -1].forEach(function (sg, i) { if (i && h < 1e-6) return; var p = { x: mx + sg * h * (o2.c.y - o1.c.y) / d, y: my - sg * h * (o2.c.x - o1.c.x) / d }; if (onArc(o1, p) && onArc(o2, p)) out.push(p); });
+  return out;
+}
+function curves() { return objs.filter(function (o) { return o.t === 'seg' || o.t === 'line' || o.t === 'ray' || o.t === 'circ'; }); }
+function candidates() {
+  var cs = curves(), out = [];
+  for (var i = 0; i < cs.length; i++) for (var j = i + 1; j < cs.length; j++) inter(cs[i], cs[j]).forEach(function (p) { out.push(p); });
+  return out;
+}
+function points() { return objs.filter(function (o) { return o.t === 'pt'; }); }
+function distTo(o, p) {
+  if (o.t === 'pt') return d2(o, p);
+  if (o.t === 'circ') { if (!onArc(o, p) && o.sw != null) { var e1 = arcEnd(o, 0), e2 = arcEnd(o, 1); return Math.min(d2(e1, p), d2(e2, p)); } return Math.abs(d2(o.c, p) - o.r); }
+  var vx = o.b.x - o.a.x, vy = o.b.y - o.a.y, t = ((p.x - o.a.x) * vx + (p.y - o.a.y) * vy) / (vx * vx + vy * vy);
+  if (o.t === 'seg') t = Math.max(0, Math.min(1, t)); else if (o.t === 'ray') t = Math.max(0, t);
+  return Math.hypot(p.x - o.a.x - vx * t, p.y - o.a.y - vy * t);
+}
+function arcEnd(o, k) { var a = o.a0 + (k ? o.sw : 0); return { x: o.c.x + o.r * Math.cos(a), y: o.c.y + o.r * Math.sin(a) }; }
+
+/* ----- 이름 ----- */
+function nextName() {
+  var used = {}; points().forEach(function (p) { used[p.n] = 1; });
+  var L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  for (var k = 0; k < 4; k++) for (var i = 0; i < L.length; i++) { var n = L[i] + (k ? k : ''); if (!used[n] && !(k === 0 && 'lO'.indexOf(L[i]) >= 0 && false)) return n; }
+  return '';
+}
+
+/* ----- 화면 ----- */
+function px() { var m = svg.getScreenCTM(); return m ? 1 / m.a : 1; }   // 화면 1px = 그림 좌표 몇
+function toW(e) { var p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; var m = svg.getScreenCTM(); var q = p.matrixTransform(m.inverse()); return { x: q.x, y: q.y }; }
+function snap(p, wantNew) {   // 가까운 점 → 교점 후보 → 그대로
+  var th = 22 * px(), best = null, bd = th;
+  points().forEach(function (q) { var d = d2(q, p); if (d < bd) { bd = d; best = q; } });
+  if (best) return { p: best, existing: true };
+  var cands = candidates(); bd = th; var bc = null;
+  cands.forEach(function (q) { var d = d2(q, p); if (d < bd) { bd = d; bc = q; } });
+  if (bc) return { p: bc, existing: false, inter: true };
+  return { p: p, existing: false };
+}
+function ensurePoint(s) {   // 점이 없으면 만들어요
+  if (s.existing) return s.p;
+  var pt = { t: 'pt', x: s.p.x, y: s.p.y, n: nextName() }; objs.push(pt); return pt;
+}
+function save() { undoStack.push(JSON.stringify(objs)); if (undoStack.length > 200) undoStack.shift(); redoStack = []; }
+function setStatus(t) { statusEl.innerHTML = t; }
+function setTool(k) {
+  tool = k; pick = []; temp = null; measures = []; if (k !== 'copy') radius = null;
+  Object.keys(toolBtns).forEach(function (x) { toolBtns[x].classList.toggle('on', x === k); toolBtns[x].setAttribute('aria-pressed', String(x === k)); });
+  setStatus('<b>' + TOOLS.filter(function (t) { return t.k === k; })[0].name + '</b> · ' + TOOLS.filter(function (t) { return t.k === k; })[0].help);
+  render();
+}
+
+function render() {
+  gObj.innerHTML = ''; gTemp.innerHTML = '';
+  var lineW = 2.4 * px(), big = Math.max(WW, WH) * 3;
+  function far(o) { var dx = o.b.x - o.a.x, dy = o.b.y - o.a.y, l = Math.hypot(dx, dy) || 1; return { dx: dx / l * big, dy: dy / l * big }; }
+  objs.forEach(function (o) {
+    var col = o.given ? '#1E293B' : '#2563EB';
+    if (o.t === 'seg') sv('line', { x1: o.a.x, y1: o.a.y, x2: o.b.x, y2: o.b.y, stroke: col, 'stroke-width': lineW, 'stroke-linecap': 'round' }, gObj);
+    else if (o.t === 'line') { var f = far(o); sv('line', { x1: o.a.x - f.dx, y1: o.a.y - f.dy, x2: o.a.x + f.dx, y2: o.a.y + f.dy, stroke: col, 'stroke-width': lineW }, gObj); }
+    else if (o.t === 'ray') { var f2 = far(o); sv('line', { x1: o.a.x, y1: o.a.y, x2: o.a.x + f2.dx, y2: o.a.y + f2.dy, stroke: col, 'stroke-width': lineW, 'stroke-linecap': 'round' }, gObj); }
+    else if (o.t === 'circ') {
+      if (o.sw == null) sv('circle', { cx: o.c.x, cy: o.c.y, r: o.r, fill: 'none', stroke: '#9333EA', 'stroke-width': lineW * 0.8 }, gObj);
+      else sv('path', { d: arcPath(o), fill: 'none', stroke: '#9333EA', 'stroke-width': lineW * 0.8, 'stroke-linecap': 'round' }, gObj);
+    } else if (o.t === 'lab') { var tl = sv('text', { x: o.x, y: o.y, 'font-size': 20 * px(), 'font-weight': 800, 'font-style': 'italic', fill: '#1E293B', 'text-anchor': 'middle' }, gObj); tl.textContent = o.s; }
+  });
+  // 교점 후보 (점·교점 도구일 때)
+  if (tool === 'pt') candidates().forEach(function (q) { if (!points().some(function (p) { return d2(p, q) < 1; })) sv('circle', { cx: q.x, cy: q.y, r: 7 * px(), fill: 'rgba(234,88,12,.15)', stroke: '#EA580C', 'stroke-width': 1.6 * px(), 'stroke-dasharray': (3 * px()) + ' ' + (2 * px()) }, gObj); });
+  points().forEach(function (p) {
+    var sel = pick.indexOf(p) >= 0;
+    sv('circle', { cx: p.x, cy: p.y, r: (p.small ? 3.5 : sel ? 7 : 5) * px(), fill: sel ? '#F59E0B' : p.given ? '#1E293B' : '#DC2626', stroke: '#fff', 'stroke-width': 1.5 * px() }, gObj);
+    if (p.n) { var t = sv('text', { x: p.x + 9 * px(), y: p.y - 9 * px(), 'font-size': 19 * px(), 'font-weight': 800, fill: '#0F172A', 'paint-order': 'stroke', stroke: '#fff', 'stroke-width': 4 * px() }, gObj); t.textContent = p.n; }
+  });
+  // 재어 보기 표시
+  measures.forEach(function (m) {
+    var t = sv('text', { x: m.x, y: m.y, 'font-size': 18 * px(), 'font-weight': 800, fill: '#047857', 'text-anchor': 'middle', 'paint-order': 'stroke', stroke: '#fff', 'stroke-width': 5 * px() }, gTemp); t.textContent = m.s;
+  });
+  if (radius) {   // 벌린 컴퍼스 길이 표시
+    sv('line', { x1: radius.a.x, y1: radius.a.y, x2: radius.b.x, y2: radius.b.y, stroke: '#9333EA', 'stroke-width': 5 * px(), opacity: 0.35, 'stroke-linecap': 'round' }, gTemp);
+  }
+  if (temp) drawTemp();
+}
+function arcPath(o) {
+  var s = arcEnd(o, 0), e = arcEnd(o, 1), large = Math.abs(o.sw) > Math.PI ? 1 : 0, sweep = o.sw > 0 ? 1 : 0;
+  if (Math.abs(o.sw) >= 2 * Math.PI - 1e-3) return 'M' + (o.c.x + o.r) + ' ' + o.c.y + ' a' + o.r + ' ' + o.r + ' 0 1 1 ' + (-2 * o.r) + ' 0 a' + o.r + ' ' + o.r + ' 0 1 1 ' + (2 * o.r) + ' 0';
+  return 'M' + s.x + ' ' + s.y + ' A' + o.r + ' ' + o.r + ' 0 ' + large + ' ' + sweep + ' ' + e.x + ' ' + e.y;
+}
+function drawTemp() {
+  var w = 2 * px();
+  if (temp.kind === 'line') {
+    sv('line', { x1: temp.a.x, y1: temp.a.y, x2: temp.b.x, y2: temp.b.y, stroke: '#2563EB', 'stroke-width': w, 'stroke-dasharray': (6 * px()) + ' ' + (4 * px()) }, gTemp);
+  } else if (temp.kind === 'circ') {
+    sv('circle', { cx: temp.c.x, cy: temp.c.y, r: temp.r, fill: 'none', stroke: '#C084FC', 'stroke-width': w, 'stroke-dasharray': (5 * px()) + ' ' + (5 * px()) }, gTemp);
+    if (temp.sw != null && Math.abs(temp.sw) > 0.01) sv('path', { d: arcPath({ c: temp.c, r: temp.r, a0: temp.a0, sw: temp.sw }), fill: 'none', stroke: '#9333EA', 'stroke-width': w * 1.4 }, gTemp);
+    compass(temp.c, temp.pen || { x: temp.c.x + temp.r * Math.cos(temp.a0 + (temp.sw || 0)), y: temp.c.y + temp.r * Math.sin(temp.a0 + (temp.sw || 0)) });
+  }
+}
+function compass(c, pen) {   // 컴퍼스 그림
+  var mx = (c.x + pen.x) / 2, my = (c.y + pen.y) / 2, L = d2(c, pen) / 2, h = Math.sqrt(Math.max(0, 140 * 140 * px() * px() - L * L)) || 40 * px();
+  var dx = (pen.x - c.x) / (2 * L || 1), dy = (pen.y - c.y) / (2 * L || 1), top = { x: mx + dy * h * (dy > 0 ? -1 : 1) * 0 , y: my - h };
+  var g = sv('g', { opacity: 0.85 }, gTemp);
+  sv('line', { x1: top.x, y1: top.y, x2: c.x, y2: c.y, stroke: '#64748B', 'stroke-width': 5 * px(), 'stroke-linecap': 'round' }, g);
+  sv('line', { x1: top.x, y1: top.y, x2: pen.x, y2: pen.y, stroke: '#64748B', 'stroke-width': 5 * px(), 'stroke-linecap': 'round' }, g);
+  sv('circle', { cx: top.x, cy: top.y, r: 7 * px(), fill: '#334155' }, g);
+  sv('line', { x1: top.x, y1: top.y - 6 * px(), x2: top.x, y2: top.y - 22 * px(), stroke: '#334155', 'stroke-width': 6 * px(), 'stroke-linecap': 'round' }, g);
+  sv('circle', { cx: pen.x, cy: pen.y, r: 4 * px(), fill: '#9333EA' }, g);
+}
+
+/* ----- 손가락 ----- */
+var down = null;
+function onDown(e) {
+  e.preventDefault();
+  try { svg.setPointerCapture(e.pointerId); } catch (er) { }
+  var w = toW(e);
+  down = { w: w, x: e.clientX, y: e.clientY };
+  if ((tool === 'circ' || tool === 'copy') && temp && temp.kind === 'circ' && temp.ready) {   // 호 그리기 시작
+    temp.drag = true; temp.a0 = Math.atan2(w.y - temp.c.y, w.x - temp.c.x); temp.last = temp.a0; temp.sw = 0;
+    temp.pen = { x: temp.c.x + temp.r * Math.cos(temp.a0), y: temp.c.y + temp.r * Math.sin(temp.a0) }; render();
+  }
+}
+function onMove(e) {
+  var w = toW(e);
+  if (temp && temp.kind === 'circ' && temp.drag) {
+    var a = Math.atan2(w.y - temp.c.y, w.x - temp.c.x); temp.sw += norm(a - temp.last); temp.last = a;
+    temp.sw = Math.max(-2 * Math.PI, Math.min(2 * Math.PI, temp.sw));
+    temp.pen = { x: temp.c.x + temp.r * Math.cos(a), y: temp.c.y + temp.r * Math.sin(a) }; render(); return;
+  }
+  if (temp && temp.kind === 'line' && pick.length === 1) { temp.b = snap(w).p; render(); }
+  else if (temp && temp.kind === 'circ' && !temp.ready && pick.length >= 1 && tool === 'circ') { temp.r = d2(temp.c, snap(w).p); render(); }
+}
+function onUp(e) {
+  if (!down) return; var w = toW(e), moved = Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8; down = null;
+  if (temp && temp.kind === 'circ' && temp.drag) {
+    temp.drag = false; save();
+    var o = { t: 'circ', c: { x: temp.c.x, y: temp.c.y }, r: temp.r };
+    if (Math.abs(temp.sw) > 0.12 && Math.abs(temp.sw) < 2 * Math.PI - 0.05) { o.a0 = temp.sw > 0 ? temp.a0 : temp.a0 + temp.sw; o.sw = Math.abs(temp.sw); }
+    objs.push(o);
+    if (tool === 'copy') { temp = { kind: 'circ', c: null, r: radius.r, ready: false }; pick = []; temp = null; setStatus('<b>길이 옮기기</b> · 같은 길이로 또 그리려면 다른 중심을 누르세요. 새로 재려면 [길이 옮기기]를 다시 누르세요.'); keepRadius = true; }
+    else { temp = null; pick = []; setStatus('<b>컴퍼스</b> · 다음 원의 중심을 누르세요.'); }
+    render(); return;
+  }
+  if (moved && !(temp && temp.kind === 'line')) return;
+  tap(w);
+}
+var keepRadius = false;
+function tap(w) {
+  var s = snap(w);
+  if (tool === 'pt') {
+    if (s.existing) return;
+    save(); ensurePoint(s); render(); setStatus(s.inter ? '<b>교점</b>을 찍었어요.' : '<b>점</b>을 찍었어요.'); return;
+  }
+  if (tool === 'del') {
+    var best = null, bd = 16 * px();
+    objs.forEach(function (o) { if (o.given && o.t !== 'pt') { } var d = distTo(o, w); if (o.t === 'pt') d -= 6 * px(); if (d < bd) { bd = d; best = o; } });
+    if (!best) return;
+    if (best.given) { setStatus('처음에 주어진 그림은 지울 수 없어요.'); return; }
+    save(); objs.splice(objs.indexOf(best), 1); render(); return;
+  }
+  if (tool === 'mea') {
+    var p = s.existing || s.inter ? s.p : null; if (!p) return;
+    if (pick.length >= 3) { pick = []; measures = []; }
+    pick.push(p);
+    if (pick.length === 2) { var L = d2(pick[0], pick[1]) / UNIT; measures = [{ x: (pick[0].x + pick[1].x) / 2, y: (pick[0].y + pick[1].y) / 2 - 12 * px(), s: (pick[0].n || '') + (pick[1].n || '') + ' = ' + L.toFixed(1) + 'cm' }]; setStatus('<b>재어 보기</b> · 길이를 쟀어요. 세 번째 점을 누르면 각도를 재요.'); }
+    if (pick.length === 3) {
+      var a = pick[0], b = pick[1], c = pick[2], ang = Math.abs(norm(Math.atan2(a.y - b.y, a.x - b.x) - Math.atan2(c.y - b.y, c.x - b.x))) * 180 / Math.PI;
+      measures.push({ x: b.x, y: b.y + 26 * px(), s: '∠' + (a.n || '') + (b.n || '') + (c.n || '') + ' = ' + ang.toFixed(1) + '°' }); setStatus('<b>재어 보기</b> · 각도를 쟀어요. 다시 누르면 새로 재요.');
+    }
+    render(); return;
+  }
+  if (tool === 'seg' || tool === 'line' || tool === 'ray') {
+    if (!pick.length) { save(); var a1 = ensurePoint(s); pick = [a1]; temp = { kind: 'line', a: a1, b: a1 }; setStatus('<b>' + (tool === 'seg' ? '선분' : tool === 'line' ? '직선' : '반직선') + '</b> · 두 번째 점을 누르세요.'); render(); return; }
+    var a0 = pick[0];
+    if (s.existing && s.p === a0) return;
+    var b1 = ensurePoint(s);
+    objs.push({ t: tool, a: { x: a0.x, y: a0.y }, b: { x: b1.x, y: b1.y } });
+    pick = []; temp = null; render(); setTool(tool); return;
+  }
+  if (tool === 'circ') {
+    if (!pick.length) { save(); var c0 = ensurePoint(s); pick = [c0]; temp = { kind: 'circ', c: c0, r: 0 }; setStatus('<b>컴퍼스</b> · 원이 지날 점(반지름)을 누르세요.'); render(); return; }
+    if (pick.length === 1) {
+      var r0 = ensurePoint(s); if (r0 === pick[0]) return;
+      pick.push(r0); temp = { kind: 'circ', c: pick[0], r: d2(pick[0], r0), ready: true, a0: Math.atan2(r0.y - pick[0].y, r0.x - pick[0].x), sw: 0 };
+      setStatus('<b>컴퍼스</b> · 손가락으로 빙 돌려 호를 그려요. 그냥 누르면 원 전체.'); render(); return;
+    }
+    if (temp && temp.ready) { save(); objs.push({ t: 'circ', c: { x: temp.c.x, y: temp.c.y }, r: temp.r }); temp = null; pick = []; render(); setStatus('<b>컴퍼스</b> · 원을 그렸어요. 다음 원의 중심을 누르세요.'); }
+    return;
+  }
+  if (tool === 'copy') {
+    if (!radius) {
+      var q = s.existing || s.inter ? ensurePoint(s) : null; if (!q) { setStatus('<b>길이 옮기기</b> · 점을 눌러야 해요.'); return; }
+      pick.push(q);
+      if (pick.length === 2) { radius = { a: pick[0], b: pick[1], r: d2(pick[0], pick[1]) }; pick = []; setStatus('<b>길이 옮기기</b> · 컴퍼스를 ' + (radius.a.n || '') + (radius.b.n || '') + '만큼 벌렸어요. 옮길 곳(중심)을 누르세요.'); }
+      else setStatus('<b>길이 옮기기</b> · 두 번째 점을 누르세요.');
+      render(); return;
+    }
+    if (!temp) { save(); var cc = ensurePoint(s); temp = { kind: 'circ', c: cc, r: radius.r, ready: true, a0: 0, sw: 0 }; setStatus('<b>길이 옮기기</b> · 빙 돌려 호를 그려요. 그냥 누르면 원 전체.'); render(); return; }
+    if (temp.ready) { save(); objs.push({ t: 'circ', c: { x: temp.c.x, y: temp.c.y }, r: temp.r }); temp = null; render(); setStatus('<b>길이 옮기기</b> · 원을 그렸어요. 같은 길이로 또 그리려면 중심을 누르세요.'); }
+  }
+}
+
+/* ----- 시작 ----- */
+function loadMission(k) {
+  var m = MISSIONS.filter(function (x) { return x.k === k; })[0];
+  objs = m.make(); undoStack = []; redoStack = []; radius = null;
+  stepsEl.innerHTML = ''; var ol = el('ol'); m.steps.forEach(function (t) { ol.appendChild(el('li', '', t)); }); stepsEl.appendChild(ol);
+  setTool(k === 'free' ? 'circ' : tool);
+}
+function build() {
+  screen.innerHTML = '';
+  root = el('div', 'ct'); screen.appendChild(root);
+  var head = el('div', 'cthead');
+  missionSel = el('select', 'ctsel'); missionSel.setAttribute('aria-label', '작도 과제');
+  MISSIONS.forEach(function (m) { var o = el('option', '', m.name); o.value = m.k; missionSel.appendChild(o); });
+  missionSel.addEventListener('change', function () { loadMission(missionSel.value); });
+  var stepsBtn = el('button', 'ctb ghost', '방법 보기'); stepsBtn.type = 'button';
+  stepsBtn.addEventListener('click', function () { root.classList.toggle('showsteps'); stepsBtn.textContent = root.classList.contains('showsteps') ? '방법 숨기기' : '방법 보기'; setTimeout(fit, 0); });
+  var und = el('button', 'ctb', '↶ 되돌리기'), red = el('button', 'ctb', '↷'), clr = el('button', 'ctb', '처음부터');
+  [und, red, clr].forEach(function (b) { b.type = 'button'; });
+  red.setAttribute('aria-label', '다시 하기');
+  und.addEventListener('click', function () { if (!undoStack.length) return; redoStack.push(JSON.stringify(objs)); objs = JSON.parse(undoStack.pop()); pick = []; temp = null; render(); });
+  red.addEventListener('click', function () { if (!redoStack.length) return; undoStack.push(JSON.stringify(objs)); objs = JSON.parse(redoStack.pop()); pick = []; temp = null; render(); });
+  clr.addEventListener('click', function () { loadMission(missionSel.value); });
+  head.appendChild(missionSel); head.appendChild(stepsBtn); head.appendChild(und); head.appendChild(red); head.appendChild(clr);
+  root.appendChild(head);
+  var tools = el('div', 'cttools'); tools.setAttribute('role', 'toolbar');
+  TOOLS.forEach(function (t) {
+    var b = el('button', 'ctt'); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+    b.appendChild(el('span', 'ico', t.ico)); b.appendChild(el('span', 'nm', t.name));
+    b.addEventListener('click', function () { setTool(t.k); }); tools.appendChild(b); toolBtns[t.k] = b;
+  });
+  root.appendChild(tools);
+  statusEl = el('div', 'ctstatus'); statusEl.setAttribute('aria-live', 'polite'); root.appendChild(statusEl);
+  var body = el('div', 'ctbody');
+  stepsEl = el('div', 'ctsteps'); body.appendChild(stepsEl);
+  var area = el('div', 'ctarea');
+  svg = sv('svg', { viewBox: '0 0 ' + WW + ' ' + WH, class: 'ctsvg', role: 'img', 'aria-label': '작도 판' });
+  sv('rect', { x: -5000, y: -5000, width: 10000, height: 10000, fill: '#FFFDF7' }, svg);
+  var grid = sv('g', { opacity: 0.5 }, svg);
+  for (var gx = 0; gx <= WW; gx += 25) sv('line', { x1: gx, y1: 0, x2: gx, y2: WH, stroke: '#F1EBDD', 'stroke-width': 1 }, grid);
+  for (var gy = 0; gy <= WH; gy += 25) sv('line', { x1: 0, y1: gy, x2: WW, y2: gy, stroke: '#F1EBDD', 'stroke-width': 1 }, grid);
+  gObj = sv('g', {}, svg); gTemp = sv('g', {}, svg);
+  area.appendChild(svg); body.appendChild(area); root.appendChild(body);
+  svg.addEventListener('pointerdown', onDown); svg.addEventListener('pointermove', onMove); svg.addEventListener('pointerup', onUp);
+  svg.addEventListener('pointercancel', function () { down = null; if (temp) temp.drag = false; });
+  svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  window.addEventListener('resize', fit);
+  setTimeout(fit, 0);
+  loadMission('free');
+}
+function fit() { render(); }
+
+MLP.onStart(function () { });
+build();
+</script>
+</body>
+</html>

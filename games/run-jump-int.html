@@ -88,6 +88,7 @@
   .fprompt .big.rq{font-size:clamp(20px,5vh,30px)}
   .fr2{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;font-size:.72em;line-height:1.02;margin:0 .06em}
   .fr2>span:first-child{border-bottom:.09em solid currentColor;padding:0 .12em}
+  .hearts .bag{font-size:15px;font-weight:800;color:#A16207;align-self:center;margin-left:8px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -110,10 +111,11 @@ var CAT_X = 130, GY = 268;           // 고양이 위치 · 땅 높이
 var LANES = [128, 198, 268];         // 갈림길: 세 줄의 바닥 높이
 var GRAV = 2600, JUMP_V = -900;      // 점프: 약 0.7초 동안 떠요
 var LEVELS = {
-  easy:   { name: '하', total: 600,  speed: 155, hp: 5 },
-  normal: { name: '중', total: 800,  speed: 200, hp: 4 },
-  hard:   { name: '상', total: 1000, speed: 250, hp: 3 }
+  easy:   { name: '하', total: 600,  speed: 135, hp: 5, lead: 380 },   // lead: 문제가 나오고 코인이 보일 때까지 거리 (클수록 생각할 시간이 길어요)
+  normal: { name: '중', total: 800,  speed: 170, hp: 5, lead: 280 },
+  hard:   { name: '상', total: 1000, speed: 210, hp: 4, lead: 180 }
 };
+var COIN_HEAL = 10;                  // 작은 코인 10개를 모으면 하트 1개가 다시 생겨요
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
 var MLP = (function () {
@@ -130,7 +132,7 @@ var MLP = (function () {
     if (d.playId) playId = d.playId;
     begin(d.mode);
   });
-  if (inFrame) window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'ready', gameId: GAME_ID }, '*');
+  if (inFrame) window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'ready', gameId: GAME_ID, tool: typeof IS_TOOL !== 'undefined' && IS_TOOL }, '*');
   setTimeout(function () { if (!started && !inFrame) begin('practice'); }, 2000);
   return {
     isPractice: function () { return mode === 'practice' || !inFrame; },
@@ -556,8 +558,8 @@ var F = Frame({
   title: TITLE,
   levels: LEVELS,
   rules: SET === 'lane'
-    ? ['고양이가 계속 달려요. 답이 적힌 코인이 있는 줄로 옮겨서 먹어요. (▲ ▼ 버튼, 위·아래로 쓸기, 줄 누르기, 방향키)', '오답 코인은 폭탄! 부딪히면 하트가 줄어요. 하트(하 5개 · 중 4개 · 상 3개)가 다 없어지면 끝. 작은 코인도 먹으면 점수가 더해져요.', '문제 ' + COUNT + '개 · 갈수록 빨라져요']
-    : ['고양이가 계속 달려요. 답이 하늘 코인이면 점프, 땅 코인이면 그대로 달려요. (화면 누르기, [점프] 버튼, 스페이스)', '오답 코인은 폭탄! 부딪히거나 구덩이에 빠지면 하트가 줄어요. 하트(하 5개 · 중 4개 · 상 3개)가 다 없어지면 끝. 작은 코인도 먹으면 점수가 더해져요.', '문제 ' + COUNT + '개 · 갈수록 빨라져요'],
+    ? ['고양이가 계속 달려요. 답이 적힌 코인이 있는 줄로 옮겨서 먹어요. (▲ ▼ 버튼, 위·아래로 쓸기, 줄 누르기, 방향키)', '오답 코인은 폭탄! 부딪히면 하트가 줄어요. 하트(하·중 5개, 상 4개)가 다 없어지면 끝.', '작은 코인을 ' + COIN_HEAL + '개 모으면 하트가 1개 다시 생겨요! (하트가 가득이면 보너스 점수)', '문제 ' + COUNT + '개 · 갈수록 빨라져요']
+    : ['고양이가 계속 달려요. 답이 하늘 코인이면 점프, 땅 코인이면 그대로 달려요. (화면 누르기, [점프] 버튼, 스페이스)', '오답 코인은 폭탄! 부딪히거나 구덩이에 빠지면 하트가 줄어요. 하트(하·중 5개, 상 4개)가 다 없어지면 끝.', '작은 코인을 ' + COIN_HEAL + '개 모으면 하트가 1개 다시 생겨요! (하트가 가득이면 보너스 점수)', '문제 ' + COUNT + '개 · 갈수록 빨라져요'],
   count: COUNT,
   prepare: function () { HP_MAX = LEVELS[F.level].hp; QS = []; for (var k = 0; k < COUNT; k++) QS.push(makeQ(F.level, k)); if (W) W.dead = true; W = null; },
   scoring: function () { return { max: 1, top: 1, full: 1, drop: 0, min: 1, wrong: 0 }; },
@@ -570,7 +572,7 @@ var F = Frame({
     spawnGroup(q);
   },
   endTitle: '달리기 끝!',
-  endExtra: function () { return el('p', 'muted', '먹은 작은 코인 ' + (W ? W.bonusGot : 0) + '개'); },
+  endExtra: function () { return el('p', 'muted', '먹은 작은 코인 ' + (W ? W.bonusGot : 0) + '개 · 코인으로 살린 하트 ' + (W ? W.healed : 0) + '개'); },
   head: ['식', '답'],
   row: function (l) { return [l.info.text, fmtv(l.info.ans, l.info.style)]; }
 });
@@ -579,7 +581,7 @@ var F = Frame({
 function buildWorld() {
   var wrap = el('div', 'rwrap'), cv = el('canvas', 'rcv'); wrap.appendChild(cv);
   W = { wrap: wrap, cv: cv, ctx: cv.getContext('2d'), items: [], fx: [], hp: HP_MAX, lane: 1, laneY: LANES[1], y: 0, vy: 0, onGround: true, t: 0,
-    last: performance.now(), dist: 0, bonusGot: 0, blink: 0, squash: 0, shake: 0, buffer: 0, coyote: 0, clouds: [], group: null };
+    last: performance.now(), dist: 0, bonusGot: 0, coinBag: 0, healed: 0, blink: 0, squash: 0, shake: 0, buffer: 0, coyote: 0, clouds: [], group: null };
   for (var i = 0; i < 6; i++) W.clouds.push({ x: Math.random() * VW, y: 20 + Math.random() * 80, s: 0.6 + Math.random() * 0.8 });
   F.ui.stage.appendChild(wrap);
   fitCanvas(); window.addEventListener('resize', fitCanvas);
@@ -615,13 +617,13 @@ function controls() {
   } else { var j = el('button', 'sbtn primary padb jb', '점프!'); j.type = 'button'; j.addEventListener('pointerdown', function (e) { e.preventDefault(); pressJump(); }); pad.appendChild(j); }
   F.ui.extra.appendChild(pad);
 }
-function renderHearts() { if (!W.heartsEl) return; W.heartsEl.textContent = ''; for (var i = 0; i < HP_MAX; i++) W.heartsEl.appendChild(el('span', i < W.hp ? 'h on' : 'h', '♥')); }
+function renderHearts() { if (!W.heartsEl) return; W.heartsEl.textContent = ''; for (var i = 0; i < HP_MAX; i++) W.heartsEl.appendChild(el('span', i < W.hp ? 'h on' : 'h', '♥')); W.heartsEl.appendChild(el('span', 'bag', '🪙 ' + W.coinBag + '/' + COIN_HEAL)); }
 function setLane(j) { j = Math.max(0, Math.min(2, j)); if (j !== W.lane) { W.lane = j; W.hop = 1; } }
 function pressJump() { if (!W || F.ended || W.falling) return; W.buffer = 0.18; }   // 살짝 일찍 눌러도 착지하자마자 뛰어요
 
 /* ----- 아이템 ----- */
 function spawnGroup(q) {
-  var x = VW + 70, g = { q: q, x: x, done: false, got: null, items: [] };
+  var x = VW + LEVELS[F.level].lead, g = { q: q, x: x, done: false, got: null, items: [] };
   if (SET === 'lane') {
     shuffle([q.ans, q.wrongs[0], q.wrongs[1]]).forEach(function (v, j) { g.items.push(add({ kind: 'q', x: x, lane: j, v: v, ok: v === q.ans, g: g })); });
   } else {
@@ -653,7 +655,7 @@ function loop() {
   if (!W || W.dead) return;
   if (F.ended && !document.body.contains(W.cv)) return;
   var now = performance.now(), dt = Math.min(0.033, (now - W.last) / 1000); W.last = now; W.t += dt;
-  var stop = F.ended || W.over, sp = stop ? 0 : LEVELS[F.level].speed * (1 + 0.01 * F.idx);
+  var stop = F.ended || W.over, sp = stop ? 0 : LEVELS[F.level].speed * (1 + 0.006 * F.idx);
   W.dist += sp * dt;
   physics(dt);
   W.items.forEach(function (it) {
@@ -663,7 +665,7 @@ function loop() {
     if (it.kind === 'pit') {
       if (!it.hit && W.onGround && CAT_X - 10 > it.x && CAT_X + 10 < it.x + it.w && !W.falling) { it.hit = true; startFall(); }
     } else if (!it.taken) {
-      var hitR = it.kind === 'q' ? 38 : 24;   // 넉넉하게 맞아요
+      var hitR = it.kind === 'q' ? (it.ok ? 40 : 20) : 24;   // 정답 코인은 넉넉하게, 폭탄은 좁게
       if (Math.hypot(p.x - c.x, p.y - c.y) < c.r + hitR - 10) touch(it);
     }
     if (it.x < -140) it.dead = true;
@@ -698,13 +700,13 @@ function respawn() { W.falling = false; W.y = -170; W.vy = 0; W.onGround = false
 function touch(it) {
   it.taken = true;
   var p = itemPos(it);
-  if (it.kind === 'b') { it.dead = true; W.bonusGot++; sparkle(p.x, p.y, '#FDE047', 8); addBonus(); return; }
+  if (it.kind === 'b') { it.dead = true; W.bonusGot++; sparkle(p.x, p.y, '#FDE047', 8); addBonus(); bagCoin(); return; }
   var g = it.g; if (g.got) return; g.got = it; it.dead = true;
   if (it.ok) { sparkle(p.x, p.y, '#FACC15', 18); }
   else { boom(p.x, p.y); }
 }
 function judge(g) {
-  var q = g.q, ansT = fmtv(q.ans, q.style), max = LEVELS[F.level].total * 0.92 / COUNT;
+  var q = g.q, ansT = fmtv(q.ans, q.style), max = LEVELS[F.level].total * 0.88 / COUNT;
   if (g.got && g.got.ok) F.winWith(max, '정답 ' + ansT, 450);
   else if (g.got) hurt('폭탄! 답은 ' + ansT, true);
   else { F.winWith(0, '', 450, false); F.say('정답 코인을 놓쳤어요 · 답은 ' + ansT, true); }
@@ -717,7 +719,15 @@ function hurt(msg, isQ) {
   F.say(msg + ' · 하트 −1', true);
   if (W.hp <= 0) { W.over = true; F.halt = true; F.say('하트가 다 없어졌어요!', true); setTimeout(F.finish, 1500); }
 }
-function addBonus() { var v = r1(LEVELS[F.level].total * 0.08 / (COUNT * (SET === 'lane' ? 4 : 5))); F.total += v; F.ui.sc.textContent = Math.round(F.total) + '점'; }
+function bagCoin() {   // 작은 코인 모으기: 다 모으면 하트 회복
+  W.coinBag++;
+  if (W.coinBag < COIN_HEAL) { renderHearts(); return; }
+  W.coinBag = 0;
+  if (W.hp < HP_MAX) { W.hp++; W.healed++; floatText(CAT_X, catBox().y - 46, '+♥', '#E11D48'); sparkle(CAT_X, catBox().y - 20, '#FB7185', 20); F.say('코인 ' + COIN_HEAL + '개! 하트가 1개 생겼어요'); }
+  else { var v = r1(LEVELS[F.level].total * 0.005); F.total += v; F.ui.sc.textContent = Math.round(F.total) + '점'; floatText(CAT_X, catBox().y - 46, '+' + p1(v), '#CA8A04'); F.say('코인 ' + COIN_HEAL + '개! 하트가 가득이라 보너스 +' + p1(v)); }
+  renderHearts();
+}
+function addBonus() { var v = r1(LEVELS[F.level].total * 0.06 / (COUNT * (SET === 'lane' ? 4 : 5))); F.total += v; F.ui.sc.textContent = Math.round(F.total) + '점'; }
 /* ----- 효과 ----- */
 function dust(n) { for (var i = 0; i < n; i++) W.fx.push({ kind: 'dust', x: CAT_X - 10 + Math.random() * 20, y: (SET === 'lane' ? W.laneY : GY) - 2, vx: -60 - Math.random() * 80, vy: -30 - Math.random() * 40, t: 0, life: 0.45, r: 3 + Math.random() * 4 }); }
 function sparkle(x, y, col, n) { for (var i = 0; i < n; i++) { var a = Math.random() * 6.28, v = 80 + Math.random() * 160; W.fx.push({ kind: 'spark', x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 200, t: 0, life: 0.6, col: col, r: 2 + Math.random() * 3 }); } }
@@ -756,6 +766,11 @@ function render() {
   // 하트 (그림 안)
   c.font = '900 22px sans-serif'; c.textAlign = 'left';
   for (var i = 0; i < HP_MAX; i++) { c.fillStyle = i < W.hp ? '#EF4444' : 'rgba(255,255,255,.7)'; c.fillText('♥', 14 + i * 26, 30); }
+  // 코인 모으기 막대 (다 차면 하트 +1)
+  var gx = 18 + HP_MAX * 26, bw = 90; coin(c, gx, 22, 8, null, W.t);
+  c.fillStyle = 'rgba(255,255,255,.75)'; c.fillRect(gx + 14, 16, bw, 12); c.fillStyle = '#FACC15'; c.fillRect(gx + 14, 16, bw * W.coinBag / COIN_HEAL, 12);
+  c.strokeStyle = '#A16207'; c.lineWidth = 2; c.strokeRect(gx + 14, 16, bw, 12);
+  c.font = '800 12px sans-serif'; c.fillStyle = '#422006'; c.textAlign = 'center'; c.fillText(W.coinBag + '/' + COIN_HEAL + ' → ♥', gx + 14 + bw / 2, 26.5);
 }
 function cloud(c, x, y, s) { c.beginPath(); c.ellipse(x, y, 30 * s, 12 * s, 0, 0, 7); c.ellipse(x + 20 * s, y - 8 * s, 22 * s, 14 * s, 0, 0, 7); c.ellipse(x - 18 * s, y - 4 * s, 18 * s, 10 * s, 0, 0, 7); c.fill(); }
 function hills(c, off, base, h, col, wl) {
