@@ -328,6 +328,13 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .game-card>a.btn{margin-top:auto}
 .ginfo .nw{white-space:nowrap}
 .ginfo{line-height:1.5}
+/* 수업 자료 */
+.lesson-ico{font-size:22px}
+.lessonview{position:fixed;inset:0;display:flex;flex-direction:column;background:#fff;z-index:5}
+.lessonhead{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--c-border, #E3E6EC);background:#fff}
+.lessonview iframe{flex:1;width:100%;border:0;display:block;min-height:0}
+.lessonview:fullscreen .lessonhead{padding:4px 10px}
+.lessonview.pseudo-full{z-index:100}
 
 </style>
 </head>
@@ -403,6 +410,7 @@ var TEXT_DEFS = [
   ['points.notice', '포인트는 성적과 관계없어요. 다른 친구 기기로 대신 하면 그달 포인트가 회수돼요.', 100, '포인트 얻는 방법 아래'],
   ['reset.banner', '2월 말에 포인트가 초기화돼요. 그 전에 교환해 주세요.', 60, '초기화 안내 띠'],
   ['menu.games', '게임', 6, '메뉴 이름: 게임'],
+  ['menu.lesson', '수업 자료', 6, '메뉴 이름: 수업 자료'],
   ['menu.tasks', '과제', 6, '메뉴 이름: 과제'],
   ['menu.attend', '출석', 6, '메뉴 이름: 출석'],
   ['menu.ranking', '랭킹', 6, '메뉴 이름: 랭킹'],
@@ -2767,6 +2775,7 @@ function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return
 function $(s, r) { return (r || document).querySelector(s); }
 
 var ICONS = {
+  cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5"/><path d="M12 12v9"/>',
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
   game: '<rect x="2.5" y="7" width="19" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="15.5" cy="11.5" r=".9"/><circle cx="18" cy="13.5" r=".9"/>',
   task: '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 3.5h6v3H9z"/><path d="M8.5 12l2 2 4-4"/>',
@@ -2936,6 +2945,7 @@ function render() {
     }
   }
   if (kind === 'admin') { if (!s || s.role !== 'admin') return go('#/admin/login'); state.editMode = false; }
+  if (kind === 'lesson' && !s) { state.returnTo = location.hash; return go('#/login'); }   // 수업 자료: 학생·선생님 모두
   currentRoute = { r: r, params: params, query: ph.query, path: ph.path };
   lastHash = location.hash;
   window.scrollTo(0, 0);
@@ -2983,6 +2993,8 @@ function bands() {
 }
 function menuList() {
   var ms = (state.pub && state.pub.menus && state.pub.menus.length) ? state.pub.menus : DEFAULT_MENUS.map(function (m) { return { menuId: m[0], labelKey: m[1], icon: m[2], route: m[3], order: m[4], visible: true }; });
+  // '수업 자료' 메뉴: 서버 메뉴 목록에 없으면 게임 바로 다음에 붙여요
+  if (!ms.some(function (m) { return m.menuId === 'lesson'; })) ms = ms.concat([{ menuId: 'lesson', labelKey: 'menu.lesson', icon: 'cube', route: '#/lesson', order: 1.5, visible: true }]);
   return ms.filter(function (m) { return m.visible; }).sort(function (a, b) { return a.order - b.order; });
 }
 function studentInfo() { var s = state.session || {}; if (isAdmin()) return { name: '미리보기', gradeCode: 'M1', class: 1 }; return s; }
@@ -3795,7 +3807,7 @@ route('/play/:gameId', function (app, prm) {
         if (info && m.gameId !== info.game.gameId) return;
         clearTimeout(ps.timer);
         iframe.contentWindow.postMessage({ source: 'mlp-host', version: 1, type: 'init', mode: mode, playId: playId || undefined, gameId: info.game.gameId }, origin);
-        startTime = performance.now(); ps.started = mode === 'play'; cover.style.display = 'none';
+        startTime = performance.now(); ps.started = mode === 'play' && !m.tool; cover.style.display = 'none';   // 도구(작도·회전체 등)는 나갈 때 묻지 않아요
       } else if (m.type === 'result') {
         if (ps.resultReceived || m.gameId !== info.game.gameId || (mode === 'play' && m.playId !== playId)) return;
         ps.resultReceived = true;
@@ -3880,7 +3892,7 @@ route('/play/:gameId', function (app, prm) {
 
 /* ===================== admin (관리자 화면) ===================== */
 var ADMIN_MENU = [
-  ['dash', '대시보드', '#/admin'], ['students', '학생 관리', '#/admin/students'], ['year', '학년도 관리', '#/admin/year'], ['content', '콘텐츠 관리', '#/admin/content'],
+  ['dash', '대시보드', '#/admin'], ['students', '학생 관리', '#/admin/students'], ['year', '학년도 관리', '#/admin/year'], ['content', '콘텐츠 관리', '#/admin/content'], ['lesson', '수업 자료', '#/admin/lesson'],
   ['texts', '사이트 문구', '#/admin/texts'], ['notices', '공지 관리', '#/admin/notices'], ['seasons', '시즌·랭킹', '#/admin/seasons'], ['tasks', '과제·미션', '#/admin/tasks'],
   ['attendance', '출석 관리', '#/admin/attendance'], ['points', '포인트 관리', '#/admin/points'], ['settings', '설정', '#/admin/settings']
 ];
@@ -5052,6 +5064,57 @@ route('/admin/settings', function (app) {
       DEMO ? h('div.card.col.gap12.mt16', h('h2.h2', '시연 모드'), h('p.muted', { style: 'margin:0' }, '이 기기에 저장된 시연 데이터를 처음 상태로 되돌려요.'), h('div', h('button.btn.danger-outline', { type: 'button', onclick: function () { confirmBox('시연 데이터를 처음 상태로 되돌릴까요?', '초기화', 'danger').then(function (ok) { if (ok) { resetDemo(); saveSession(null); store.del('mlp.pending'); toast('시연 데이터를 초기화했어요.'); go('#/admin/login'); } }); } }, '시연 데이터 초기화'))) : null);
   }, { cache: 'settings' });
 }, { kind: 'admin' });
+
+/* ===================== 수업 자료 (게임과 따로: 점수·기록 없이 수업 중에 함께 해 보는 도구) ===================== */
+var LESSON_TOOLS = [
+  { id: 'construct', name: '작도 도구', grade: 'M1', unit: '작도와 합동', ico: '📐', url: 'games/construct-tool.html', desc: '눈금 없는 자와 컴퍼스로 직접 작도해요. 정삼각형, 수직이등분선 같은 과제와 방법 보기가 있어요.' },
+  { id: 'exterior', name: '외각의 합 색종이', grade: 'M1', unit: '평면도형의 성질', ico: '✂️', url: 'games/exterior-sum.html', desc: '다각형의 외각을 오려서 한 점에 모으면 빈틈없이 한 바퀴(360°)가 돼요.' },
+  { id: 'revolve', name: '회전체 만들기', grade: 'M1', unit: '입체도형의 성질', ico: '🌀', url: 'games/revolve-tool.html', desc: '평면도형을 회전축으로 돌려 회전체를 만들고, 자른 단면도 봐요.' }
+];
+function lessonById(id) { return LESSON_TOOLS.filter(function (x) { return x.id === id; })[0]; }
+function lessonList(page, myGrade) {
+  var grades = GRADES.filter(function (g) { return LESSON_TOOLS.some(function (x) { return x.grade === g; }); });
+  if (myGrade && grades.indexOf(myGrade) > 0) { grades.splice(grades.indexOf(myGrade), 1); grades.unshift(myGrade); }
+  if (!grades.length) { page.appendChild(emptyState('아직 수업 자료가 없어요.')); return; }
+  grades.forEach(function (g) {
+    var grid = h('div.game-grid');
+    LESSON_TOOLS.filter(function (x) { return x.grade === g; }).forEach(function (x) {
+      grid.appendChild(h('div.card.tight.game-card',
+        h('div.row.top', h('span.game-ico.lesson-ico', x.ico), h('div.grow', h('div.h2.ellipsis', x.name), h('div.small.muted', x.unit), h('div.small.muted.mt4', x.desc))),
+        h('a.btn.primary.block', { href: '#/lesson/' + x.id }, '열기')));
+    });
+    page.appendChild(h('section.card.mt12', h('div.row.between', { style: 'margin-bottom:12px' }, h('h2.h2', gradeName(g)), g === myGrade ? h('span.badge.info', '내 학년') : null), grid));
+  });
+}
+route('/lesson', function (app) {
+  var page = shell(app, { active: 'lesson', back: true, title: '수업 자료' });
+  page.appendChild(pageTitle('수업 자료'));
+  page.appendChild(h('p.muted', { style: 'margin:0 0 8px' }, '수업 시간에 선생님과 함께 해 보는 도구예요. 점수와 기록은 남지 않아요.'));
+  lessonList(page, studentInfo().gradeCode);
+}, { kind: 'student' });
+route('/admin/lesson', function (app) {
+  var main = adminShell(app, 'lesson');
+  aHead(main, '수업 자료', '수업 중 앞 화면에 띄우거나 학생이 직접 해 보는 도구예요. 학생 화면의 [수업 자료] 메뉴에도 똑같이 있어요. 열어서 [전체 화면]을 누르면 앞 화면용으로 크게 보여요.');
+  lessonList(main, null);
+}, { kind: 'admin' });
+route('/lesson/:id', function (app, p) {
+  var x = lessonById(p.id);
+  if (!x) { go(state.session && state.session.role === 'admin' ? '#/admin/lesson' : '#/lesson'); return; }
+  var box = h('div.lessonview');
+  var full = h('button.btn.sm', { type: 'button' }, '⛶ 전체 화면');
+  full.addEventListener('click', function () {
+    var fs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fs) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    var rq = box.requestFullscreen || box.webkitRequestFullscreen;
+    if (rq) { try { var pr = rq.call(box); if (pr && pr.catch) pr.catch(function () { box.classList.toggle('pseudo-full'); }); } catch (e) { box.classList.toggle('pseudo-full'); } }
+    else box.classList.toggle('pseudo-full');   // 전체 화면이 안 되는 기기: 화면 안에서 크게
+  });
+  var back = h('button.btn.sm', { type: 'button', 'aria-label': '목록으로' }, icon('back', 18), '목록');
+  back.addEventListener('click', function () { if (box.classList.contains('pseudo-full')) { box.classList.remove('pseudo-full'); return; } go(state.session && state.session.role === 'admin' ? '#/admin/lesson' : '#/lesson'); });
+  box.appendChild(h('div.lessonhead', back, h('div.grow.ellipsis', h('b', x.name), h('span.small.muted', ' · ' + gradeName(x.grade) + ' ' + x.unit)), full));
+  box.appendChild(h('iframe', { src: x.url, title: x.name, sandbox: 'allow-scripts allow-same-origin', allow: 'fullscreen' }));
+  app.appendChild(box);
+}, { kind: 'lesson' });
 
 /* ===================== 시작 ===================== */
 (function boot() {
