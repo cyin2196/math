@@ -335,6 +335,8 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .lessonview iframe{flex:1;width:100%;border:0;display:block;min-height:0}
 .lessonview:fullscreen .lessonhead{padding:4px 10px}
 .lessonview.pseudo-full{z-index:100}
+/* 게임 끝: 문제별 기록을 볼 때 아래에 뜨는 작은 단추 줄 */
+.resbar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:8px;padding:8px;background:rgba(255,255,255,.96);border:1px solid var(--c-border);border-radius:14px;box-shadow:0 6px 20px rgba(15,23,42,.18);z-index:3;white-space:nowrap}
 
 </style>
 </head>
@@ -3882,10 +3884,22 @@ route('/play/:gameId', function (app, prm) {
     else if (r.queued) body.appendChild(h('div.accentbox', t('GM-10') + (store.persistent() ? '' : ' 이 창을 닫거나 새로고침하면 사라져요.')));
     else body.appendChild(h('p.muted', t({ NOT_COMPLETED: 'GM-20', TOO_SHORT: 'GM-21', OVER_MAX: 'GM-22', BAD_SCORE: 'GM-22', TIME_MISMATCH: 'GM-22', TOO_LATE: 'GM-23' }[r.invalidReason] || 'GM-22')));
     ps.active = false;
-    dialog({ title: title, body: body, dismissable: false, buttons: [{ label: '목록으로', value: 'list' }, { label: '다시 하기', kind: 'primary', value: 'again' }] }).then(function (v) {
+    var bar = null;
+    function after(v) {
+      if (v === 'view') { showBar(); return; }   // 결과 창을 닫고 게임 화면의 문제별 기록을 봐요
+      if (bar) { bar.remove(); bar = null; }
       if (v === 'again') { ps.active = true; if (r.practice) { ps.resultReceived = false; launch('practice', null); } else start(); }
       else { endPlay(); go('#/games/' + (gameGrade || '')); }
-    });
+    }
+    function ask() { dialog({ title: title, body: body, dismissable: false, buttons: [{ label: '📋 문제별 기록', value: 'view' }, { label: '목록으로', value: 'list' }, { label: '다시 하기', kind: 'primary', value: 'again' }] }).then(after); }
+    function showBar() {
+      bar = h('div.resbar',
+        h('button.btn.sm', { type: 'button', onclick: function () { bar.remove(); bar = null; ask(); } }, '결과 보기'),
+        h('button.btn.sm', { type: 'button', onclick: function () { after('list'); } }, '목록으로'),
+        h('button.btn.sm.primary', { type: 'button', onclick: function () { after('again'); } }, '다시 하기'));
+      frameBox.appendChild(bar);
+    }
+    ask();
   }
   start();
 }, { kind: 'student' });
@@ -4401,7 +4415,7 @@ function move(arr, i, dir) { var j = i + dir; if (j < 0 || j >= arr.length) retu
 function previewGame(url, gameId) {
   if (!url) return toast('게임 HTML 주소를 입력해 주세요.');
   var info = h('div.small.mt8', { 'aria-live': 'polite' }, '게임을 불러오는 중…');
-  var frame = h('iframe', { src: url + (url.indexOf('?') >= 0 ? '&' : '?') + 'mode=preview', title: '미리 해보기', sandbox: 'allow-scripts allow-same-origin', style: 'width:100%;aspect-ratio:16/10;border:1px solid var(--c-border);border-radius:12px' });
+  var frame = h('iframe', { src: url + (url.indexOf('?') >= 0 ? '&' : '?') + 'mode=preview', title: '미리 해보기', sandbox: 'allow-scripts allow-same-origin', style: 'width:100%;height:min(74vh,680px);border:1px solid var(--c-border);border-radius:12px' });
   var timer = setTimeout(function () { info.textContent = '게임에서 준비 신호(ready)가 오지 않았어요. 템플릿의 연결 코드를 확인해 주세요.'; info.className = 'small mt8 danger-text'; }, 10000);
   var origin = '*'; try { var o = new URL(url, location.href).origin; if (o && o !== 'null') origin = o; } catch (e) { }
   var onMsg = function (ev) {
