@@ -10,7 +10,10 @@
   html,body{margin:0;height:100%;overflow:hidden}
   body{font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;color:var(--c-text);background:#fff;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
   button{font-family:inherit}
-  .center{height:100%;display:flex;align-items:center;justify-content:center;padding:16px}
+  .center{height:100%;display:flex;overflow:auto;padding:16px}
+  .center>.card{margin:auto}   /* 화면이 작아도(관리자 미리 해보기) 시작 버튼까지 스크롤로 보여요 */
+  .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
+  @media (max-height:560px){.card{gap:10px}h1{font-size:22px}.rules{font-size:15px;gap:5px}.rules li{padding:6px 10px}.levels{margin:0 0 4px}.lv{min-height:54px}.btn{min-height:48px}}
   .card{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;text-align:center}
   h1{font-size:28px;margin:0}
   .muted{color:var(--c-text-2)}
@@ -49,7 +52,7 @@
   th{color:var(--c-text-2);font-weight:600}
   td.zero{color:var(--c-danger)}
   .endscroll{height:100%;overflow:auto;display:block}
-  .endscroll .card{margin:8px auto 24px}
+  .endscroll .card{margin:8px auto 100px}
   #practice{position:fixed;right:8px;bottom:8px;font-size:12px;font-weight:600;background:var(--c-accent-tint);color:var(--c-accent-strong);padding:4px 8px;border-radius:6px;display:none}
   .eq{display:inline-flex;align-items:center;gap:.22em;font-size:34px;font-weight:800;color:var(--c-primary);white-space:nowrap;font-family:'Times New Roman',serif;font-style:italic}
   .eq .op{font-style:normal;font-family:inherit}
@@ -115,6 +118,7 @@ var LEVELS = {
   normal: { name: '중', total: 800,  speed: 170, hp: 5, lead: 280 },
   hard:   { name: '상', total: 1000, speed: 210, hp: 4, lead: 180 }
 };
+var LANE_HARD = SET === 'lane' ? 1.1 : 1;   // 갈림길은 아주 조금 더 빠르고, 코인이 조금 늦게 보여요
 var COIN_HEAL = SET === 'lane' ? 10 : 4;   // 작은 코인을 이만큼 모으면 하트 1개가 다시 생겨요 (점프판은 코인이 문제마다 1개)
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
@@ -238,7 +242,7 @@ function Frame(o) {
         b2.addEventListener('click', function () { F.level = k; Array.prototype.forEach.call(lv.children, function (x) { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); }); b2.classList.add('on'); b2.setAttribute('aria-checked', 'true'); });
         lv.appendChild(b2);
       });
-      card.appendChild(lv);
+      card.insertBefore(lv, ul);   // 난이도는 설명 위에 (작은 화면에서도 바로 보여요)
     }
     var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
     b.addEventListener('click', go); card.appendChild(b);
@@ -623,7 +627,7 @@ function pressJump() { if (!W || F.ended || W.falling) return; W.buffer = 0.18; 
 
 /* ----- 아이템 ----- */
 function spawnGroup(q) {
-  var x = VW + LEVELS[F.level].lead, g = { q: q, x: x, done: false, got: null, items: [] };
+  var x = VW + LEVELS[F.level].lead / LANE_HARD, g = { q: q, x: x, done: false, got: null, items: [] };
   if (SET === 'lane') {
     shuffle([q.ans, q.wrongs[0], q.wrongs[1]]).forEach(function (v, j) { g.items.push(add({ kind: 'q', x: x, lane: j, v: v, ok: v === q.ans, g: g })); });
   } else {
@@ -657,7 +661,7 @@ function loop() {
   if (!W || W.dead) return;
   if (F.ended && !document.body.contains(W.cv)) return;
   var now = performance.now(), dt = Math.min(0.033, (now - W.last) / 1000); W.last = now; W.t += dt;
-  var stop = F.ended || W.over, sp = stop ? 0 : LEVELS[F.level].speed * (1 + 0.006 * F.idx);
+  var stop = F.ended || W.over, sp = stop ? 0 : LEVELS[F.level].speed * LANE_HARD * (1 + 0.006 * F.idx);
   W.dist += sp * dt;
   physics(dt);
   W.items.forEach(function (it) {
