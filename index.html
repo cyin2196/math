@@ -319,6 +319,15 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 @keyframes cbadge{50%{transform:scale(1.15)}}
 @media (prefers-reduced-motion: reduce){.cbanner,.ctrophy,.ctitle,.recbadge{animation:none}}
 
+/* 콘텐츠 관리: 단원 목록만 따로 스크롤 */
+.unitpane{position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain}
+@media (max-width:900px){.unitpane{position:static;max-height:none}}
+/* 학생 게임 카드: 시작 버튼을 카드 아래에 맞추고, 문장이 어색하게 끊기지 않게 */
+.game-card{display:flex;flex-direction:column}
+.game-card>a.btn{margin-top:auto}
+.ginfo .nw{white-space:nowrap}
+.ginfo{line-height:1.5}
+
 </style>
 </head>
 <body>
@@ -3302,10 +3311,11 @@ function gameCard(g, u, d) {
   if (!g.rankingEnabled) badges.push(h('span.badge', '연습용'));
   if (g.category === 'puzzle') badges.push(h('span.badge', '퍼즐'));
   var info = u.pointsEnabled ? ('1판 +' + d.pointsPerPlay + 'P · ' + (d.todayRemaining > 0 ? '오늘 ' + d.todayRemaining + 'P 더 받을 수 있어요' : '오늘 참여 포인트를 모두 받았어요')) : '수업 전이라 포인트가 없어요';
-  if (g.myBest !== null && g.myBest !== undefined) info += ' · 내 최고 ' + fmtScore(g.myBest, g.scoreType);
+  var infoEl = h('div.small.muted.ginfo', h('span.nw', info));   // 문장 단위로만 줄을 바꿔요 ('점'만 떨어지지 않게)
+  if (g.myBest !== null && g.myBest !== undefined) infoEl.appendChild(h('span.nw', ' · 내 최고 ' + fmtScore(g.myBest, g.scoreType)));
   return h('div.card.tight.game-card',
     h('div.row.top', h('span.game-ico', firstChar(g.name)), h('div.grow', h('div.row.wrap', { style: 'gap:6px' }, h('div.h2.ellipsis', { title: g.name }, g.name), badges), g.description ? h('div.small.muted', g.description) : null)),
-    h('div.small.muted', info),
+    infoEl,
     h('a.btn.primary.block', { href: '#/play/' + encodeURIComponent(g.gameId), onclick: function (e) { if (editBlock()) e.preventDefault(); } }, '시작'));
 }
 
@@ -4205,7 +4215,7 @@ route('/admin/content', function (app, p, q) {
   if (grade === 'ALL') { allGamesView(body, q.status || 'all'); return; }
   load(body, function () { return api('admin.content.get', { gradeCode: grade }); }, function (d) {
     if (!unitId && d.units.length) unitId = d.units[0].unitId;
-    var left = h('div.card.tight'), right = h('div.card');
+    var left = h('div.card.tight.unitpane'), right = h('div.card');   // 단원 목록은 따로 스크롤돼요
     body.appendChild(h('div.two', left, right));
     var drawUnits = function () {
       clear(left); left.appendChild(h('h2.h2', { style: 'margin:4px 4px 8px' }, '단원'));
