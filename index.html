@@ -321,6 +321,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 
 /* 콘텐츠 관리: 단원 목록만 따로 스크롤 */
 .unitpane{position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain}
+.unitpane label.row span{white-space:nowrap}
 @media (max-width:900px){.unitpane{position:static;max-height:none}}
 /* 학생 게임 카드: 시작 버튼을 카드 아래에 맞추고, 문장이 어색하게 끊기지 않게 */
 .game-card{display:flex;flex-direction:column}
@@ -4217,6 +4218,15 @@ route('/admin/content', function (app, p, q) {
     if (!unitId && d.units.length) unitId = d.units[0].unitId;
     var left = h('div.card.tight.unitpane'), right = h('div.card');   // 단원 목록은 따로 스크롤돼요
     body.appendChild(h('div.two', left, right));
+    // 단원 목록 높이를 '지금 화면에 보이는 만큼'으로 맞춰서 맨 아래 단원까지 보이게 해요
+    var fitPane = function () {
+      if (!document.body.contains(left)) { window.removeEventListener('scroll', fitPane); window.removeEventListener('resize', fitPane); return; }
+      if (window.innerWidth <= 900) { left.style.maxHeight = ''; return; }
+      var top = Math.max(12, left.getBoundingClientRect().top);
+      left.style.maxHeight = Math.max(240, window.innerHeight - top - 16) + 'px';
+    };
+    window.addEventListener('scroll', fitPane, { passive: true }); window.addEventListener('resize', fitPane);
+    setTimeout(fitPane, 0);
     var drawUnits = function () {
       clear(left); left.appendChild(h('h2.h2', { style: 'margin:4px 4px 8px' }, '단원'));
       var list = h('div.list');
