@@ -100,6 +100,8 @@
   .m3dot.on{background:#22C55E;border-color:#16A34A}
   .fprompt .big i{font-family:'Times New Roman',serif}
   .rules b{color:var(--c-primary)}
+  .m3t.bad>span{background:#FECACA;box-shadow:0 0 0 3px #DC2626}
+  .m3sum.no{background:#DC2626}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -109,7 +111,7 @@
 <div id="practice">연습 모드 · 기록되지 않아요</div>
 
 <script>/* ==================== 설정 ==================== */
-var SET = 'int';                 // like: 동류항 3개 모으기 · int: 합이 0인 세 수 (유리수)
+var SET = 'int';                 // like: 동류항 3개 모으기 (자리 바꾸기) · int: 합이 0인 세 수 찾기 (자리 안 바꿔요)
 var GAME_ID = SET === 'like' ? 'match3-like' : 'match3-int';
 var TITLE = SET === 'like' ? '3개 모으기 (동류항)' : '합이 0 터뜨리기 (유리수)';
 var SCORE_TYPE = 'high';
@@ -528,23 +530,18 @@ function Grid(w, h, pad) {
 
 
 /* ==================== 타일 만들기 ==================== */
-// 동류항: 종류(문자와 차수)
+// 동류항: 한 가지 문자로만 된 항 (거듭제곱 포함) + 상수항
 var KINDS = {
-  x:   { html: '<i>x</i>', text: 'x' },
-  y:   { html: '<i>y</i>', text: 'y' },
-  a:   { html: '<i>a</i>', text: 'a' },
-  c:   { html: '', text: '' },           // 상수항
-  x2:  { html: '<i>x</i><sup>2</sup>', text: 'x²' },
-  xy:  { html: '<i>xy</i>', text: 'xy' },
-  x2y: { html: '<i>x</i><sup>2</sup><i>y</i>', text: 'x²y' },
-  xy2: { html: '<i>xy</i><sup>2</sup>', text: 'xy²' }
+  x:  { html: '<i>x</i>', text: 'x' },
+  y:  { html: '<i>y</i>', text: 'y' },
+  a:  { html: '<i>a</i>', text: 'a' },
+  c:  { html: '', text: '' },           // 상수항
+  x2: { html: '<i>x</i><sup>2</sup>', text: 'x²' },
+  y2: { html: '<i>y</i><sup>2</sup>', text: 'y²' },
+  x3: { html: '<i>x</i><sup>3</sup>', text: 'x³' }
 };
-var KIND_SET = { easy: ['x', 'y', 'a', 'c'], normal: ['x', 'y', 'x2', 'xy', 'c'], hard: ['x', 'x2', 'xy', 'x2y', 'xy2', 'c'] };
-var KIND_NAME = { x: '<i>x</i>', y: '<i>y</i>', a: '<i>a</i>', c: '상수항', x2: '<i>x</i><sup>2</sup>', xy: '<i>xy</i>', x2y: '<i>x</i><sup>2</sup><i>y</i>', xy2: '<i>xy</i><sup>2</sup>' };
-function termHtml(k, n) {
-  if (k === 'c') return num(n);
-  return (n === 1 ? '' : n === -1 ? '−' : num(n)) + KINDS[k].html;
-}
+var KIND_SET = { easy: ['x', 'y', 'a', 'c'], normal: ['x', 'y', 'x2', 'y2', 'c'], hard: ['x', 'x2', 'x3', 'y', 'y2', 'c'] };
+function termHtml(k, n) { if (k === 'c') return num(n); return (n === 1 ? '' : n === -1 ? '−' : num(n)) + KINDS[k].html; }
 function termText(k, n) { if (k === 'c') return num(n); return (n === 1 ? '' : n === -1 ? '−' : num(n)) + KINDS[k].text; }
 
 // 유리수: 값은 12분의 몇으로 저장해요 (계산 오차 없게)
@@ -608,41 +605,78 @@ function findGroups(g) {
   }
   return out;
 }
-function groupKind(gr, g) { g = g || G; return SET === 'like' ? g[gr.cells[0][0]][gr.cells[0][1]].kind : 'zero'; }
 function swapIn(g, a, b) { var t = g[a[0]][a[1]]; g[a[0]][a[1]] = g[b[0]][b[1]]; g[b[0]][b[1]] = t; }
-// 바꿔서 터지는 자리 찾기 (target 종류가 터지는 것만)
-function findMoves(target) {
+// (동류항) 바꿔서 터지는 자리 찾기
+function findMoves() {
   var mv = [];
   for (var r = 0; r < N; r++) for (var c = 0; c < N; c++) [[0, 1], [1, 0]].forEach(function (d) {
     var r2 = r + d[0], c2 = c + d[1]; if (r2 >= N || c2 >= N) return;
     swapIn(G, [r, c], [r2, c2]);
-    var gs = findGroups(); if (gs.some(function (gr) { return !target || groupKind(gr) === target; })) mv.push([[r, c], [r2, c2]]);
+    if (findGroups().length) mv.push([[r, c], [r2, c2]]);
     swapIn(G, [r, c], [r2, c2]);
   });
   return mv;
 }
-function fillBoard() {   // 처음부터 터지는 줄이 없게 채워요
-  for (var tries = 0; tries < 50; tries++) {
-    G = []; for (var r = 0; r < N; r++) { G.push([]); for (var c = 0; c < N; c++) G[r].push(null); }
+function setT(r, c, nt) {   // 칸의 타일을 바꿔도 그림은 이어서 써요 (떨어지는 움직임 유지)
+  var old = G[r][c]; if (B && old && B.els[old.id]) { B.els[nt.id] = B.els[old.id]; delete B.els[old.id]; }
+  G[r][c] = nt;
+}
+function emptyBoard() { G = []; for (var r = 0; r < N; r++) { G.push([]); for (var c = 0; c < N; c++) G[r].push(null); } }
+function fillBoard() {
+  if (SET === 'int') {   // 유리수: 아무렇게나 채운 뒤, 합이 0인 줄이 1~3개가 되게 맞춰요
+    emptyBoard();
+    for (var r0 = 0; r0 < N; r0++) for (var c0 = 0; c0 < N; c0++) G[r0][c0] = newTile();
+    tuneInt(); return;
+  }
+  for (var tries = 0; tries < 50; tries++) {   // 동류항: 처음부터 터지는 줄이 없게
+    emptyBoard();
     for (var r2 = 0; r2 < N; r2++) for (var c2 = 0; c2 < N; c2++) {
       for (var k = 0; k < 60; k++) { G[r2][c2] = newTile(); if (!findGroups().length) break; }
     }
     if (!findGroups().length) return;
   }
 }
-// 목표를 터뜨릴 수 있는 자리가 없으면 하나 심어요
-function plant(target) {
-  for (var t = 0; t < 200; t++) {
-    var r = rint(0, N - 1), c = rint(0, N - 3), r2 = r + (r < N - 1 && (r === 0 || Math.random() < 0.5) ? 1 : -1);
-    var keep = [G[r][c], G[r][c + 1], G[r2][c + 2]];
-    if (SET === 'like') { G[r][c] = newTile(target); G[r][c + 1] = newTile(target); G[r2][c + 2] = newTile(target); }
-    else {
-      var a, b, s;
-      for (var k = 0; k < 100; k++) { a = newTile().v; b = newTile().v; s = -(a + b); if (s && okVal(s)) break; }
-      if (!s || !okVal(s)) continue;
-      G[r][c] = newTile(null, a); G[r][c + 1] = newTile(null, b); G[r2][c + 2] = newTile(null, s);
+var MAX_ZERO = { easy: 3, normal: 2, hard: 2 };
+function tuneInt(freshIds) {
+  for (var t = 0; t < 300; t++) {   // 너무 많으면 줄여요
+    var gs = findGroups(); if (gs.length <= MAX_ZERO[LV]) break;
+    var cs = gs[rint(0, gs.length - 1)].cells, fc = freshIds ? cs.filter(function (x) { return freshIds[G[x[0]][x[1]].id]; }) : [];
+    var cl = fc.length ? fc[rint(0, fc.length - 1)] : cs[rint(0, 2)], nt = newTile(); if (freshIds && freshIds[G[cl[0]][cl[1]].id]) freshIds[nt.id] = 1; setT(cl[0], cl[1], nt);
+  }
+  if (!findGroups().length) plantInt(freshIds);
+}
+function zeroTriple() { for (var k = 0; k < 200; k++) { var a = newTile().v, b = newTile().v, s = -(a + b); if (s && okVal(s)) return [a, b, s]; } return null; }
+function plantInt(freshIds) {
+  // 새로 떨어진 칸에 심을 수 있으면 거기에 (보이던 수가 바뀌지 않게)
+  var spots = [];
+  for (var d = 0; d < 2; d++) for (var a = 0; a < N; a++) for (var b = 0; b + 2 < N; b++) spots.push([0, 1, 2].map(function (k) { return d ? [b + k, a] : [a, b + k]; }));
+  shuffle(spots);
+  if (freshIds) spots.sort(function (p, q) { return fresh(q) - fresh(p); });
+  function fresh(cells) { return cells.filter(function (x) { return freshIds[G[x[0]][x[1]].id]; }).length; }
+  for (var i = 0; i < spots.length; i++) {
+    var cells = spots[i], keep = cells.map(function (x) { return G[x[0]][x[1]]; });
+    var free = freshIds ? cells.filter(function (x) { return freshIds[G[x[0]][x[1]].id]; }) : cells;
+    if (!free.length) break;
+    if (free.length === 3 || !freshIds) { var z = zeroTriple(); if (!z) continue; cells.forEach(function (x, k) { setT(x[0], x[1], newTile(null, z[k])); }); }
+    else {   // 새 칸 1~2개만 바꿔서 합이 0이 되게
+      var fixed = cells.filter(function (x) { return !freshIds[G[x[0]][x[1]].id]; }), s = fixed.reduce(function (t, x) { return t + G[x[0]][x[1]].v; }, 0), ok = false;
+      if (free.length === 1) { if (-s && okVal(-s)) { setT(free[0][0], free[0][1], newTile(null, -s)); ok = true; } }
+      else for (var k2 = 0; k2 < 60 && !ok; k2++) { var v = newTile().v, w = -(s + v); if (w && okVal(w)) { setT(free[0][0], free[0][1], newTile(null, v)); setT(free[1][0], free[1][1], newTile(null, w)); ok = true; } }
+      if (!ok) continue;
     }
-    if (!findGroups().length && findMoves(target).length) return true;
+    if (findGroups().length) return true;
+    cells.forEach(function (x, k) { setT(x[0], x[1], keep[k]); });
+  }
+  if (freshIds) { plantInt(null); F.say('판을 조금 바꿨어요'); }
+  return false;
+}
+// (동류항) 터뜨릴 자리가 없으면 하나 심어요
+function plantLike() {
+  for (var t = 0; t < 200; t++) {
+    var r = rint(0, N - 1), c = rint(0, N - 3), r2 = r + (r < N - 1 && (r === 0 || Math.random() < 0.5) ? 1 : -1), kd = KIND_SET[LV][rint(0, KIND_SET[LV].length - 1)];
+    var keep = [G[r][c], G[r][c + 1], G[r2][c + 2]];
+    G[r][c] = newTile(kd); G[r][c + 1] = newTile(kd); G[r2][c + 2] = newTile(kd);
+    if (!findGroups().length && findMoves().length) return true;
     G[r][c] = keep[0]; G[r][c + 1] = keep[1]; G[r2][c + 2] = keep[2];
   }
   return false;
@@ -651,7 +685,7 @@ function plant(target) {
 /* ----- 그리기 ----- */
 function buildBoard() {
   var wrap = el('div', 'm3wrap'), board = el('div', 'm3board'); wrap.appendChild(board);
-  B = { wrap: wrap, board: board, els: {}, sel: null, busy: false, size: 300 };
+  B = { wrap: wrap, board: board, els: {}, sel: null, path: [], busy: false, size: 300 };
   board.addEventListener('pointerdown', onDown);
   board.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
@@ -660,10 +694,9 @@ function buildBoard() {
 }
 function tileEl(t) {
   var e = B.els[t.id];
-  if (!e) {
-    e = el('div', 'm3t'); e.innerHTML = '<span>' + t.html + '</span>';
-    B.board.appendChild(e); B.els[t.id] = e;
-  }
+  if (!e) { e = el('div', 'm3t'); e.innerHTML = '<span>' + t.html + '</span>'; B.board.appendChild(e); B.els[t.id] = e; }
+  else if (e.dataset.h !== t.html) { e.innerHTML = '<span>' + t.html + '</span>'; }
+  e.dataset.h = t.html;
   return e;
 }
 function place(t, r, c, instant) {
@@ -685,21 +718,25 @@ function resize() {
   B.size = Math.max(220, s); B.board.style.width = B.board.style.height = B.size + 'px'; fitText();
 }
 
-/* ----- 손가락 조작: 끌어서 옆 칸과 바꾸기, 또는 두 칸을 차례로 누르기 ----- */
+/* ----- 손가락 조작 ----- */
 var drag = null;
 function cellAt(e) {
   var r = B.board.getBoundingClientRect(), c = Math.floor((e.clientX - r.left) / r.width * N), rr = Math.floor((e.clientY - r.top) / r.height * N);
   return rr >= 0 && rr < N && c >= 0 && c < N ? [rr, c] : null;
 }
 function canPlay() { return !B.busy && !F.busy && !F.ended; }
+function same(a, b) { return a && b && a[0] === b[0] && a[1] === b[1]; }
 function onDown(e) {
   e.preventDefault(); if (!canPlay()) return;
   var p = cellAt(e); if (!p) return;
-  drag = { p: p, x: e.clientX, y: e.clientY, moved: false };
   B.idle = performance.now(); clearHint();
+  if (SET === 'int') { drag = { int: true, moved: false }; extendPath(p, true); return; }
+  drag = { p: p, x: e.clientX, y: e.clientY, moved: false };
 }
 function onMove(e) {
-  if (!drag || drag.moved || !canPlay()) return;
+  if (!drag || !canPlay()) return;
+  if (drag.int) { var p = cellAt(e); if (p && !same(p, B.path[B.path.length - 1])) { drag.moved = true; extendPath(p, false); } return; }
+  if (drag.moved) return;
   var dx = e.clientX - drag.x, dy = e.clientY - drag.y, th = B.size / N * 0.35;
   if (Math.max(Math.abs(dx), Math.abs(dy)) < th) return;
   drag.moved = true;
@@ -709,6 +746,7 @@ function onMove(e) {
 }
 function onUp() {
   if (!drag) return; var d = drag; drag = null;
+  if (d.int) { if (B.path.length === 3) checkPath(); return; }
   if (d.moved || !canPlay()) return;
   var s = B.sel;
   if (s && Math.abs(s[0] - d.p[0]) + Math.abs(s[1] - d.p[1]) === 1) { select(null); trySwap(s, d.p); }
@@ -719,53 +757,90 @@ function select(p) {
   if (B.sel) { var o = G[B.sel[0]][B.sel[1]]; if (o && B.els[o.id]) B.els[o.id].classList.remove('sel'); }
   B.sel = p; if (p) tileEl(G[p[0]][p[1]]).classList.add('sel');
 }
+/* ----- (유리수) 붙어 있는 세 칸을 끌거나 차례로 눌러 고르기 ----- */
+function showPath() {
+  B.board.querySelectorAll('.m3t.sel').forEach(function (x) { x.classList.remove('sel'); });
+  B.path.forEach(function (p) { tileEl(G[p[0]][p[1]]).classList.add('sel'); });
+}
+function extendPath(p, isDown) {
+  var P = B.path, last = P[P.length - 1];
+  var k = -1; P.forEach(function (q, i) { if (same(q, p)) k = i; });
+  if (k >= 0) {   // 이미 고른 칸: 끌다가 되돌아오면 거기까지로, 누르면 그 칸부터 다시
+    if (isDown && P.length === 1) { B.path = []; showPath(); return; }
+    B.path = isDown ? [p] : P.slice(0, k + 1); showPath(); return;
+  }
+  var adj = last && Math.abs(last[0] - p[0]) + Math.abs(last[1] - p[1]) === 1;
+  var straight = P.length < 2 || (p[0] - last[0] === last[0] - P[P.length - 2][0] && p[1] - last[1] === last[1] - P[P.length - 2][1]);
+  if (adj && straight && P.length < 3) B.path = P.concat([p]);
+  else if (isDown) B.path = [p];
+  else return;
+  showPath();
+  if (B.path.length === 3 && !drag) checkPath();
+}
+function checkPath() {
+  var cells = B.path.slice(); B.path = [];
+  var ts = cells.map(function (x) { return G[x[0]][x[1]]; }), s = ts.reduce(function (t, x) { return t + x.v; }, 0);
+  var txt = ts.map(function (t) { return '(' + t.text + ')'; }).join(' + ') + ' = ' + (s ? valText(s, Math.abs(s) % 12 ? 'f' : 'i') : '0');
+  if (s !== 0) {
+    showPath();
+    cells.forEach(function (x) { var e = tileEl(G[x[0]][x[1]]); e.classList.add('bad'); setTimeout(function () { e.classList.remove('bad'); }, 600); });
+    floatSum(cells[1], txt, false);
+    F.miss('합이 0이 아니에요');
+    return;
+  }
+  B.busy = true; showPath();
+  popCells(cells, txt).then(function () { B.busy = false; afterSettle(); });
+}
+function popCells(cells, txt) {
+  var kill = {}; cells.forEach(function (x) { kill[x[0] + ',' + x[1]] = 1; tileEl(G[x[0]][x[1]]).classList.add('pop'); });
+  floatSum(cells[1], txt, true);
+  if (!F.busy) { MISSION.done = Math.min(NEED, MISSION.done + 1); showMission(); }
+  return wait(330).then(function () { var fr = drop(kill); tuneInt(fr); renderAll(); return wait(300); });
+}
+function drop(kill) {   // 터진 칸을 지우고 위에서 새 칸이 떨어져요 → 새 칸 id 목록
+  var fresh = {};
+  for (var c = 0; c < N; c++) {
+    var col = []; for (var r = N - 1; r >= 0; r--) if (!kill[r + ',' + c]) col.push(G[r][c]);
+    var nf = 0;
+    for (var r2 = N - 1; r2 >= 0; r2--) {
+      var i = N - 1 - r2;
+      if (i < col.length) G[r2][c] = col[i];
+      else { var t = newTile(); G[r2][c] = t; fresh[t.id] = 1; nf++; place(t, -nf, c, true); }
+    }
+  }
+  return fresh;
+}
 function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+/* ----- (동류항) 자리 바꾸기 ----- */
 function trySwap(a, b) {
   B.busy = true;
   swapIn(G, a, b); renderAll();
   wait(190).then(function () {
-    var gs = findGroups();
-    if (!gs.length) {
+    if (!findGroups().length) {
       swapIn(G, a, b); renderAll();
-      F.miss(SET === 'like' ? '동류항 3개가 한 줄로 모이지 않았어요' : '합이 0인 세 수가 없어요');
+      F.miss('동류항 3개가 한 줄로 모이지 않았어요');
       return wait(200).then(function () { B.busy = false; });
     }
-    return cascade(1).then(function () { B.busy = false; afterSettle(); });
+    return cascade().then(function () { B.busy = false; afterSettle(); });
   });
 }
-// 터뜨리고 → 떨어뜨리고 → 또 터지면 반복
-function cascade(chain) {
+function cascade() {   // 터뜨리고 → 떨어뜨리고 → 또 터지면 반복
   var gs = findGroups(); if (!gs.length) return Promise.resolve();
   var kill = {}, got = 0;
   gs.forEach(function (gr) {
-    var ts = gr.cells.map(function (x) { return G[x[0]][x[1]]; });
+    var ts = gr.cells.map(function (x) { return G[x[0]][x[1]]; }), k = ts[0].kind;
     gr.cells.forEach(function (x) { kill[x[0] + ',' + x[1]] = 1; });
-    var k = groupKind(gr); if (!F.busy && (SET === 'int' || k === MISSION.kind)) got++;
-    // 계산 보여주기
-    var mid = gr.cells[Math.floor(gr.cells.length / 2)], txt;
-    if (SET === 'like') { var sum = ts.reduce(function (s, t) { return s + t.n; }, 0); txt = ts.map(function (t, i) { return i && t.n < 0 ? '(' + termText(t.kind, t.n) + ')' : termText(t.kind, t.n); }).join(' + ') + ' = ' + (sum ? termText(k, sum) : '0'); }
-    else txt = ts.map(function (t) { return '(' + t.text + ')'; }).join(' + ') + ' = 0';
-    floatSum(mid, txt, SET === 'int' || k === MISSION.kind);
+    if (!F.busy) got++;
+    var sum = ts.reduce(function (s, t) { return s + t.n; }, 0);
+    var txt = ts.map(function (t, i) { return i && t.n < 0 ? '(' + termText(t.kind, t.n) + ')' : termText(t.kind, t.n); }).join(' + ') + ' = ' + (sum ? termText(k, sum) : '0');
+    floatSum(gr.cells[Math.floor(gr.cells.length / 2)], txt, true);
   });
-  Object.keys(kill).forEach(function (key) { var p = key.split(','), t = G[+p[0]][+p[1]]; B.els[t.id].classList.add('pop'); });
+  Object.keys(kill).forEach(function (key) { var p = key.split(','); tileEl(G[+p[0]][+p[1]]).classList.add('pop'); });
   if (got) { MISSION.done = Math.min(NEED, MISSION.done + got); showMission(); }
-  return wait(330).then(function () {
-    // 떨어뜨리기
-    for (var c = 0; c < N; c++) {
-      var col = []; for (var r = N - 1; r >= 0; r--) if (!kill[r + ',' + c]) col.push(G[r][c]);
-      var fresh = 0;
-      for (var r2 = N - 1; r2 >= 0; r2--) {
-        var i = N - 1 - r2;
-        if (i < col.length) G[r2][c] = col[i];
-        else { var t = newTile(); G[r2][c] = t; fresh++; place(t, -fresh, c, true); }
-      }
-    }
-    renderAll();
-    return wait(280);
-  }).then(function () { return cascade(chain + 1); });
+  return wait(330).then(function () { drop(kill); renderAll(); return wait(280); }).then(cascade);
 }
 function floatSum(cell, txt, hit) {
-  var f = el('div', 'm3sum' + (hit ? ' hit' : ''), txt);
+  var f = el('div', 'm3sum' + (hit ? ' hit' : ' no'), txt);
   f.style.left = ((cell[1] + 0.5) * 100 / N) + '%'; f.style.top = ((cell[0] + 0.5) * 100 / N) + '%';
   B.board.appendChild(f); setTimeout(function () { f.remove(); }, 1500);
 }
@@ -775,51 +850,49 @@ function afterSettle() {
   ensureMove();
 }
 function ensureMove() {
-  if (findMoves(MISSION.kind).length) return;
-  if (!plant(MISSION.kind)) { fillBoard(); plant(MISSION.kind); }
+  if (SET === 'int') { if (!findGroups().length) { plantInt(null); renderAll(); F.say('판을 조금 바꿨어요'); } return; }
+  if (findMoves().length) return;
+  if (!plantLike()) { fillBoard(); plantLike(); }
   renderAll(true); F.say('판을 조금 바꿨어요');
 }
 // 오래 못 찾으면 살짝 알려줘요
 function clearHint() { B.board.querySelectorAll('.hint').forEach(function (x) { x.classList.remove('hint'); }); }
 function hint() {
-  var mv = findMoves(MISSION.kind); if (!mv.length) return;
-  var m = mv[rint(0, mv.length - 1)];
-  m.forEach(function (p) { tileEl(G[p[0]][p[1]]).classList.add('hint'); });
+  if (SET === 'int') { var gs = findGroups(); if (!gs.length) return; var g = gs[rint(0, gs.length - 1)]; tileEl(G[g.cells[1][0]][g.cells[1][1]]).classList.add('hint'); return; }
+  var mv = findMoves(); if (!mv.length) return;
+  mv[rint(0, mv.length - 1)].forEach(function (p) { tileEl(G[p[0]][p[1]]).classList.add('hint'); });
 }
 
 /* ==================== 게임 ==================== */
-var MISSION = { kind: null, done: 0 };
+var MISSION = { done: 0 };
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
   rules: SET === 'like'
-    ? ['칸을 옆 칸으로 끌거나, 두 칸을 차례로 눌러 자리를 바꿔요.', '<b>동류항</b>(문자와 차수가 같은 항)이 가로나 세로로 3개 이상 모이면 터지면서 합이 보여요.', '미션마다 정해진 동류항 묶음을 ' + NEED + '번 터뜨려요. 빨리 할수록 점수가 높아요. 미션 ' + COUNT + '개']
-    : ['칸을 옆 칸으로 끌거나, 두 칸을 차례로 눌러 자리를 바꿔요.', '가로나 세로로 붙은 <b>세 수의 합이 0</b>이면 터져요. (예: +3, −5, +2)', '미션마다 ' + NEED + '번 터뜨려요. 빨리 할수록 점수가 높아요. 미션 ' + COUNT + '개' + ' · 중·상은 분수와 소수도 나와요'],
+    ? ['칸을 옆 칸으로 끌거나, 두 칸을 차례로 눌러 자리를 바꿔요.', '<b>동류항</b>(문자와 차수가 같은 항)이 가로나 세로로 3개 이상 모이면 터지면서 합이 보여요. 어떤 동류항이든 괜찮아요.', '미션마다 ' + NEED + '번 터뜨려요. 빨리 할수록 점수가 높아요. 미션 ' + COUNT + '개']
+    : ['자리는 안 바꿔요. 가로나 세로로 붙어 있는 <b>세 수의 합이 0</b>인 곳을 찾아요. (예: +3, −5, +2)', '세 칸을 손가락으로 쭉 끌거나, 차례로 눌러요. 맞으면 터지고 위에서 새 수가 떨어져요.', '미션마다 ' + NEED + '번 찾아요. 빨리 할수록 점수가 높아요. 미션 ' + COUNT + '개 · 중·상은 분수와 소수도 나와요'],
   count: COUNT,
   prepare: function () { LV = F.level; uid = 0; B = null; },
-  scoring: function () { var T = LEVELS[F.level].total; return { max: T / COUNT, top: 9, full: 16, drop: 0.012, min: 0.4, wrong: T / COUNT * 0.04 }; },
+  scoring: function () { var T = LEVELS[F.level].total; return { max: T / COUNT, top: SET === 'like' ? 7 : 9, full: 16, drop: 0.012, min: 0.4, wrong: T / COUNT * 0.04 }; },
   limit: function () { return LEVELS[F.level].limit; },
   round: function (i, F) {
     if (!B) { buildBoard(); F.ui.stage.appendChild(B.wrap); resize(); fillBoard(); renderAll(true); }
     else { F.ui.stage.appendChild(B.wrap); resize(); }
-    select(null); clearHint();
-    var ks = KIND_SET[F.level];
-    MISSION = { kind: SET === 'like' ? (i < ks.length ? shuffle(ks.slice())[0] : ks[rint(0, ks.length - 1)]) : 'zero', done: 0 };
-    if (SET === 'like' && i > 0 && MISSION.kind === F.lastKind) MISSION.kind = ks[(ks.indexOf(MISSION.kind) + 1) % ks.length];
-    F.lastKind = MISSION.kind; F.info = { kind: MISSION.kind };
+    select(null); B.path = []; showPath(); clearHint();
+    MISSION = { done: 0 }; F.info = {};
     showMission(); ensureMove(); B.idle = performance.now();
   },
   frame: function (F, t) { if (B && !B.busy && performance.now() - B.idle > 12000 && !B.board.querySelector('.hint')) hint(); },
   onResize: function () { resize(); },
   endTitle: '미션 끝!',
   head: ['미션'],
-  row: function (l) { return [SET === 'like' ? (l.info.kind === 'c' ? '상수항' : KINDS[l.info.kind].text + '의 동류항') : '합이 0']; }
+  row: function () { return [SET === 'like' ? '동류항 ' + NEED + '묶음' : '합이 0 · ' + NEED + '번']; }
 });
 function showMission() {
   var dots = ''; for (var k = 0; k < NEED; k++) dots += '<span class="m3dot' + (k < MISSION.done ? ' on' : '') + '"></span>';
   F.ui.prompt.innerHTML = SET === 'like'
-    ? '<span class="big">' + KIND_NAME[MISSION.kind] + (MISSION.kind === 'c' ? '' : '의 동류항') + '</span><span class="sub">3개 이상 한 줄로 모아 터뜨려요</span><span class="m3dots">' + dots + '</span>'
-    : '<span class="big">합이 0</span><span class="sub">붙어 있는 세 수의 합이 0이 되게 모아요</span><span class="m3dots">' + dots + '</span>';
+    ? '<span class="big">동류항 3개</span><span class="sub">어떤 동류항이든 한 줄로 모아 터뜨려요</span><span class="m3dots">' + dots + '</span>'
+    : '<span class="big">합이 0</span><span class="sub">붙어 있는 세 수를 끌어서 골라요</span><span class="m3dots">' + dots + '</span>';
 }
 // 규칙 글자에 굵게(<b>) 쓰기
 (function () { var _s = F.start; F.start = function () { _s(); screen.querySelectorAll('.rules li').forEach(function (li) { li.innerHTML = li.textContent; }); }; })();
