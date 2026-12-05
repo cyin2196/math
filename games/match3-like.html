@@ -123,9 +123,9 @@ var N = 6;                           // 판 크기 6 × 6
 var NEED = 2;                        // 미션마다 터뜨려야 하는 묶음 수
 var RANGE = 10;
 var LEVELS = {
-  easy:   { name: '하', total: 600,  limit: 50 },
-  normal: { name: '중', total: 800,  limit: 45 },
-  hard:   { name: '상', total: 1000, limit: 40 }
+  easy:   { name: '하', total: 600,  limit: 60 },
+  normal: { name: '중', total: 800,  limit: 55 },
+  hard:   { name: '상', total: 1000, limit: 50 }
 };
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
@@ -543,15 +543,15 @@ var KINDS = {
   y2: { html: '<i>y</i><sup>2</sup>', text: 'y²' },
   x3: { html: '<i>x</i><sup>3</sup>', text: 'x³' }
 };
-var KIND_SET = { easy: ['x', 'y', 'a', 'c'], normal: ['x', 'y', 'x2', 'y2', 'c'], hard: ['x', 'x2', 'x3', 'y', 'y2', 'c'] };
+var KIND_SET = { easy: ['x', 'y', 'c'], normal: ['x', 'y', 'x2', 'c'], hard: ['x', 'x2', 'y', 'y2', 'c'] };   // 종류가 적을수록 쉬워요
 function termHtml(k, n) { if (k === 'c') return num(n); return (n === 1 ? '' : n === -1 ? '−' : num(n)) + KINDS[k].html; }
 function termText(k, n) { if (k === 'c') return num(n); return (n === 1 ? '' : n === -1 ? '−' : num(n)) + KINDS[k].text; }
 
 // 유리수: 값은 12분의 몇으로 저장해요 (계산 오차 없게)
 var VALS = {
-  easy:   [[12, 'i'], [24, 'i'], [36, 'i'], [48, 'i'], [60, 'i'], [72, 'i']],
-  normal: [[12, 'i'], [24, 'i'], [36, 'i'], [48, 'i'], [6, 'h'], [18, 'h'], [30, 'h']],
-  hard:   [[12, 'i'], [24, 'i'], [6, 'h'], [18, 'h'], [3, 'q'], [9, 'q'], [4, 't'], [8, 't']]
+  easy:   [[12, 'i'], [24, 'i'], [36, 'i'], [48, 'i']],                    // 하: 1~4
+  normal: [[12, 'i'], [24, 'i'], [36, 'i'], [6, 'h'], [18, 'h']],             // 중: 1~3, 1/2, 3/2 (0.5, 1.5)
+  hard:   [[12, 'i'], [24, 'i'], [6, 'h'], [18, 'h'], [3, 'q'], [9, 'q']]     // 상: 1, 2, 1/2, 3/2, 1/4, 3/4
 };
 function gcd(a, b) { return b ? gcd(b, a % b) : a; }
 function valHtml(v, style) {   // style: i 정수 · f 분수 · d 소수
@@ -603,7 +603,8 @@ function fillBoard() {
   G = []; for (var r = 0; r < N; r++) { G.push([]); for (var c = 0; c < N; c++) G[r].push(newTile()); }
   tune(null);
 }
-var MAX_GROUPS = { easy: 3, normal: 2, hard: 2 };
+var MIN_GROUPS = { easy: 3, normal: 2, hard: 2 };
+var MAX_GROUPS = { easy: 5, normal: 4, hard: 3 };   // 판에 찾을 곳이 이만큼까지 있어요
 function isFresh(fr, x) { return fr && fr[G[x[0]][x[1]].id]; }
 function tune(fr) {
   for (var t = 0; t < 400; t++) {
@@ -617,6 +618,7 @@ function tune(fr) {
     if (isFresh(fr, cl)) fr[nt.id] = 1;
     setT(cl[0], cl[1], nt);
   }
+  for (var m = 0; m < 2 && findGroups().length < MIN_GROUPS[LV]; m++) plant(fr);   // 너무 적으면 하나 더
   if (!findGroups().length) plant(fr);
 }
 function plant(fr) {
@@ -794,7 +796,7 @@ var F = Frame({
     : ['자리는 안 바꿔요. 가로나 세로로 붙어 있는 <b>세 수의 합이 0</b>인 곳을 찾아요. (예: +3, −5, +2)', '세 칸을 손가락으로 쭉 끌거나, 차례로 눌러요. 맞으면 터지고 위에서 새 수가 떨어져요.', '미션마다 ' + NEED + '번 찾아요. 빨리 할수록 점수가 높아요. 미션 ' + COUNT + '개 · 중·상은 분수와 소수도 나와요'],
   count: COUNT,
   prepare: function () { LV = F.level; uid = 0; B = null; },
-  scoring: function () { var T = LEVELS[F.level].total; return { max: T / COUNT, top: SET === 'like' ? 6 : 9, full: 16, drop: 0.012, min: 0.4, wrong: T / COUNT * 0.04 }; },
+  scoring: function () { var T = LEVELS[F.level].total; return { max: T / COUNT, top: SET === 'like' ? 8 : 11, full: 22, drop: 0.012, min: 0.4, wrong: T / COUNT * 0.04 }; },
   limit: function () { return LEVELS[F.level].limit; },
   round: function (i, F) {
     if (!B) { buildBoard(); F.ui.stage.appendChild(B.wrap); resize(); fillBoard(); renderAll(true); }
@@ -803,7 +805,7 @@ var F = Frame({
     MISSION = { done: 0 }; F.info = {};
     showMission(); ensureMove(); B.idle = performance.now();
   },
-  frame: function (F, t) { if (B && !B.busy && performance.now() - B.idle > 12000 && !B.board.querySelector('.hint')) hint(); },
+  frame: function (F, t) { if (B && !B.busy && performance.now() - B.idle > 8000 && !B.board.querySelector('.hint')) hint(); },
   onResize: function () { resize(); },
   endTitle: '미션 끝!',
   head: ['미션'],
