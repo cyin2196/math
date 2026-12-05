@@ -138,6 +138,8 @@
   .askip{border:0;background:none;color:#92400E;font-size:.8em;text-decoration:underline;cursor:pointer;white-space:nowrap}
   .atoast{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);background:rgba(15,23,42,.88);color:#fff;border-radius:.8em;padding:.6em 1em;font-size:.9em;font-weight:700;max-width:80%;text-align:center;pointer-events:none}
   .aload{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#E2E8F0;font-family:Jua,sans-serif;font-size:1.6em;background:#0F172A}
+  .aopt{position:relative}
+  .akn{position:absolute;left:.45em;top:.35em;font-style:normal;font-size:.62em;font-weight:800;color:#7C3AED;background:#EDE9FE;border-radius:.4em;min-width:1.4em;line-height:1.4em;text-align:center}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -333,7 +335,8 @@ var GRADE_ORDER = ['M1', 'M2', 'M3', 'H1', 'H2', 'H3'];
 var GRADE_KO = { M1: '중1', M2: '중2', M3: '중3' };
 var DEFAULT_COUNT = { M1: 10, M2: 11, M3: 9 };
 var DAY_CAP = 40, TIRED_MULT = 0.3, MAX_HEARTS = 10;
-var SPEED = 230, JUMP_V = -640, GRAV = 1650, CLIMB = 170;
+var KEYMAP = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D', ' ': 'J', Control: 'A', z: 'A', Z: 'A', x: 'A', X: 'A', Enter: 'A' };
+var SPEED = 230, JUMP_V = -540, GRAV = 1650, CLIMB = 170;
 
 /* ---------- 지역 정보 (내용이 있는 곳만 ready) ---------- */
 var CONTENT = {
@@ -347,7 +350,7 @@ var CONTENT = {
 var MON_NAME = { slime: '새싹 슬라임', bee: '약수 꿀벌', acorn: '도토리 병정', ladybug: '무당벌레', stump: '성난 그루터기', golem: '돌멩이 골렘', crab: '부호 꽃게', star: '불가사리', jelly: '둥실 해파리', turtle: '느림보 거북', puffer: '뾰족 복어', shark: '걷는 상어' };
 var FLOATERS = { bee: 1, jelly: 1 };
 var PL = [[260, 620, 620], [820, 1220, 620], [1500, 1880, 620], [2140, 2560, 620], [420, 820, 500], [1180, 1560, 500], [1900, 2300, 500], [180, 560, 380], [760, 1140, 380], [1420, 1820, 380], [2160, 2560, 380], [520, 900, 260], [1300, 1680, 260], [2020, 2380, 260]];
-var RP = [[330, 620, 740], [1100, 620, 740], [1700, 620, 740], [2400, 620, 740], [500, 500, 620], [1300, 500, 620], [2000, 500, 620], [480, 380, 500], [1450, 380, 500], [2200, 380, 500], [800, 260, 380], [1600, 260, 380], [2300, 260, 380]];
+var RP = [[330, 620, 740], [1100, 620, 740], [1700, 620, 740], [2400, 620, 740], [500, 500, 620], [1300, 500, 620], [2000, 500, 620], [480, 380, 500], [1450, 380, 500], [2200, 380, 500], [800, 260, 500], [1600, 260, 380], [2300, 260, 380]];
 var PL3 = PL.slice(0, 11).concat([[520, 900, 260], [1300, 1680, 260]]), RP3 = RP.slice(0, 12);
 var NPCS = {
   Village1: [{ x: 330, look: { hair: 'short', hairColor: '#1F2937', cloth: '#78350F', orb: '#94A3B8' }, face: 1 }, { x: 760, look: { hair: 'long', hairColor: '#7C3AED', cloth: '#0D9488', orb: '#F472B6' }, face: -1 }, { x: 1410, look: { hair: 'tied', hairColor: '#DB2777', cloth: '#F9A8D4', orb: '#A78BFA' }, face: -1 }, { x: 1520, look: { hair: 'bob', hairColor: '#D6D3D1', cloth: '#15803D', orb: '#FDE047' }, face: -1 }],
@@ -460,15 +463,46 @@ function raster(im, w, h, scale) {
   if (im) c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
   c.s = scale; return c;
 }
-function heroSvg(look) {
-  var s = HERO_SVG.replace(/ style="[^"]*"/, '').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="110" ');
-  s = s.replace(/<sc-if value="\{\{is(\w+)\}\}"[^>]*>([\s\S]*?)<\/sc-if>/g, function (_, k, body) { return k.toLowerCase() === look.hair ? body : ''; });
+var LEG_L = '<rect x="30" y="84" width="8" height="20" rx="4" fill="#1E3A8A"/>', LEG_R = '<rect x="42" y="84" width="8" height="20" rx="4" fill="#1E3A8A"/>';
+function legs(pose) {   // 걷기 동작: 다리를 앞뒤로 벌려요 (뒤쪽 다리는 조금 어둡게)
+  var dark = function (r) { return r.replace('#1E3A8A', '#172554'); };
+  if (pose === 'a') return '<g transform="rotate(24 34 86)">' + dark(LEG_L) + '</g><g transform="rotate(-24 46 86)">' + LEG_R + '</g>';
+  if (pose === 'b') return '<g transform="rotate(-24 46 86)">' + dark(LEG_R) + '</g><g transform="rotate(24 34 86)">' + LEG_L + '</g>';
+  return LEG_L + LEG_R;
+}
+var STAFF_FRONT = '<g transform="rotate(14 62 74)"><rect x="60" y="46" width="4" height="56" rx="2" fill="#92400E"/><circle cx="62" cy="44" r="6.5" fill="{{orbColor}}" stroke="#FFFFFF" stroke-width="2"/></g><circle cx="61" cy="73" r="4.2" fill="#FDE7C8"/>';
+function heroBackSvg(pose) {   // 밧줄에 매달렸을 때: 뒷모습 (두 팔을 번갈아 올려요)
+  var ly = pose === 'a' ? 4 : 12, ry = pose === 'b' ? 4 : 12;
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="110" viewBox="0 0 80 110">' +
+    legs(pose) +
+    '<rect x="25" y="' + ly + '" width="9" height="' + (54 - ly) + '" rx="4.5" fill="{{clothColor}}"/><rect x="46" y="' + ry + '" width="9" height="' + (54 - ry) + '" rx="4.5" fill="{{clothColor}}"/>' +
+    '<circle cx="29.5" cy="' + ly + '" r="5" fill="#FDE7C8"/><circle cx="50.5" cy="' + ry + '" r="5" fill="#FDE7C8"/>' +
+    '<rect x="26" y="50" width="28" height="38" rx="10" fill="{{clothColor}}"/>' +
+    '<g transform="rotate(32 40 74)"><rect x="38" y="50" width="4" height="50" rx="2" fill="#92400E"/></g>' +
+    '<path d="M28 50 L52 50 L57 90 L23 90 Z" fill="#DC2626"/>' +
+    '<circle cx="40" cy="34" r="16" fill="{{hairColor}}"/>' + '__H' + '</svg>';
+}
+function heroSvg(look, pose) {
+  var s;
+  if (pose === 'ba' || pose === 'bb') {
+    s = heroBackSvg(pose[1]);
+    var hairBack = { short: '', bob: '<path d="M22 32 Q22 50 28 50 L52 50 Q58 50 58 32 Z" fill="{{hairColor}}"/>', long: '<path d="M22 32 Q18 72 26 78 L54 78 Q62 72 58 32 Z" fill="{{hairColor}}"/>', tied: '<path d="M36 42 Q30 62 40 70 Q50 62 44 42 Z" fill="{{hairColor}}"/><circle cx="40" cy="44" r="4" fill="#F472B6"/>' };
+    s = s.replace('__H', hairBack[look.hair] || '');
+  } else {
+    s = HERO_SVG.replace(/ style="[^"]*"/, '').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="110" ');
+    s = s.replace(/<sc-if value="\{\{is(\w+)\}\}"[^>]*>([\s\S]*?)<\/sc-if>/g, function (_, k, body) { return k.toLowerCase() === look.hair ? body : ''; });
+    s = s.replace(LEG_L + '\n' + LEG_R, legs(pose)).replace(/<g transform="rotate\(-18 58 62\)">[\s\S]*?<\/g>/, STAFF_FRONT);
+  }
   return s.replace(/\{\{hairColor\}\}/g, look.hairColor).replace(/\{\{clothColor\}\}/g, look.cloth).replace(/\{\{orbColor\}\}/g, look.orb || '#A78BFA');
 }
 function lookKey(l) { return [l.hair, l.hairColor, l.cloth, l.orb || ''].join('|'); }
-function loadLook(l) {
+var POSES = ['s', 'a', 'b', 'ba', 'bb'];
+function loadLook(l) {   // 서 있기·걷기 2장·뒷모습 2장을 한 번에 그려 둬요
   var k = lookKey(l); if (IMG.look[k]) return Promise.resolve(IMG.look[k]);
-  return svgImg(heroSvg(l)).then(function (im) { IMG.look[k] = raster(im, 80, 110, 2); return IMG.look[k]; });
+  return Promise.all(POSES.map(function (p) { return svgImg(heroSvg(l, p)); })).then(function (ims) {
+    POSES.forEach(function (p, i) { IMG.look[k + '#' + p] = raster(ims[i], 80, 110, 2); });
+    IMG.look[k] = IMG.look[k + '#s']; return IMG.look[k];
+  });
 }
 function loadMon(kind) {
   if (IMG.mon[kind]) return Promise.resolve(IMG.mon[kind]);
@@ -702,7 +736,7 @@ function nextQuestion() {
   b.q.innerHTML = B.q.html;
   b.opts.textContent = '';
   B.q.opts.forEach(function (o, k) {
-    var bt = el('button', 'aopt'); bt.type = 'button'; bt.innerHTML = o;
+    var bt = el('button', 'aopt'); bt.type = 'button'; bt.innerHTML = '<i class="akn">' + (k + 1) + '</i>' + o;
     bt.addEventListener('pointerdown', function (e) { e.preventDefault(); answer(k); });
     b.opts.appendChild(bt);
   });
@@ -817,7 +851,12 @@ function hint(x, y, t) {
 }
 function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 function drawLook(look, x, y, h, face, H) {
-  var im = IMG.look[lookKey(look)]; if (!im) return;
+  var pose = 's';
+  if (H && H.rope) pose = Math.floor(H.walk / 2.2) % 2 ? 'bb' : 'ba';
+  else if (H && H.ground && Math.abs(H.vx) > 20) pose = ['a', 's', 'b', 's'][Math.floor(H.walk / 1.7) % 4];
+  else if (H && !H.ground) pose = 'a';
+  var im = IMG.look[lookKey(look) + '#' + pose] || IMG.look[lookKey(look)]; if (!im) return;
+  if (H && H.rope) face = 1;
   if (H && H.inv > 0 && Math.floor(H.inv * 12) % 2) return;
   var w = h * 80 / 110, bob = H && H.ground && Math.abs(H.vx) > 20 ? Math.abs(Math.sin(H.walk)) * -3 : 0, tilt = H && !H.ground && !H.rope ? -0.08 * face : 0;
   ctx.save(); ctx.translate(x, y + bob); ctx.rotate(tilt); ctx.scale(face, 1);
@@ -919,7 +958,7 @@ function buildUI() {
   b.barBox = el('div', 'abar'); b.bar = el('i'); b.barBox.appendChild(b.bar); b.appendChild(b.barBox);
   b.opts = el('div', 'aopts'); b.appendChild(b.opts);
   var bi = el('div', 'ainfo'); b.info = el('span'); b.msg = el('b'); bi.appendChild(b.info); bi.appendChild(b.msg); b.appendChild(bi);
-  var fl = el('button', 'aflee', '도망치기'); fl.type = 'button'; fl.addEventListener('click', flee); b.appendChild(fl);
+  var fl = el('button', 'aflee', '도망치기 (Esc)'); fl.type = 'button'; fl.addEventListener('click', flee); b.appendChild(fl);
   // 겹치는 창 (지도 · 겉모습 · 안내)
   ui.overlay = el('div', 'aover'); ui.overlay.style.display = 'none'; wrap.appendChild(ui.overlay);
   ui.tut = el('div', 'atut'); ui.tut.style.display = 'none'; wrap.appendChild(ui.tut);
@@ -927,13 +966,28 @@ function buildUI() {
   ui.loading = el('div', 'aload', '불러오는 중…'); wrap.appendChild(ui.loading);
   window.addEventListener('resize', fit); fit();
   window.addEventListener('keydown', function (e) {
-    if (B && /^[1-4]$/.test(e.key)) { answer(+e.key - 1); e.preventDefault(); return; }
-    var m = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D', ' ': 'J', z: 'A', Z: 'A', x: 'A', X: 'A', Enter: 'A' }[e.key];
-    if (!m || overlayOpen()) return; e.preventDefault();
+    if (B) {   // 전투 중: 1~4 키로 답, Esc 로 도망
+      if (/^[1-4]$/.test(e.key)) { answer(+e.key - 1); e.preventDefault(); }
+      else if (e.key === 'Escape') { flee(); e.preventDefault(); }
+      else if (e.key === ' ' || e.key === 'Control') e.preventDefault();
+      return;
+    }
+    if (overlayOpen()) {   // 안내 창: Enter = 첫 번째 버튼, Esc = 닫기 버튼
+      if (e.key === 'Enter' || e.key === 'Escape') {
+        var bs = ui.overlay.querySelectorAll('button.abig, button.aghost'), pick = null;
+        [].forEach.call(bs, function (b) { if (!pick && (e.key === 'Enter' ? b.classList.contains('abig') : b.classList.contains('aghost'))) pick = b; });
+        if (!pick && e.key === 'Enter' && bs.length === 1) pick = bs[0];
+        if (pick) { e.preventDefault(); pick.click(); }
+      }
+      return;
+    }
+    var m = KEYMAP[e.key];
+    if (!m) return; e.preventDefault();
     if (!keys[m]) { if (m === 'J') jumpPress = true; if (m === 'A') action(); }
     keys[m] = true;
   });
-  window.addEventListener('keyup', function (e) { var m = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D', ' ': 'J', z: 'A', Z: 'A', x: 'A', X: 'A', Enter: 'A' }[e.key]; if (m) keys[m] = false; });
+  window.addEventListener('keyup', function (e) { var m = KEYMAP[e.key]; if (m) keys[m] = false; });
+  window.addEventListener('blur', function () { keys = {}; });
   document.addEventListener('visibilitychange', function () { if (document.hidden) saveNow(); });
 }
 function fit() {
@@ -1046,7 +1100,7 @@ function openLook(first) {
 }
 
 /* ----- 처음 안내 (따라 하기) ----- */
-var TUT = ['◀ ▶ 단추(또는 방향키)를 눌러 걸어 보세요', '점프 단추(또는 스페이스)를 눌러 보세요', '왼쪽 허수아비 앞에서 ⚔ 단추를 눌러 연습 문제를 풀어 보세요', '좋아요! 오른쪽 끝 보라색 문으로 가면 사냥터 1이에요. 가게와 세계 지도 표지판 앞에서도 ⚔를 눌러 보세요'];
+var TUT = ['◀ ▶ 단추(또는 방향키 ← →)를 눌러 걸어 보세요', '점프 단추(또는 스페이스바)를 눌러 보세요', '왼쪽 허수아비 앞에서 ⚔ 단추(또는 Ctrl 키)를 눌러 연습 문제를 풀어 보세요. 답은 화면을 누르거나 1~4 키로 골라요', '좋아요! 오른쪽 끝 보라색 문으로 가면 사냥터 1이에요. 가게와 세계 지도 표지판 앞에서도 ⚔(Ctrl)를 눌러 보세요'];
 function tutorialCheck() {
   if (!S || S.tut >= 4 || !W || W.reg.key !== 'M1-1') { ui.tut.style.display = 'none'; return; }
   ui.tut.style.display = ''; ui.tut.textContent = '';
