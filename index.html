@@ -357,6 +357,20 @@ details.cmhist summary{cursor:pointer;font-size:14px}
 .rmrow .rankno{width:26px;height:22px;font-size:12px}
 .rmrow.me{background:var(--c-primary-tint);font-weight:700}
 .rmgap{text-align:center;color:var(--c-text-3,#94A3B8);line-height:1}
+/* 관리자: 여러 게임 랭킹 칸 */
+.rboards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.rboard{padding:12px;display:flex;flex-direction:column;min-width:0}
+.rhead{display:flex;flex-direction:column;gap:2px;margin-bottom:6px;min-width:0}
+.rhead b{font-size:15px}
+.rbody{max-height:300px;overflow-y:auto;overscroll-behavior:contain}
+.rrow{display:flex;align-items:center;gap:8px;padding:5px 2px;border-bottom:1px solid var(--c-border);font-size:13px}
+.rrow.rth{font-size:12px;color:var(--c-text-2,#64748B);font-weight:600;border-bottom:2px solid var(--c-border)}
+.rrow .rk{width:24px;height:22px;flex:none;border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--c-muted)}
+.rrow.rth .rk{background:none}
+.rrow .rk.top{background:var(--c-primary);color:#fff}
+.rrow .nm{flex:1;min-width:0;display:flex;flex-direction:column}
+.rrow .nm small{font-size:11px;color:var(--c-text-2,#64748B);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rrow .sc{flex:none;font-weight:700;text-align:right}
 
 </style>
 </head>
@@ -1476,6 +1490,20 @@ function createCore(A) {
     var list = advRank(my, classNum), me = null;
     var rows = list.map(function (r) { var isMe = r.studentId === st.studentId; if (isMe) me = { rank: r.rank, lv: r.lv, job: r.job }; return { rank: r.rank, nickname: nickDisplay(r.student), lv: r.lv, job: r.job, region: r.region, isMe: isMe }; });
     return { gradeCode: my, scope: classNum ? 'class' : 'grade', rows: rows.slice(0, 50), me: me, total: rows.length };
+  });
+  /* ----- 관리자: 여러 게임 랭킹을 한 번에 (학생 학년 × 게임 학년) ----- */
+  def('admin.ranking.board', 'admin', false, function (p) {
+    var g = GRADES.indexOf(S(p.gradeCode)) >= 0 ? S(p.gradeCode) : 'M1', gg = S(p.gameGrade) || g, units = unitsMap(), sid = seasonIdOf(C.today), yr = String(acadYear(C.today));
+    var label = function (st) { return { nick: nickDisplay(st), who: S(st.class) + '반 ' + S(st.number) + '번 ' + st.name }; };
+    if (gg === 'adventure') return { gradeCode: g, gameGrade: gg, adventure: advRank(g, null).map(function (r) { var l = label(r.student); return { rank: r.rank, nick: l.nick, who: l.who, lv: r.lv, job: r.job, region: r.region }; }) };
+    var season = sid ? seasonGamesFor(sid, g) : [];
+    var games = all('Games').filter(function (x) { return x.gradeCode === gg && x.status === 'public' && B(x.rankingEnabled) && units[x.unitId] && B(units[x.unitId].visible); });
+    games.sort(function (a, b) { var ua = N(units[a.unitId].order), ub = N(units[b.unitId].order); return ua - ub || N(a.order) - N(b.order); });
+    return { gradeCode: g, gameGrade: gg, seasonId: sid, year: yr, boards: games.map(function (x) {
+      var isS = season.indexOf(x.gameId) >= 0, period = isS ? 'season' : 'year';
+      return { gameId: x.gameId, name: x.name, unitOrder: N(units[x.unitId].order), scoreType: x.scoreType, season: isS, periodId: isS ? sid : yr,
+        rows: rankList(x.gameId, period, isS ? sid : yr, g, null, true).map(function (r) { var l = label(r.student); return { rank: r.rank, nick: l.nick, who: l.who, score: r.score }; }) };
+    }) };
   });
   /* ----- 관리자: 게임별 현재 랭킹 ----- */
   def('admin.ranking.get', 'admin', false, function (p) {
@@ -4753,35 +4781,43 @@ route('/admin/seasons', function (app, p, q) {
   function draw() {
     clear(body);
     if (tab === 'ranking') {
-      var rs = state.admRank || (state.admRank = { grade: 'M1', gameId: '', period: 'season', cls: '' });
-      var ctl = h('div.card.row.wrap', { style: 'gap:12px;align-items:flex-end' }), out = h('div.mt12');
+      var rs = state.admBoard || (state.admBoard = { grade: 'M1', gameGrade: 'M1' });
+      var ctl = h('div.card.row.wrap', { style: 'gap:16px;align-items:flex-end' }), out = h('div.mt12');
       body.appendChild(ctl); body.appendChild(out);
+      var drawCtl = function () {
+        clear(ctl);
+        var gs = h('select.input', { 'aria-label': '학생 학년' }); GRADES.forEach(function (g) { gs.appendChild(h('option', { value: g, selected: g === rs.grade }, gradeName(g) + ' 학생')); });
+        gs.addEventListener('change', function () { var same = rs.gameGrade === rs.grade; rs.grade = gs.value; if (same) rs.gameGrade = rs.grade; drawCtl(); run(); });
+        ctl.appendChild(h('div.field', h('span.label', '학생 학년'), gs));
+        var items = GRADES.filter(function (g) { return GRADES.indexOf(g) <= GRADES.indexOf(rs.grade); }).map(function (g) { return [g, gradeName(g) + ' 게임']; }).concat([['adventure', '⚔️ 모험']]);
+        ctl.appendChild(h('div.field', h('span.label', '게임'), seg(items, rs.gameGrade, function (v) { rs.gameGrade = v; run(); })));
+      };
       var run = function () {
-        load(out, function () { return api('admin.ranking.get', { gradeCode: rs.grade, gameId: rs.gameId || 'adventure', period: rs.period, classNum: rs.cls }); }, function (d) {
-          clear(ctl);
-          var gs = h('select.input', { 'aria-label': '학년' }); GRADES.forEach(function (g) { gs.appendChild(h('option', { value: g, selected: g === rs.grade }, gradeName(g) + ' 학생')); });
-          gs.addEventListener('change', function () { rs.grade = gs.value; rs.gameId = ''; run(); });
-          var ms = h('select.input', { 'aria-label': '게임' }, h('option', { value: 'adventure', selected: !rs.gameId || rs.gameId === 'adventure' }, '⚔️ 몬스터 사냥 모험 (레벨)'));
-          d.games.forEach(function (x) { ms.appendChild(h('option', { value: x.gameId, selected: x.gameId === rs.gameId }, (x.season ? '🏆 ' : '') + x.name + (x.season ? ' (이번 시즌 게임)' : ''))); });
-          ms.addEventListener('change', function () { rs.gameId = ms.value; var gm = d.games.filter(function (x) { return x.gameId === ms.value; })[0]; rs.period = gm && !gm.season ? 'year' : 'season'; run(); });
-          var cs = h('select.input', { 'aria-label': '반' }, h('option', { value: '' }, '반 전체')); for (var c = 1; c <= 15; c++) cs.appendChild(h('option', { value: c, selected: String(c) === String(rs.cls) }, c + '반'));
-          cs.addEventListener('change', function () { rs.cls = cs.value; run(); });
-          ctl.appendChild(h('div.field', h('span.label', '학년'), gs)); ctl.appendChild(h('div.field', { style: 'min-width:240px' }, h('span.label', '게임'), ms)); ctl.appendChild(h('div.field', h('span.label', '반'), cs));
-          if (d.kind === 'game') ctl.appendChild(h('div.field', h('span.label', '기간'), seg([['season', seasonLabel(d.seasonId) + ' 시즌'], ['year', d.year + '학년도']], rs.period, function (v) { rs.period = v; run(); })));
-          if (!d.rows.length) { out.appendChild(h('div.card', emptyState('아직 기록이 없어요.'))); return; }
-          var card = h('div.card');
-          if (d.kind === 'adventure') {
-            card.appendChild(h('div.row.between', { style: 'margin-bottom:8px' }, h('h2.h2', '몬스터 사냥 모험 · 레벨 랭킹'), h('span.small.muted', d.rows.length + '명')));
-            card.appendChild(tbl(['순위', '닉네임 (반 번호 이름)', ['레벨', 'num'], '직업', ['지역', 'num'], ['맞힌 문제', 'num']], d.rows.map(function (r) { return h('tr', h('td', r.rank), h('td', r.label), h('td.num', h('b', 'Lv ' + r.lv)), h('td', r.job), h('td.num', r.region), h('td.num', comma(r.correct))); })));
+        load(out, function () { return api('admin.ranking.board', { gradeCode: rs.grade, gameGrade: rs.gameGrade }); }, function (d) {
+          var grid = h('div.rboards');
+          var box = function (title, sub, head, rows) {
+            var list = h('div.rbody');
+            if (!rows.length) list.appendChild(h('p.small.muted', { style: 'padding:12px' }, '아직 기록이 없어요.'));
+            rows.forEach(function (r) { list.appendChild(r); });
+            return h('section.card.rboard', h('div.rhead', h('b.ellipsis', { title: title }, title), h('span.small.muted', sub)), h('div.rrow.rth', head.map(function (x, i) { return h('span', { class: ['rk', 'nm', 'sc', 'sc'][i] }, x); })), list);
+          };
+          if (d.adventure) {
+            grid.appendChild(box('몬스터 사냥 모험 · 레벨', gradeName(d.gradeCode) + ' · ' + d.adventure.length + '명', ['순위', '닉네임', '레벨'], d.adventure.map(function (r) {
+              return h('div.rrow', h('span.rk' + (r.rank <= 3 ? '.top' : ''), r.rank), h('span.nm', h('span.ellipsis', r.nick), h('small', r.who + ' · ' + r.job + ' · ' + r.region + '지역')), h('span.sc', 'Lv ' + r.lv));
+            })));
           } else {
-            card.appendChild(h('div.row.between', { style: 'margin-bottom:8px' }, h('h2.h2', d.game.name + ' · ' + (d.period === 'season' ? seasonLabel(d.periodId) + ' 시즌' : d.periodId + '학년도')), h('span.small.muted', d.rows.length + '명')));
-            var hd = ['순위', '닉네임 (반 번호 이름)', ['기록', 'num']]; if (d.period === 'season') hd.push(['예상 보상', 'num']);
-            card.appendChild(tbl(hd, d.rows.map(function (r) { return h('tr', h('td', r.rank), h('td', r.label), h('td.num', h('b', fmtScore(r.score, d.game.scoreType))), d.period === 'season' ? h('td.num', r.reward ? '+' + comma(r.reward) + ' P' : '') : null); })));
+            if (!d.boards.length) { out.appendChild(h('div.card', emptyState(gradeName(d.gameGrade) + ' 게임 중 랭킹이 있는 공개 게임이 없어요.'))); return; }
+            d.boards.forEach(function (b) {
+              grid.appendChild(box(b.unitOrder + '. ' + b.name, (b.season ? '🏆 ' + seasonLabel(b.periodId) + ' 시즌' : b.periodId + '학년도') + ' · ' + b.rows.length + '명', ['순위', '닉네임', '기록'], b.rows.map(function (r) {
+                return h('div.rrow', h('span.rk' + (r.rank <= 3 ? '.top' : ''), r.rank), h('span.nm', h('span.ellipsis', r.nick), h('small', r.who)), h('span.sc', fmtScore(r.score, b.scoreType)));
+              })));
+            });
           }
-          out.appendChild(card);
+          out.appendChild(grid);
+          out.appendChild(h('p.small.muted', d.adventure ? '레벨이 같으면 경험치가 많은 학생이 앞이에요. 칸 안에서 스크롤하면 아래 순위까지 볼 수 있어요.' : '이번 달 시즌 게임(🏆)은 이번 시즌 순위, 나머지는 올해 순위예요. 칸 안에서 스크롤하면 아래 순위까지 볼 수 있어요.'));
         });
       };
-      run();
+      drawCtl(); run();
     } else if (tab === 'games') {
       body.appendChild(seg([['this', '이번 달'], ['next', '다음 달']], month, function (v) { month = v; draw(); }));
       var box = h('div.mt12'); body.appendChild(box);
@@ -5503,8 +5539,13 @@ function cmPing(force) {
     cmApply(d && d.cm);
   }).catch(function () { }).then(function () { CM.busy = false; });
 }
-function cmNarrow() {   // 창이 화면의 70%보다 좁으면 화면 분할(또는 작은 창)로 봐요. 휴대폰은 빼요
-  return screen.width >= 900 && window.innerWidth < screen.width * 0.7;
+function cmNarrow() {   // 창이 화면 폭의 70%보다 좁으면 화면 분할(또는 작은 창)로 봐요. 휴대폰은 빼요
+  var sw = screen.width, sh = screen.height, small = Math.min(sw, sh), big = Math.max(sw, sh);
+  if (small < 600) return false;   // 휴대폰
+  // 아이패드는 기기를 돌려도 screen 값이 그대로라서, 기기 방향을 따로 확인해 지금 화면 폭을 구해요
+  var o = (screen.orientation && screen.orientation.type) || '', land = o ? o.indexOf('landscape') === 0 : (typeof window.orientation === 'number' ? Math.abs(window.orientation) === 90 : sw >= sh);
+  var full = land ? big : small;
+  return window.innerWidth < full * 0.7;
 }
 function cmCover() {   // 수업 자료만 모드에서 화면을 나눠 쓰면 화면을 덮어요
   var need = CM.info && CM.info.mode === 'lesson' && cmIsStudent() && cmNarrow(), el = document.getElementById('cmcover');
