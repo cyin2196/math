@@ -166,6 +166,20 @@
   .abagb b{font-size:.8em;margin-left:.15em}
   .abagb i{position:absolute;right:-.3em;bottom:-.45em;font-style:normal;font-size:.62em;font-weight:900;background:#FDE047;color:#1E293B;border-radius:.3em;padding:0 .25em}
   .abagb.empty{opacity:.5}
+  .apv{width:13em;height:12.4em}
+  .acard.jobs{width:min(98%,50em)}
+  .ajobs{display:grid;grid-template-columns:repeat(4,1fr);gap:.6em;margin-top:.6em}
+  @media (max-width:640px){.ajobs{grid-template-columns:repeat(2,1fr)}}
+  .ajob{display:flex;flex-direction:column;align-items:center;gap:.25em;padding:.6em .5em;border-radius:.9em;border:2px solid #E2E8F0;background:#F8FAFC;cursor:pointer;font-family:inherit;text-align:center}
+  .ajob:hover{border-color:#A78BFA}
+  .ajob.on{border-color:#7C3AED;background:#F5F3FF}
+  .ajob:disabled{cursor:default}
+  .ajpv{width:7.5em;height:7.2em}
+  .ajob b{font-size:1em;color:#1E293B}
+  .ajob em{font-style:normal;font-size:.78em;font-weight:800;color:#7C3AED;background:#EDE9FE;border-radius:.4em;padding:0 .4em}
+  .ajob{font-size:15px;color:#334155}
+  .ajob .asmall{font-size:.8em;line-height:1.35}
+  .ajpv{width:8.5em;height:8.1em}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -194,8 +208,14 @@ var CHAR = (function () {
     ['tee', 'outfit', '기본 티셔츠', 0], ['uniform', 'outfit', '교복', 200], ['hoodie', 'outfit', '후드티', 250], ['hanbok', 'outfit', '한복', 450], ['pirate', 'outfit', '해적 옷', 400], ['knight', 'outfit', '기사 갑옷', 650], ['wizard', 'outfit', '마법사 로브', 650],
     ['none', 'hat', '안 쓰기', 0], ['cap', 'hat', '야구 모자', 150], ['ribbon', 'hat', '큰 리본', 150], ['cat', 'hat', '고양이 귀', 250], ['helmet', 'hat', '기사 투구', 400], ['wizhat', 'hat', '마법사 모자', 350], ['crown', 'hat', '왕관', 900],
     ['nocape', 'cape', '안 두르기', 0], ['red', 'cape', '빨간 망토', 0], ['starcape', 'cape', '별 망토', 400], ['bat', 'cape', '박쥐 날개', 700], ['angel', 'cape', '천사 날개', 900],
-    ['staff', 'weapon', '나무 지팡이', 0], ['pencil', 'weapon', '연필 검', 200], ['ruler', 'weapon', '자 검', 300], ['hammer', 'weapon', '뿅망치', 350], ['compass', 'weapon', '컴퍼스 창', 450], ['starwand', 'weapon', '별 지팡이', 600]
+    ['wsword', 'weapon', '나무 검', 0], ['pencil', 'weapon', '연필 검', 200], ['ruler', 'weapon', '자 검', 300], ['hammer', 'weapon', '뿅망치', 350],
+    ['staff', 'weapon', '나무 지팡이', 0], ['compass', 'weapon', '컴퍼스 지팡이', 450], ['starwand', 'weapon', '별 지팡이', 600],
+    ['wbow', 'weapon', '나무 활', 0], ['protbow', 'weapon', '각도기 활', 400], ['starbow', 'weapon', '별빛 활', 600],
+    ['wdagger', 'weapon', '나무 단검', 0], ['triruler', 'weapon', '삼각자 단검', 350], ['shuriken', 'weapon', '표창', 500]
   ];
+  // 직업과 무기: 전직하면 자기 직업 무기만 들 수 있어요 (초보자는 모두)
+  var JOBS = [['warrior', '전사', '⚔️', '최대 하트 +2', 'wsword'], ['mage', '마법사', '🔮', '치명타 시간 +3초', 'staff'], ['archer', '궁수', '🏹', '멀리서도 공격 (공격 거리 1.6배)', 'wbow'], ['thief', '도적', '🗡️', '골드 +25%', 'wdagger']];
+  var WJOB = { wsword: 'warrior', pencil: 'warrior', ruler: 'warrior', hammer: 'warrior', staff: 'mage', compass: 'mage', starwand: 'mage', wbow: 'archer', protbow: 'archer', starbow: 'archer', wdagger: 'thief', triruler: 'thief', shuriken: 'thief' };
   var DEFAULT = { skin: 's1', face: 'basic', hair: 'short', hairColor: HAIR_COLORS[0], outfit: 'tee', color: TEE_COLORS[0], hat: 'none', cape: 'red', weapon: 'staff' };
   function norm(l) {   // 예전 저장 형식도 받아요
     l = l || {}; var o = {};
@@ -256,6 +276,13 @@ var CHAR = (function () {
       case 'hammer': return '<rect x="-2" y="-30" width="4" height="40" rx="2" fill="#F8FAFC" stroke="' + OL + '" stroke-width="1"/><path d="M-2 -24 l4 0 M-2 -16 l4 0 M-2 -8 l4 0 M-2 0 l4 0" stroke="#EF4444" stroke-width="2.4"/><rect x="-12" y="-42" width="24" height="13" rx="6" fill="#EF4444" stroke="' + OL + '" stroke-width="1.2"/><rect x="-12" y="-38" width="3" height="5" fill="#FDE047"/><rect x="9" y="-38" width="3" height="5" fill="#FDE047"/>';
       case 'compass': return '<rect x="-1.8" y="-28" width="3.6" height="40" rx="1.5" fill="#94A3B8" stroke="' + OL + '" stroke-width="1"/><path d="M0 -40 L-7 -18 M0 -40 L6 -19" stroke="#64748B" stroke-width="2.6" stroke-linecap="round"/><path d="M-7 -18 L-8 -14" stroke="#111827" stroke-width="2"/><rect x="4.6" y="-21" width="3" height="5" fill="#FACC15"/><circle cx="0" cy="-41" r="3.4" fill="#FDE047" stroke="' + OL + '" stroke-width="1"/>';
       case 'starwand': return '<rect x="-1.8" y="-30" width="3.6" height="40" rx="1.8" fill="#F9A8D4" stroke="' + OL + '" stroke-width="1"/><path d="M0 -48 L3 -40 L11 -39.5 L5 -34.5 L7 -26.5 L0 -31 L-7 -26.5 L-5 -34.5 L-11 -39.5 L-3 -40 Z" fill="#FDE047" stroke="#CA8A04" stroke-width="1.3"/><circle cx="-2.5" cy="-38" r="1.3" fill="#FFFFFF"/>';
+      case 'wsword': return '<path d="M-3 -4 L3 -4 L3 -36 L0 -41 L-3 -36 Z" fill="#D6A56A" stroke="' + OL + '" stroke-width="1.1"/><path d="M0 -36 L0 -6" stroke="#B07D44" stroke-width="1"/><rect x="-7.5" y="-4" width="15" height="3.4" rx="1.6" fill="#78350F"/><rect x="-2" y="-.6" width="4" height="9" rx="1.5" fill="#92400E"/>';
+      case 'wbow': return '<path d="M-1 -25 Q15 0 -1 25" stroke="#92400E" stroke-width="3.4" fill="none" stroke-linecap="round"/><path d="M-1 -25 L-1 25" stroke="#F8FAFC" stroke-width=".9"/><rect x="-2" y="-4" width="5" height="8" rx="2" fill="#78350F"/>';
+      case 'protbow': return '<path d="M-1 -25 A25 25 0 0 1 -1 25" stroke="#38BDF8" stroke-width="4" fill="rgba(186,230,253,.35)"/>' + [-60, -30, 0, 30, 60].map(function (a) { var r = a * Math.PI / 180; return '<path d="M' + (-1 + 21 * Math.cos(r)).toFixed(1) + ' ' + (21 * Math.sin(r)).toFixed(1) + ' L' + (-1 + 25 * Math.cos(r)).toFixed(1) + ' ' + (25 * Math.sin(r)).toFixed(1) + '" stroke="#0369A1" stroke-width="1"/>'; }).join('') + '<path d="M-1 -25 L-1 25" stroke="#F8FAFC" stroke-width=".9"/>';
+      case 'starbow': return '<path d="M-1 -25 Q16 0 -1 25" stroke="#7C3AED" stroke-width="3.4" fill="none" stroke-linecap="round"/><path d="M-1 -25 L-1 25" stroke="#FDE047" stroke-width="1"/><path d="M8 -6 l1.6 3.2 3.4 .4 -2.5 2.3 .7 3.4 -3.2-1.8 -3.2 1.8 .7-3.4 -2.5-2.3 3.4-.4z" fill="#FDE047" stroke="#CA8A04" stroke-width=".8"/>';
+      case 'wdagger': return '<path d="M-2.6 -4 L2.6 -4 L0 -24 Z" fill="#E5E7EB" stroke="' + OL + '" stroke-width="1"/><rect x="-6" y="-4.5" width="12" height="3" rx="1.4" fill="#78350F"/><rect x="-1.8" y="-1.5" width="3.6" height="8" rx="1.4" fill="#92400E"/>';
+      case 'triruler': return '<path d="M-3 -3 L5 -3 L-3 -30 Z" fill="rgba(125,211,252,.75)" stroke="#0369A1" stroke-width="1.2"/><circle cx="-.4" cy="-10" r="1.6" fill="#FFFFFF" stroke="#0369A1" stroke-width=".8"/><rect x="-5" y="-3.5" width="11" height="3" rx="1.4" fill="#0F172A"/><rect x="-1.8" y="-.5" width="3.6" height="8" rx="1.4" fill="#334155"/>';
+      case 'shuriken': return '<g transform="translate(0 -12)"><path d="M0 -10 L2.6 -2.6 L10 0 L2.6 2.6 L0 10 L-2.6 2.6 L-10 0 L-2.6 -2.6 Z" fill="#94A3B8" stroke="#334155" stroke-width="1.2"/><circle r="2.2" fill="#334155"/></g><rect x="-1.6" y="-2" width="3.2" height="7" rx="1.4" fill="#475569"/>';
       default: return '<rect x="-2" y="-34" width="4" height="46" rx="2" fill="#92400E" stroke="' + OL + '" stroke-width="1"/><path d="M-2 -30 Q-6 -34 -3 -38 M2 -30 Q6 -34 3 -38" stroke="#92400E" stroke-width="1.8" fill="none"/><circle cx="0" cy="-38" r="6" fill="#A78BFA" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="-2" cy="-40" r="1.6" fill="#FFFFFF" opacity=".8"/>';
     }
   }
@@ -364,7 +391,8 @@ var CHAR = (function () {
       '<path d="M20 33 C20 17 30 11 42 11 C55 11 65 18 65 33 C65 46 59 55 46 56 C33 57 20 49 20 33 Z" fill="' + sk + '" stroke="' + OL + '" stroke-width="1.4"/>' +
       (hr.ear ? '<ellipse cx="23" cy="38" rx="3.6" ry="5" fill="' + sk + '" stroke="' + OL + '" stroke-width="1.2"/><path d="M23 35.5 Q21.5 38 23.4 40.5" stroke="' + OL + '" stroke-width=".9" fill="none"/>' : '') +
       face(l.face, sk) + hr.front + hat(l.hat, false);
-    var wpn = G('rotate(' + P.w + ')', weapon(l.weapon));
+    var wa = /bow$/.test(l.weapon) ? (pose === 'k' ? 0 : P.w - 18) : P.w;   // 활은 세워서 앞으로 겨눠요
+    var wpn = G('rotate(' + wa + ')', weapon(l.weapon));
     return '<ellipse cx="42" cy="106" rx="19" ry="3.6" fill="rgba(0,0,0,.22)"/>' +
       capeFront(l.cape) + o.back + hr.back +
       arm(34, 62, P.ba, o, sk) +
@@ -396,10 +424,10 @@ var CHAR = (function () {
   function svg(look, pose) {
     var l = norm(look);
     var body = (pose === 'ba' || pose === 'bb') ? rear(l, pose) : front(l, pose || 's');
-    return '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="124" viewBox="-10 -14 100 124">' + body + '</svg>';
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="130" height="124" viewBox="-10 -14 130 124">' + body + '</svg>';
   }
   function item(id) { return ITEMS.filter(function (x) { return x[0] === id; })[0]; }
-  return { svg: svg, norm: norm, SKINS: SKINS, FACES: FACES, HAIRS: HAIRS, HAIR_COLORS: HAIR_COLORS, TEE_COLORS: TEE_COLORS, ITEMS: ITEMS, item: item, DEFAULT: DEFAULT };
+  return { svg: svg, norm: norm, JOBS: JOBS, WJOB: WJOB, SKINS: SKINS, FACES: FACES, HAIRS: HAIRS, HAIR_COLORS: HAIR_COLORS, TEE_COLORS: TEE_COLORS, ITEMS: ITEMS, item: item, DEFAULT: DEFAULT };
 })();
 /* ==================== 몬스터 사냥 모험: 문제 만들기 ====================
  * Q.make(unitKey, tier) → { html, opts:[html…], ans: 정답 번호, text }
@@ -768,7 +796,16 @@ function E(L) { return 10 + 2 * (L - 1); }
 function need(L) { var w = ((L - 1) % 10) + 1; return Math.round((10 + (w - 1) * 30 / 9) * E(L)); }   // 1→2: 10문제 … 9→10: 40문제
 function hitsFor(d) { return d <= 0 ? 1 : d <= 2 ? 2 : d <= 4 ? 3 : d <= 6 ? 4 : d <= 8 ? 5 : 6; }
 function multFor(d) { return d <= -3 ? 0.3 : d <= 0 ? 1 : d <= 2 ? 1.6 : d <= 4 ? 2.4 : d <= 6 ? 3.3 : 4.5; }
-function maxHearts() { return Math.min(MAX_HEARTS, 4 + S.lv); }
+var JOB_INFO = {
+  warrior: { desc: '가까이에서 검으로 베어요. 튼튼해서 하트가 2개 더 많아요.', shot: 'slash', range: 1 },
+  mage: { desc: '마법 구슬을 날려요. 빨리 맞히면 터지는 치명타 시간이 3초 더 길어요.', shot: 'orb', range: 1 },
+  archer: { desc: '화살을 쏴요. 더 멀리 있는 몬스터와도 싸움을 시작할 수 있어요.', shot: 'arrow', range: 1.6 },
+  thief: { desc: '표창을 던져요. 몬스터를 물리치면 골드를 25% 더 얻어요.', shot: 'star', range: 1 }
+};
+function jobRow(id) { return CHAR.JOBS.filter(function (j) { return j[0] === id; })[0]; }
+function jobName() { var j = jobRow(S.job); return j ? j[1] : '초보자'; }
+function weaponOk(w) { return !S.job || CHAR.WJOB[w] === S.job; }
+function maxHearts() { return Math.min(MAX_HEARTS, 4 + S.lv) + (S.job === 'warrior' ? 2 : 0); }
 function dayRoll() { var t = todayKST(); if (S.day !== t) { S.day = t; S.dayCorrect = 0; S.tiredShown = false; } }
 function tiredHere() { dayRoll(); var reg = REGS[W.gi]; return !isPastGrade(reg) && S.dayCorrect >= DAY_CAP; }
 function gainExp(base) {
@@ -778,7 +815,7 @@ function gainExp(base) {
   if (S.lv >= capLv()) {   // 최고 레벨: 1레벨 분량까지만 보관, 넘치면 골드로
     var keep = need(S.lv); if (S.exp > keep) { var over = S.exp - keep; S.exp = keep; S.gold += Math.floor(over / 5); }
   }
-  if (ups) { S.hp = maxHearts(); fx({ kind: 'lvup', t: 0, life: 1.8 }); burst(W.hero.x, W.hero.y - 40, '#FDE047', 30); toast('레벨 업! Lv ' + S.lv + (S.lv >= capLv() ? ' · 이 지역 최고 레벨이에요! 보스에 도전해 보세요' : '')); }
+  if (ups) { S.hp = maxHearts(); fx({ kind: 'lvup', t: 0, life: 1.8 }); burst(W.hero.x, W.hero.y - 40, '#FDE047', 30); toast('레벨 업! Lv ' + S.lv + (S.lv >= capLv() ? ' · 이 지역 최고 레벨이에요! 보스에 도전해 보세요' : '') + (!S.job && S.lv >= 10 && S.lv - ups < 10 ? ' · 마을 촌장님께 가면 직업을 고를 수 있어요!' : '')); }
   return { got: got, tired: mult < 1 };
 }
 
@@ -828,7 +865,7 @@ var POSES = ['s', 'a', 'b', 'j', 'k', 'ba', 'bb'];
 function loadLook(l) {   // 서기·걷기·점프·공격·뒷모습을 한 번에 그려 둬요
   var k = lookKey(l); if (IMG.look[k]) return Promise.resolve(IMG.look[k]);
   return Promise.all(POSES.map(function (p) { return svgImg(CHAR.svg(l, p)); })).then(function (ims) {
-    POSES.forEach(function (p, i) { IMG.look[k + '#' + p] = raster(ims[i], 100, 124, 2.2); });
+    POSES.forEach(function (p, i) { IMG.look[k + '#' + p] = raster(ims[i], 130, 124, 2.2); });
     IMG.look[k] = IMG.look[k + '#s']; return IMG.look[k];
   });
 }
@@ -1025,7 +1062,8 @@ function action() {
   var best = null, bd = 1e9;
   W.mobs.forEach(function (m) {
     if (m.dead) return; var b = mobBox(m), dx = b.x - H.x, dy = (b.y - b.h / 2) - (H.y - 34);
-    if (Math.abs(dy) > 80 || Math.abs(dx) > (m.boss ? 220 : 140) || dx * H.face < -40) return;
+    var rng = (m.boss ? 220 : 140) * (S.job === 'archer' ? 1.6 : 1);
+    if (Math.abs(dy) > 80 || Math.abs(dx) > rng || dx * H.face < -40) return;
     var d = Math.abs(dx) + Math.abs(dy) * 0.5; if (d < bd) { bd = d; best = m; }
   });
   if (!best) { fx({ kind: 'swing', x: H.x + H.face * 40, y: H.y - 34, face: H.face, t: 0, life: 0.25 }); return; }
@@ -1040,7 +1078,12 @@ function useObj(o) {
   else if (o.kind === 'forge') openWardrobe('weapon');
   else if (o.kind === 'potion') openPotionShop();
   else if (o.kind === 'board') showDialog('퀘스트 게시판', '마을 사람들의 부탁을 들어주는 곳이에요. 곧 열려요!', [['알겠어요']]);
-  else if (o.kind === 'elder') showDialog('촌장님', c.town + '에 온 걸 환영한단다! 오른쪽 문으로 나가면 사냥터 1이야. 사냥터 3 끝에는 보스방이 있지. Lv ' + capLv() + '이 되면 문이 열린단다.', [['고마워요']]);
+  else if (o.kind === 'elder') {
+    var hi = c.town + '에 온 걸 환영한단다! 오른쪽 문으로 나가면 사냥터 1이야. 사냥터 3 끝에는 보스방이 있지. Lv ' + capLv() + '이 되면 문이 열린단다.';
+    if (!S.job && S.lv >= 10) showDialog('촌장님', hi + ' 그리고… 이제 Lv 10이 넘었구나! 직업을 고를 때가 됐어.', [['직업 고르기', function () { setTimeout(function () { openJobs(); }, 0); }], ['나중에']]);
+    else if (!S.job) showDialog('촌장님', hi + ' Lv 10이 되면 나에게 오렴. 전사·마법사·궁수·도적 중에서 직업을 고를 수 있단다.', [['고마워요']]);
+    else showDialog('촌장님', hi + ' 지금 직업은 ' + jobName() + '이구나. 300골드를 내면 다른 직업으로 바꿀 수도 있단다.', [['고마워요'], ['직업 바꾸기', function () { setTimeout(function () { openJobs(); }, 0); }]]);
+  }
 }
 function tryBossDoor() {
   var key = W.reg.key;
@@ -1064,7 +1107,7 @@ function startBattle(m) {
 function nextQuestion() {
   var m = B.m, tier = tierFor(m);
   if (m.boss) tier = [2, 2, 3, 3, 3, 3][6 - B.hp] || 3;
-  B.q = Q.make(W.reg.key, tier); B.tier = tier; B.t0 = performance.now(); B.lim = [20, 30, 40, 50][tier]; B.crit = m.boss || m.dummy ? 0 : [0, 6, 10, 14][tier]; B.done = false; B.gone = {};
+  B.q = Q.make(W.reg.key, tier); B.tier = tier; B.t0 = performance.now(); B.lim = [20, 30, 40, 50][tier]; B.crit = m.boss || m.dummy ? 0 : [0, 6, 10, 14][tier] + (S.job === 'mage' && tier > 0 ? 3 : 0); B.done = false; B.gone = {};
   var b = ui.battle;
   b.who.textContent = (m.boss ? '👑 ' : '') + m.name + ' Lv ' + m.lv;
   b.hp.textContent = '';
@@ -1098,7 +1141,7 @@ function answer(k) {
       if (!isPastGrade(reg) && S.dayCorrect === DAY_CAP && !S.tiredShown) { S.tiredShown = true; toast('오늘은 많이 싸워서 지쳤어요. 경험치가 30%만 들어와요. 내일 오면 다시 100%!'); }
     }
     var H = W.hero, mb = mobBox(m); H.cast = 0.4;
-    W.shots.push({ x: H.x + H.face * 20, y: H.y - 44, tx: mb.x, ty: mb.y - mb.h / 2, t: 0, life: 0.3 });
+    W.shots.push({ x: H.x + H.face * 20, y: H.y - 44, tx: mb.x, ty: mb.y - mb.h / 2, t: 0, life: 0.3, kind: S.job ? JOB_INFO[S.job].shot : 'orb' });
     if (crit) fx({ kind: 'crit', x: mb.x, y: mb.y - mb.h - 20, t: 0, life: 1 });
     B.hp = Math.max(0, B.hp - dmg); m.hp = B.hp;
     ui.battle.msg.textContent = crit ? '치명타! 2칸' : '맞았어요!';
@@ -1132,6 +1175,7 @@ function defeat(m) {
   m.dead = 0.01; W.shake = m.boss ? 0.8 : 0.4;
   burst(b.x, b.y - b.h / 2, '#FDE047', m.boss ? 30 : 18);
   var gold = m.boss ? 50 : 2 + Math.max(1, Math.round(m.lv / 3));
+  if (S.job === 'thief') gold = Math.round(gold * 1.25);
   for (var i = 0; i < (m.boss ? 12 : 4); i++) fx({ kind: 'coin', x: b.x, y: b.y - 20, vx: (Math.random() - 0.5) * 240, vy: -260 - Math.random() * 160, t: 0, life: 1.3, gy: m.y });
   S.gold += gold;
   if (m.boss) {
@@ -1176,7 +1220,7 @@ function render() {
   if (W.area === 'town') drawTown();
   W.mobs.forEach(drawMob);
   drawLook(S.look, W.hero.x, W.hero.y, 72, W.hero.face, W.hero);
-  W.shots.forEach(function (s) { var k = s.t / s.life, x = s.x + (s.tx - s.x) * k, y = s.y + (s.ty - s.y) * k - Math.sin(k * Math.PI) * 30; ctx.fillStyle = '#FDE047'; ctx.shadowColor = '#FACC15'; ctx.shadowBlur = 18; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fill(); ctx.shadowBlur = 0; });
+  W.shots.forEach(drawShot);
   W.fx.forEach(drawFx);
   if (W.area === 'f3' && W.hero.x > W.W - 320) hint(W.W - 145, W.G - 280, '⚔ 보스방 문');
   if (W.area === 'town') { var o = nearObj(); if (o && !B) hint(o.x, W.G - 250, '⚔ ' + (o.kind === 'sign' ? '세계 지도' : o.kind === 'portal' ? '사냥터 1로' : o.kind === 'wardrobe' ? '꾸미기 상점' : o.kind === 'forge' ? '무기 고르기' : o.kind === 'potion' ? '물약 사기' : '들어가기')); if (W.dummy && Math.abs(W.dummy.x - W.hero.x) < 90) hint(W.dummy.x, W.G - 130, '⚔ 연습하기'); }
@@ -1194,6 +1238,25 @@ function hint(x, y, t) {
   ctx.fillStyle = 'rgba(15,23,42,.8)'; rr(x - w / 2, y, w, 26, 8); ctx.fill(); ctx.fillStyle = '#FDE68A'; ctx.textAlign = 'center'; ctx.fillText(t, x, y + 18);
 }
 function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function drawShot(s) {   // 직업마다 공격 모습이 달라요
+  var k = s.t / s.life, x = s.x + (s.tx - s.x) * k, y = s.y + (s.ty - s.y) * k, dir = s.tx >= s.x ? 1 : -1;
+  ctx.save();
+  if (s.kind === 'arrow') {
+    ctx.translate(x, y); ctx.scale(dir, 1); ctx.strokeStyle = '#78350F'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-26, 0); ctx.lineTo(8, 0); ctx.stroke();
+    ctx.fillStyle = '#94A3B8'; ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(6, -5); ctx.lineTo(6, 5); ctx.fill();
+    ctx.fillStyle = '#F87171'; ctx.fillRect(-28, -4, 7, 3); ctx.fillRect(-28, 1, 7, 3);
+  } else if (s.kind === 'star') {
+    ctx.translate(x, y - Math.sin(k * Math.PI) * 14); ctx.rotate(k * 14); ctx.fillStyle = '#E2E8F0'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 2; ctx.beginPath();
+    for (var i = 0; i < 8; i++) { var r = i % 2 ? 4 : 13, a = i * Math.PI / 4; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (s.kind === 'slash') {
+    ctx.translate(s.tx, s.ty); ctx.scale(dir, 1); ctx.globalAlpha = 1 - k * 0.6; ctx.strokeStyle = '#FFFFFF'; ctx.shadowColor = '#FDE047'; ctx.shadowBlur = 16; ctx.lineWidth = 7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(-10, 0, 40, -1.9 + k * 0.6, -1.9 + k * 0.6 + 2.6 * Math.min(1, k * 2.2)); ctx.stroke();
+  } else {
+    y -= Math.sin(k * Math.PI) * 30; ctx.fillStyle = '#FDE047'; ctx.shadowColor = '#FACC15'; ctx.shadowBlur = 18; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
 function drawLook(look, x, y, h, face, H) {
   var pose = 's';
   if (H && H.rope) pose = Math.floor(H.walk / 2.2) % 2 ? 'bb' : 'ba';
@@ -1205,7 +1268,7 @@ function drawLook(look, x, y, h, face, H) {
   if (H && H.inv > 0 && Math.floor(H.inv * 12) % 2) return;
   var u = h / 110, bob = H && H.ground && Math.abs(H.vx) > 20 ? Math.abs(Math.sin(H.walk)) * -2 : 0;
   ctx.save(); ctx.translate(x, y + bob); ctx.scale(face, 1);
-  ctx.drawImage(im, -52 * u, -124 * u, 100 * u, 124 * u); ctx.restore();
+  ctx.drawImage(im, -52 * u, -124 * u, 130 * u, 124 * u); ctx.restore();
 }
 function drawTown() {
   var G = W.G;
@@ -1355,7 +1418,7 @@ function updateHud() {
   if (!S || !W) return;
   var mh = maxHearts(); ui.hearts.innerHTML = '';
   for (var i = 0; i < mh; i++) ui.hearts.appendChild(el('span', i < S.hp ? 'on' : '', '♥'));
-  ui.lv.textContent = 'Lv ' + S.lv + (S.lv >= capLv() ? ' (최고)' : '');
+  ui.lv.textContent = 'Lv ' + S.lv + (S.lv >= capLv() ? ' (최고)' : '') + ' · ' + jobName();
   ui.exp.style.width = Math.min(100, S.exp / need(S.lv) * 100) + '%';
   ui.gold.textContent = '💰 ' + fmt(S.gold);
   dayRoll();
@@ -1428,10 +1491,10 @@ function openWardrobe(tab) {   // 옷장(꾸미기 상점) · 대장간(무기)
   var first = tab === 'first', cur = CHAR.norm(S.look || CHAR.DEFAULT);
   if (first) tab = 'face';
   var card = el('div', 'acard look shop'); o.appendChild(card);
-  card.appendChild(el('h2', '', first ? '모험을 떠날 내 캐릭터를 꾸며요' : tab === 'weapon' ? '대장간 · 무기 고르기' : '옷장 · 꾸미기'));
+  card.appendChild(el('h2', '', first ? '모험을 떠날 내 캐릭터를 꾸며요' : tab === 'weapon' ? '대장간 · ' + jobName() + ' 무기' : '옷장 · 꾸미기'));
   var body = el('div', 'alook'); card.appendChild(body);
   var left = el('div', 'apvbox'); body.appendChild(left);
-  var pv = el('canvas', 'apv'); pv.width = 200; pv.height = 248; left.appendChild(pv);
+  var pv = el('canvas', 'apv'); pv.width = 260; pv.height = 248; left.appendChild(pv);
   left.appendChild(el('div', 'aname', D.name + ' · Lv ' + S.lv));
   var goldL = el('div', 'agoldl'); left.appendChild(goldL);
   var side = el('div', 'aside'); body.appendChild(side);
@@ -1440,7 +1503,7 @@ function openWardrobe(tab) {   // 옷장(꾸미기 상점) · 대장간(무기)
   var TABS = [['face', '얼굴'], ['hair', '머리'], ['outfit', '옷'], ['hat', '모자'], ['cape', '망토·날개'], ['weapon', '무기']];
   var poseI = 0;
   function draw() {
-    loadLook(cur).then(function () { var im = IMG.look[lookKey(cur) + '#' + ['s', 'k'][poseI]] || IMG.look[lookKey(cur)]; var c = pv.getContext('2d'); c.clearRect(0, 0, 200, 248); c.drawImage(im, 0, 0, 200, 248); });
+    loadLook(cur).then(function () { var im = IMG.look[lookKey(cur) + '#' + ['s', 'k'][poseI]] || IMG.look[lookKey(cur)]; var c = pv.getContext('2d'); c.clearRect(0, 0, 260, 248); c.drawImage(im, 0, 0, 260, 248); });
     var cost = costOf(); goldL.textContent = '💰 ' + fmt(S.gold) + (cost ? ' · 살 것 ' + fmt(cost) + 'G' : '');
     okBtn.textContent = cost ? (first ? '골드가 필요한 물건이 있어요' : '사고 입기 (' + fmt(cost) + 'G)') : (first ? '모험 시작' : '이걸로 할래요');
     okBtn.disabled = cost > S.gold || (first && cost > 0);
@@ -1467,9 +1530,9 @@ function openWardrobe(tab) {   // 옷장(꾸미기 상점) · 대장간(무기)
       var r3 = row('머리 모양'); CHAR.HAIRS.forEach(function (x) { choice(r3, x[1], cur.hair === x[0], function () { cur.hair = x[0]; }); });
       var r4 = row('머리색'); CHAR.HAIR_COLORS.forEach(function (x) { choice(r4, x, cur.hairColor === x, function () { cur.hairColor = x; }, true); });
     } else {
-      var title = { outfit: '옷', hat: '모자', cape: '망토 · 날개', weapon: '무기 (모양만 달라요. 실력은 문제 풀이로!)' }[t];
+      var title = { outfit: '옷', hat: '모자', cape: '망토 · 날개', weapon: S.job ? jobName() + ' 무기 (모양만 달라요. 실력은 문제 풀이로!)' : '무기 (초보자는 아무 무기나 들 수 있어요. Lv 10에 직업을 고르면 그 직업 무기만 들어요)' }[t];
       var r5 = row(title);
-      CHAR.ITEMS.filter(function (x) { return x[1] === t; }).forEach(function (x) {
+      CHAR.ITEMS.filter(function (x) { return x[1] === t && (t !== 'weapon' || weaponOk(x[0])); }).forEach(function (x) {
         if (first && x[3] > 0) return;
         choice(r5, x[2], cur[t] === x[0], function () { cur[t] = x[0]; }, false, owns(x[0]) ? 0 : x[3]);
       });
@@ -1495,6 +1558,32 @@ function openWardrobe(tab) {   // 옷장(꾸미기 상점) · 대장간(무기)
   show(tab);
 }
 var BAG = [['potS', '🧪', '작은 물약', 15, '하트 2개를 채워요', 'Q'], ['potL', '⚗️', '큰 물약', 50, '하트를 모두 채워요', 'W'], ['charm', '🛡️', '수호 부적', 30, '틀려도 하트가 줄지 않아요 (1번, 저절로 써져요)', '']];
+function openJobs() {   // 직업 고르기 (처음은 무료, 바꾸면 300G)
+  hideOverlay(); var o = ui.overlay; o.style.display = '';
+  var card = el('div', 'acard jobs'); o.appendChild(card);
+  var change = !!S.job, cost = change ? 300 : 0;
+  card.appendChild(el('h2', '', change ? '직업 바꾸기 (300골드)' : '직업을 골라요'));
+  card.appendChild(el('p', 'asmall', '직업마다 공격 모습과 특기가 달라요. 전투에서 이기는 힘은 문제를 맞히는 실력이라, 어느 직업이든 공평해요. 직업을 고르면 그 직업의 기본 무기를 받아요.'));
+  var grid = el('div', 'ajobs'); card.appendChild(grid);
+  CHAR.JOBS.forEach(function (j) {
+    var b = el('button', 'ajob' + (S.job === j[0] ? ' on' : '')); b.type = 'button';
+    var pv = el('canvas', 'ajpv'); pv.width = 130; pv.height = 124; b.appendChild(pv);
+    var lk = CHAR.norm(Object.assign({}, S.look, { weapon: j[4] }));
+    loadLook(lk).then(function () { var im = IMG.look[lookKey(lk) + '#k']; pv.getContext('2d').drawImage(im, 0, 0, 130, 124); });
+    b.appendChild(el('b', '', j[2] + ' ' + j[1])); b.appendChild(el('em', '', j[3])); b.appendChild(el('span', 'asmall', JOB_INFO[j[0]].desc));
+    b.disabled = S.job === j[0];
+    b.addEventListener('click', function () {
+      if (cost > S.gold) { toast('골드가 ' + (cost - S.gold) + 'G 모자라요'); return; }
+      showDialog(j[1] + '(으)로 할까요?', (change ? '300골드를 내고 ' : '') + j[1] + '이 되면 ' + j[3] + ' 특기가 생기고, 무기는 ' + CHAR.item(j[4])[2] + '을 받아요.' + (change ? ' 가지고 있던 다른 직업 무기는 그대로 남아요.' : ''), [[j[1] + ' 하기', function () {
+        S.gold -= cost; S.job = j[0]; S.look = CHAR.norm(Object.assign({}, S.look, { weapon: j[4] })); S.own[j[4]] = true; S.hp = Math.min(maxHearts(), S.hp + (j[0] === 'warrior' ? 2 : 0));
+        loadLook(S.look).then(function () { updateHud(); queueSave(true); fx({ kind: 'lvup', t: 0, life: 1.8 }); toast('이제 ' + j[1] + '이에요! 대장간에서 ' + j[1] + ' 무기를 살 수 있어요'); });
+      }], ['다시 고르기', function () { setTimeout(openJobs, 0); }]]);
+    });
+    grid.appendChild(b);
+  });
+  var bt = el('div', 'abtns'); card.appendChild(bt);
+  var no = el('button', 'aghost', '나중에'); no.type = 'button'; no.addEventListener('click', hideOverlay); bt.appendChild(no);
+}
 function openPotionShop() {
   hideOverlay(); var o = ui.overlay; o.style.display = '';
   var card = el('div', 'acard shop2'); o.appendChild(card);
@@ -1542,6 +1631,8 @@ function fixSave(x) {   // 예전 저장에 없던 칸을 채워요
   x.bosses = x.bosses || {}; x.unitStats = x.unitStats || {}; x.own = x.own || {};
   x.bag = x.bag || { potS: 0, potL: 0, charm: 0 }; ['potS', 'potL', 'charm'].forEach(function (k) { x.bag[k] = x.bag[k] || 0; });
   if (x.look) x.look = CHAR.norm(x.look);
+  x.job = x.job || '';
+  if (x.look && x.job && CHAR.WJOB[x.look.weapon] !== x.job) x.look.weapon = jobRow(x.job)[4];   // 직업에 맞지 않는 무기는 기본 무기로
   return x;
 }
 function start(payload) {
