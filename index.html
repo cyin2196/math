@@ -337,6 +337,10 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .lessonview.pseudo-full{z-index:100}
 /* 게임 끝: 문제별 기록을 볼 때 아래에 뜨는 작은 단추 줄 */
 .resbar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:8px;padding:8px;background:rgba(255,255,255,.96);border:1px solid var(--c-border);border-radius:14px;box-shadow:0 6px 20px rgba(15,23,42,.18);z-index:3;white-space:nowrap}
+/* 몬스터 사냥 모험 */
+.advholder{flex:1;min-height:0;display:flex;background:#0F172A}
+.advholder iframe{flex:1;width:100%;border:0;display:block}
+.advview .lessonhead{padding:6px 12px}
 
 </style>
 </head>
@@ -396,7 +400,8 @@ var SCHEMA = {
   Menus: ['menuId', 'labelKey', 'icon', 'route', 'order', 'visible'],
   Settings: ['key', 'value'],
   Transitions: ['transitionId', 'year', 'appliedAt', 'snapshot', 'status', 'summary', 'createdStudentIds', 'prevYear'],
-  AuditLog: ['at', 'adminId', 'action', 'target', 'before', 'after']
+  AuditLog: ['at', 'adminId', 'action', 'target', 'before', 'after'],
+  Adventure: ['studentId', 'data', 'level', 'region', 'totalCorrect', 'rev', 'updatedAt', 'createdAt']
 };
 
 /* 편집 가능한 문구 (14-2) */
@@ -413,6 +418,7 @@ var TEXT_DEFS = [
   ['reset.banner', '2월 말에 포인트가 초기화돼요. 그 전에 교환해 주세요.', 60, '초기화 안내 띠'],
   ['menu.games', '게임', 6, '메뉴 이름: 게임'],
   ['menu.lesson', '수업 자료', 6, '메뉴 이름: 수업 자료'],
+  ['menu.adventure', '모험', 6, '메뉴 이름: 몬스터 사냥 모험'],
   ['menu.tasks', '과제', 6, '메뉴 이름: 과제'],
   ['menu.attend', '출석', 6, '메뉴 이름: 출석'],
   ['menu.ranking', '랭킹', 6, '메뉴 이름: 랭킹'],
@@ -1174,6 +1180,34 @@ function createCore(A) {
       });
     }
     return out;
+  });
+
+  /* ----- 몬스터 사냥 모험: 진행 상황 저장 ----- */
+  def('adv.load', 'student', false, function () {
+    var st = C.student, save = null, units = {};
+    if (st.studentId !== 'PREVIEW') all('Adventure').forEach(function (r) { if (r.studentId === st.studentId) save = jparse(r.data, null); });
+    var us = all('Units').filter(function (u) { return B(u.visible); });
+    us.sort(function (a, b) { return N(a.order) - N(b.order); });
+    us.forEach(function (u) { (units[u.gradeCode] = units[u.gradeCode] || []).push({ order: units[u.gradeCode] ? units[u.gradeCode].length + 1 : 1, name: u.name, done: B(u.pointsEnabled) }); });
+    return { save: save, gradeCode: gcode(st), units: units, today: C.today, name: st.name, preview: st.studentId === 'PREVIEW' };
+  });
+  def('adv.save', 'swrite', true, function (p) {
+    var st = C.student, data = S(p.data);
+    if (data.length > 40000) fail('CONFLICT', '저장할 내용이 너무 커요.');
+    var obj = jparse(data, null);
+    if (!obj || typeof obj !== 'object' || !obj.v) fail('CONFLICT', '저장할 수 없는 내용이에요.');
+    var row = null; all('Adventure').forEach(function (r) { if (r.studentId === st.studentId) row = r; });
+    if (row) {
+      var prev = jparse(row.data, {}) || {};
+      if (N(obj.rev) <= N(row.rev)) return { stale: true, rev: N(row.rev), data: row.data };   // 다른 기기에서 더 새로 저장함
+      var gain = N(obj.totalCorrect) - N(prev.totalCorrect), since = (C.now.getTime() - tms(row.updatedAt)) / 1000;
+      if (gain > since / 1.5 + 30) fail('CONFLICT', '저장 내용을 확인할 수 없어요. 다시 들어와 주세요.');   // 너무 빨리 많이 맞힘 (조작 방지)
+      row.data = data; row.level = N(obj.lv); row.region = N(obj.reach); row.totalCorrect = N(obj.totalCorrect); row.rev = N(obj.rev); row.updatedAt = C.nowIso;
+      update('Adventure', row);
+    } else {
+      insert('Adventure', { studentId: st.studentId, data: data, level: N(obj.lv), region: N(obj.reach), totalCorrect: N(obj.totalCorrect), rev: N(obj.rev), updatedAt: C.nowIso, createdAt: C.nowIso });
+    }
+    return { rev: N(obj.rev), savedAt: C.nowIso };
   });
 
   /* ----- 학생: 게임 시작·결과 (7장, 8-2) ----- */
@@ -2615,7 +2649,7 @@ function initDemo() {
   if (!store.get('mlp.demo.db') || !(store.get('mlp.demo.db').Settings || []).length) demoCore.setup({ demo: true });
 }
 function resetDemo() { demoAdapter.reset(); demoCore.setup({ demo: true }); }
-var READ_ACTIONS = { 'batch': 1, 'admin.seasons.pending': 1, 'admin.dashboard': 1, 'public.config': 1, 'system.ping': 1, 'home.get': 1, 'games.list': 1, 'ranking.get': 1, 'ranking.archives': 1, 'records.get': 1, 'notices.list': 1, 'assignments.list': 1, 'assignments.get': 1, 'attendance.get': 1, 'points.get': 1, 'me.get': 1, 'admin.setupStatus': 1 };
+var READ_ACTIONS = { 'batch': 1, 'adv.load': 1, 'admin.seasons.pending': 1, 'admin.dashboard': 1, 'public.config': 1, 'system.ping': 1, 'home.get': 1, 'games.list': 1, 'ranking.get': 1, 'ranking.archives': 1, 'records.get': 1, 'notices.list': 1, 'assignments.list': 1, 'assignments.get': 1, 'attendance.get': 1, 'points.get': 1, 'me.get': 1, 'admin.setupStatus': 1 };
 function isWrite(action) { if (READ_ACTIONS[action]) return false; if (/^admin\./.test(action) && /\.(list|get|search|status|preview|history|backup|badges|loadDraft|printSlips|bulkPreview)$/.test(action)) return false; return true; }
 function ApiError(code, message, data) { this.code = code; this.message = message; this.data = data || null; }
 function rawCall(body, timeout) {
@@ -2777,6 +2811,7 @@ function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return
 function $(s, r) { return (r || document).querySelector(s); }
 
 var ICONS = {
+  sword: '<path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/>',
   cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5"/><path d="M12 12v9"/>',
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
   game: '<rect x="2.5" y="7" width="19" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="15.5" cy="11.5" r=".9"/><circle cx="18" cy="13.5" r=".9"/>',
@@ -2996,6 +3031,7 @@ function bands() {
 function menuList() {
   var ms = (state.pub && state.pub.menus && state.pub.menus.length) ? state.pub.menus : DEFAULT_MENUS.map(function (m) { return { menuId: m[0], labelKey: m[1], icon: m[2], route: m[3], order: m[4], visible: true }; });
   // '수업 자료' 메뉴: 서버 메뉴 목록에 없으면 게임 바로 다음에 붙여요
+  if (!ms.some(function (m) { return m.menuId === 'adventure'; })) ms = ms.concat([{ menuId: 'adventure', labelKey: 'menu.adventure', icon: 'sword', route: '#/adventure', order: 1.3, visible: true }]);
   if (!ms.some(function (m) { return m.menuId === 'lesson'; })) ms = ms.concat([{ menuId: 'lesson', labelKey: 'menu.lesson', icon: 'cube', route: '#/lesson', order: 1.5, visible: true }]);
   return ms.filter(function (m) { return m.visible; }).sort(function (a, b) { return a.order - b.order; });
 }
@@ -3906,7 +3942,7 @@ route('/play/:gameId', function (app, prm) {
 
 /* ===================== admin (관리자 화면) ===================== */
 var ADMIN_MENU = [
-  ['dash', '대시보드', '#/admin'], ['students', '학생 관리', '#/admin/students'], ['year', '학년도 관리', '#/admin/year'], ['content', '콘텐츠 관리', '#/admin/content'], ['lesson', '수업 자료', '#/admin/lesson'],
+  ['dash', '대시보드', '#/admin'], ['students', '학생 관리', '#/admin/students'], ['year', '학년도 관리', '#/admin/year'], ['content', '콘텐츠 관리', '#/admin/content'], ['lesson', '수업 자료', '#/admin/lesson'], ['adventure', '모험 미리보기', '#/adventure'],
   ['texts', '사이트 문구', '#/admin/texts'], ['notices', '공지 관리', '#/admin/notices'], ['seasons', '시즌·랭킹', '#/admin/seasons'], ['tasks', '과제·미션', '#/admin/tasks'],
   ['attendance', '출석 관리', '#/admin/attendance'], ['points', '포인트 관리', '#/admin/points'], ['settings', '설정', '#/admin/settings']
 ];
@@ -5128,6 +5164,61 @@ route('/lesson/:id', function (app, p) {
   box.appendChild(h('div.lessonhead', back, h('div.grow.ellipsis', h('b', x.name), h('span.small.muted', ' · ' + gradeName(x.grade) + ' ' + x.unit)), full));
   box.appendChild(h('iframe', { src: x.url, title: x.name, sandbox: 'allow-scripts allow-same-origin', allow: 'fullscreen' }));
   app.appendChild(box);
+}, { kind: 'lesson' });
+
+/* ===================== 몬스터 사냥 모험 (게임과 따로 이어지는 RPG) =====================
+ * games/adventure.html 을 화면 가득 띄우고, 저장은 이 화면이 서버에 대신 보내요.
+ */
+route('/adventure', function (app) {
+  var admin = state.session && state.session.role === 'admin';
+  var box = h('div.lessonview.advview'), frame = null, saveWaiters = [];
+  var back = h('button.btn.sm', { type: 'button', 'aria-label': '나가기' }, icon('back', 18), '나가기');
+  var full = h('button.btn.sm', { type: 'button' }, '⛶ 전체 화면');
+  box.appendChild(h('div.lessonhead', back, h('div.grow.ellipsis', h('b', '몬스터 사냥 모험'), h('span.small.muted', admin ? ' · 미리보기 (저장은 이 기기에만)' : '')), full));
+  var holder = h('div.advholder', h('p.muted', { style: 'padding:24px' }, '모험을 불러오는 중이에요…'));
+  box.appendChild(holder); app.appendChild(box);
+  full.addEventListener('click', function () {
+    var fs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fs) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    var rq = box.requestFullscreen || box.webkitRequestFullscreen;
+    if (rq) { try { var pr = rq.call(box); if (pr && pr.catch) pr.catch(function () { }); } catch (e) { } }
+  });
+  function leave() {
+    var target = admin ? '#/admin/content' : '#/';
+    if (!frame) { go(target); return; }
+    back.disabled = true; back.textContent = '저장 중…';
+    var done = false; function fin() { if (done) return; done = true; window.removeEventListener('message', onMsg); go(target); }
+    saveWaiters.push(fin); try { frame.contentWindow.postMessage({ type: 'adv-flush' }, '*'); } catch (e) { }
+    setTimeout(fin, 2500);   // 저장할 게 없거나 늦으면 그냥 나가요
+  }
+  back.addEventListener('click', leave);
+  var initData = null;
+  function onMsg(e) {
+    if (!frame || e.source !== frame.contentWindow || !e.data || typeof e.data !== 'object') return;
+    var m = e.data;
+    if (m.type === 'adv-ready' && initData) frame.contentWindow.postMessage({ type: 'adv-init', payload: initData }, '*');
+    else if (m.type === 'adv-save') {
+      if (admin) { frame.contentWindow.postMessage({ type: 'adv-saved', ok: true }, '*'); return; }
+      api('adv.save', { data: m.data, rev: m.rev }, { raw: true }).then(function (r) {
+        frame.contentWindow.postMessage({ type: 'adv-saved', ok: true, stale: !!(r && r.stale), data: r && r.stale ? r.data : null }, '*');
+        var w = saveWaiters.splice(0); w.forEach(function (f) { f(); });
+      }).catch(function (err) {
+        frame.contentWindow.postMessage({ type: 'adv-saved', ok: false, message: err && err.message }, '*');
+        var w = saveWaiters.splice(0); w.forEach(function (f) { f(); });
+      });
+    }
+  }
+  window.addEventListener('message', onMsg);
+  var cleanup = function () { window.removeEventListener('message', onMsg); window.removeEventListener('hashchange', cleanup); };
+  window.addEventListener('hashchange', cleanup);
+  api('adv.load', {}).then(function (d) {
+    initData = { save: d.save, gradeCode: d.gradeCode, units: d.units, today: d.today, name: d.name, preview: !!d.preview, saveAllowed: !admin && !d.preview };
+    holder.textContent = '';
+    frame = h('iframe', { src: 'games/adventure.html', title: '몬스터 사냥 모험', allow: 'fullscreen' });
+    holder.appendChild(frame);
+  }).catch(function (e) {
+    holder.textContent = ''; holder.appendChild(h('p.muted', { style: 'padding:24px' }, (e && e.message) || '불러오지 못했어요. 잠시 뒤 다시 들어와 주세요.'));
+  });
 }, { kind: 'lesson' });
 
 /* ===================== 시작 ===================== */
