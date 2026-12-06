@@ -371,6 +371,9 @@ details.cmhist summary{cursor:pointer;font-size:14px}
 .rrow .nm{flex:1;min-width:0;display:flex;flex-direction:column}
 .rrow .nm small{font-size:11px;color:var(--c-text-2,#64748B);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rrow .sc{flex:none;font-weight:700;text-align:right}
+.rrow.me{background:var(--c-primary-tint);font-weight:700;border-radius:6px}
+a.rhead{text-decoration:none;color:inherit}
+a.rhead:hover b{color:var(--c-primary)}
 
 </style>
 </head>
@@ -1443,6 +1446,18 @@ function createCore(A) {
     list.sort(function (a, b) { return gradeOrd(a.gradeCode) - gradeOrd(b.gradeCode) || a.unitOrder - b.unitOrder || (a.name < b.name ? -1 : 1); });
     return list;
   }
+  def('ranking.board', 'student', false, function (p) {   // 여러 게임 순위를 한 번에: 칸마다 1~10위 + 내 순위
+    var st = C.student, my = gcode(st), sid = seasonIdOf(C.today), yr = String(acadYear(C.today)), games = rankableGames(st);
+    var grades = []; games.forEach(function (g) { if (grades.indexOf(g.gradeCode) < 0) grades.push(g.gradeCode); });
+    var gg = grades.indexOf(S(p.gameGrade)) >= 0 ? S(p.gameGrade) : (grades.indexOf(my) >= 0 ? my : grades[grades.length - 1] || my);
+    var classNum = p.scope === 'class' && st.studentId !== 'PREVIEW' ? st.class : null, season = sid ? seasonGamesFor(sid, my) : [];
+    var boards = games.filter(function (g) { return g.gradeCode === gg; }).map(function (g) {
+      var isS = season.indexOf(g.gameId) >= 0, list = rankList(g.gameId, isS ? 'season' : 'year', isS ? sid : yr, my, classNum, true), me = null;
+      var rows = list.map(function (r) { var isMe = r.studentId === st.studentId; if (isMe) me = { rank: r.rank, score: r.score }; return { rank: r.rank, nickname: nickDisplay(r.student), score: r.score, isMe: isMe }; });
+      return { gameId: g.gameId, name: g.name, unitOrder: g.unitOrder, scoreType: g.scoreType, season: isS, periodId: isS ? sid : yr, rows: rows.slice(0, 10), me: me, total: rows.length };
+    });
+    return { myGrade: my, gameGrade: gg, grades: grades, scope: classNum ? 'class' : 'grade', boards: boards };
+  });
   def('ranking.get', 'student', false, function (p) {
     var st = C.student, games = rankableGames(st), sid = seasonIdOf(C.today), my = gcode(st);
     var seasonGameIds = sid ? seasonGamesFor(sid, my) : [];
@@ -1455,7 +1470,7 @@ function createCore(A) {
     var period = p.period === 'auto' ? (isSeasonGame ? 'season' : 'year') : p.period === 'season' ? 'season' : 'year';   // auto: 시즌 게임이면 이번 시즌, 아니면 올해
     var periodId = trim(p.periodId) || (period === 'season' ? sid : String(acadYear(C.today)));
     var isCurrent = period === 'season' ? periodId === sid : periodId === String(acadYear(C.today));
-    var grade = trim(p.gradeCode) || my, classNum = (p.scope === 'class' && grade === my) ? st.class : null;
+    var grade = my, classNum = p.scope === 'class' ? st.class : null;   // 학생은 자기 학년 순위만 봐요
     var list = rankList(gameId, period, periodId, grade, classNum, isCurrent);
     var approved = {};
     if (period === 'season' && !isCurrent) all('SeasonResults').forEach(function (r) { if (r.seasonId === periodId && r.gameId === gameId && r.gradeCode === grade && r.status === 'approved') approved[r.studentId] = N(r.points); });
@@ -3595,8 +3610,37 @@ function advRankingScreen(app) {
   }
   draw();
 }
+function rankBoardScreen(app) {   // 게임마다 작은 칸: 1~10위 + 내 순위, 칸을 누르면 자세히
+  var page = shell(app, { active: 'ranking', back: true, title: txv('menu.ranking') });
+  page.appendChild(pageTitle(txv('menu.ranking'))); rankTabs(page, 'game');
+  var rb = state.rankBoard || (state.rankBoard = { gameGrade: '', scope: 'grade' });
+  var ctl = h('div.card.row.wrap', { style: 'gap:16px;align-items:flex-end' }), out = h('div.mt12');
+  page.appendChild(ctl); page.appendChild(out);
+  function run() {
+    load(out, function () { return api('ranking.board', { gameGrade: rb.gameGrade, scope: rb.scope }); }, function (d) {
+      rb.gameGrade = d.gameGrade; clear(ctl);
+      if (d.grades.length > 1) ctl.appendChild(h('div.field', h('span.label', '게임'), seg(d.grades.map(function (g) { return [g, gradeName(g) + ' 게임']; }), d.gameGrade, function (v) { rb.gameGrade = v; run(); })));
+      ctl.appendChild(h('div.field', h('span.label', '순위 범위'), seg([['grade', gradeName(d.myGrade) + ' 전체'], ['class', '우리 반']], d.scope, function (v) { rb.scope = v; run(); })));
+      if (!d.boards.length) { out.appendChild(h('div.card', emptyState(t('R-02')))); return; }
+      var grid = h('div.rboards');
+      d.boards.forEach(function (b) {
+        var list = h('div.rbody');
+        if (!b.rows.length) list.appendChild(h('p.small.muted', { style: 'padding:12px' }, '아직 기록이 없어요. 첫 1위가 되어 보세요!'));
+        b.rows.forEach(function (r) { list.appendChild(h('div.rrow' + (r.isMe ? '.me' : ''), h('span.rk' + (r.rank <= 3 ? '.top' : ''), r.rank), h('span.nm', h('span.ellipsis', r.isMe ? r.nickname + ' (나)' : r.nickname)), h('span.sc', fmtScore(r.score, b.scoreType)))); });
+        if (b.rows.length && !b.rows.some(function (r) { return r.isMe; })) list.appendChild(h('div.rrow.me', h('span.rk', b.me ? b.me.rank : '—'), h('span.nm', b.me ? '나' : '아직 내 기록이 없어요'), h('span.sc', b.me ? fmtScore(b.me.score, b.scoreType) : '')));
+        grid.appendChild(h('section.card.rboard',
+          h('a.rhead', { href: '#/ranking/' + encodeURIComponent(b.gameId), title: '자세히 보기' }, h('b.ellipsis', b.unitOrder + '. ' + b.name + ' ›'), h('span.small.muted', (b.season ? '🏆 ' + seasonLabel(b.periodId) + ' 시즌' : b.periodId + '학년도') + ' · ' + b.total + '명')),
+          h('div.rrow.rth', h('span.rk', '순위'), h('span.nm', '닉네임'), h('span.sc', '기록')), list));
+      });
+      out.appendChild(grid);
+      out.appendChild(h('p.small.muted', '이번 달 시즌 게임(🏆)은 이번 시즌 순위, 나머지는 올해 순위예요. 게임 이름을 누르면 지난 기록까지 자세히 볼 수 있어요.'));
+    });
+  }
+  run();
+}
 function rankingScreen(app, gameIdParam) {
   if (gameIdParam === 'adventure') return advRankingScreen(app);
+  if (!gameIdParam) return rankBoardScreen(app);
   var page = shell(app, { active: 'ranking', back: true, title: txv('menu.ranking') });
   var st = { gameId: gameIdParam, period: null, gradeCode: null, scope: 'grade', archive: null };
   load(page, function () { return api('ranking.get', {}); }, function (base) {
@@ -3620,11 +3664,8 @@ function rankingScreen(app, gameIdParam) {
         var items = isSeason ? [['season', '이번 시즌'], ['year', '올해']] : [['year', '올해']];
         cond.appendChild(h('div.field', h('span.label', '기간'), seg(items, st.period, function (v) { st.period = v; reload(); })));
       }
-      var gsel = h('select.input', { id: 'rk-grade' });
-      GRADES.forEach(function (c) { gsel.appendChild(h('option', { value: c, selected: c === st.gradeCode }, c === base.myGrade ? gradeName(c) + ' 학생 (내 학년)' : gradeName(c) + ' 학생')); });
-      gsel.addEventListener('change', function () { st.gradeCode = gsel.value; if (st.gradeCode !== base.myGrade) st.scope = 'grade'; reload(); });
-      cond.appendChild(h('div.field', h('label', { for: 'rk-grade' }, '학년'), gsel));
-      if (st.gradeCode === base.myGrade) cond.appendChild(h('div.field', h('span.label', '범위'), seg([['grade', '학년 전체'], ['class', '우리 반']], st.scope, function (v) { st.scope = v; reload(); })));
+      st.gradeCode = base.myGrade;   // 학생은 자기 학년 순위만
+      cond.appendChild(h('div.field', h('span.label', '범위'), seg([['grade', '학년 전체'], ['class', '우리 반']], st.scope, function (v) { st.scope = v; reload(); })));
       var game = base.games.filter(function (g) { return g.gameId === st.gameId; })[0];
       cond.appendChild(h('p.small.muted', { style: 'margin:0' }, (game ? gradeName(game.gradeCode) : '') + ' 게임을 플레이한 현재 ' + gradeName(st.gradeCode) + ' 학생끼리의 순위예요.'));
       if (st.archive) cond.appendChild(h('button.btn.link', { type: 'button', onclick: function () { st.archive = null; st.period = null; drawCond(); reload(); } }, '현재 기록으로'));
