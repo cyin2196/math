@@ -105,6 +105,8 @@
   .rules b{color:var(--c-primary)}
   .m3t.bad>span{background:#FECACA;box-shadow:0 0 0 3px #DC2626}
   .m3sum.no{background:#DC2626}
+  .m3cur{font-size:17px;font-weight:700;color:var(--c-text-2);min-height:26px;text-align:center}
+  .m3cur b{color:var(--c-primary);font-size:20px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -119,12 +121,13 @@ var GAME_ID = SET === 'like' ? 'match3-like' : 'match3-int';
 var TITLE = SET === 'like' ? '3개 모으기 (동류항)' : '합이 0 터뜨리기 (유리수)';
 var SCORE_TYPE = 'high';
 var COUNT = 8;                       // 미션 수
-var N = 6;                           // 판 크기 6 × 6
+var N = 6;                           // 판 크기 (합이 0: 하 4×4 · 중 5×5 · 상 6×6, 동류항: 6×6)
+var SIZE_INT = { easy: 4, normal: 5, hard: 6 };
 var NEED = 2;                        // 미션마다 터뜨려야 하는 묶음 수
 var RANGE = 10;
 var LEVELS = {
-  easy:   { name: '하', total: 600,  limit: 60 },
-  normal: { name: '중', total: 800,  limit: 55 },
+  easy:   { name: '하', total: 600,  limit: SET === 'int' ? 75 : 60 },
+  normal: { name: '중', total: 800,  limit: SET === 'int' ? 65 : 55 },
   hard:   { name: '상', total: 1000, limit: 50 }
 };
 
@@ -305,7 +308,7 @@ function Frame(o) {
   F.timeout = function (msg) {
     if (F.busy) return;
     F.busy = true; cancelAnimationFrame(F.raf);
-    F.log.push({ i: F.idx, info: F.info, sec: F.limit(), wrong: F.wrong, score: 0, ok: false });
+    F.log.push({ i: F.idx, info: F.info, sec: F.limit(), wrong: F.wrong, score: 0, ok: false, timeout: true });
     var wait = o.timeout ? o.timeout(F.idx, F) : 0;
     F.ui.gain.className = 'gain miss'; F.ui.gain.textContent = msg || '시간이 끝났어요';
     setTimeout(advance, wait || 2200);
@@ -358,7 +361,7 @@ function Frame(o) {
     F.log.forEach(function (l) {
       var tr = el('tr'); tr.appendChild(el('td', '', String(l.i + 1)));
       o.row(l).forEach(function (x) { tr.appendChild(el('td', '', x)); });
-      tr.appendChild(el('td', '', l.ok ? l.sec.toFixed(1) + '초' : '시간 초과')); tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
+      tr.appendChild(el('td', '', l.ok ? l.sec.toFixed(1) + '초' : l.timeout ? '시간 초과' : '틀림')); tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
     });
     card.appendChild(tb);
     if (MLP.isPractice() && window.parent === window) { var b = el('button', 'btn', '다시 하기'); b.type = 'button'; b.addEventListener('click', function () { location.reload(); }); card.appendChild(b); }
@@ -549,8 +552,8 @@ function termText(k, n) { if (k === 'c') return num(n); return (n === 1 ? '' : n
 
 // 유리수: 값은 12분의 몇으로 저장해요 (계산 오차 없게)
 var VALS = {
-  easy:   [[12, 'i'], [24, 'i'], [36, 'i'], [48, 'i']],                    // 하: 1~4
-  normal: [[12, 'i'], [24, 'i'], [36, 'i'], [6, 'h'], [18, 'h']],             // 중: 1~3, 1/2, 3/2 (0.5, 1.5)
+  easy:   [[12, 'i'], [24, 'i'], [36, 'i']],                               // 하: 1~3 (정수만)
+  normal: [[12, 'i'], [24, 'i'], [36, 'i'], [6, 'h']],                       // 중: 1~3, 1/2 (0.5)
   hard:   [[12, 'i'], [24, 'i'], [6, 'h'], [18, 'h'], [3, 'q'], [9, 'q']]     // 상: 1, 2, 1/2, 3/2, 1/4, 3/4
 };
 function gcd(a, b) { return b ? gcd(b, a % b) : a; }
@@ -603,8 +606,8 @@ function fillBoard() {
   G = []; for (var r = 0; r < N; r++) { G.push([]); for (var c = 0; c < N; c++) G[r].push(newTile()); }
   tune(null);
 }
-var MIN_GROUPS = { easy: 3, normal: 2, hard: 2 };
-var MAX_GROUPS = { easy: 5, normal: 4, hard: 3 };   // 판에 찾을 곳이 이만큼까지 있어요
+var MIN_GROUPS = SET === 'int' ? { easy: 3, normal: 3, hard: 2 } : { easy: 3, normal: 2, hard: 2 };
+var MAX_GROUPS = SET === 'int' ? { easy: 5, normal: 5, hard: 3 } : { easy: 5, normal: 4, hard: 3 };   // 판에 찾을 곳이 이만큼까지 있어요   // 판에 찾을 곳이 이만큼까지 있어요
 function isFresh(fr, x) { return fr && fr[G[x[0]][x[1]].id]; }
 function tune(fr) {
   for (var t = 0; t < 400; t++) {
@@ -669,7 +672,7 @@ function buildBoard() {
 }
 function tileEl(t) {
   var e = B.els[t.id];
-  if (!e) { e = el('div', 'm3t'); B.board.appendChild(e); B.els[t.id] = e; }
+  if (!e) { e = el('div', 'm3t'); e.style.width = e.style.height = (100 / N) + '%'; B.board.appendChild(e); B.els[t.id] = e; }
   if (e.dataset.h !== t.html) { e.innerHTML = '<span>' + t.html + '</span>'; e.dataset.h = t.html; }
   return e;
 }
@@ -685,7 +688,7 @@ function renderAll(instant) {
   Object.keys(B.els).forEach(function (id) { if (!live[id]) { B.els[id].remove(); delete B.els[id]; } });
   fitText();
 }
-function fitText() { B.board.style.fontSize = Math.max(12, B.size / N * (SET === 'like' ? 0.3 : 0.32)) + 'px'; }
+function fitText() { B.board.style.fontSize = Math.min(34, Math.max(12, B.size / N * (SET === 'like' ? 0.3 : 0.32))) + 'px'; }
 function resize() {
   if (!B || !B.wrap.parentNode) return;
   var st = B.wrap.parentNode.getBoundingClientRect(), s = Math.floor(Math.min(st.width - 8, st.height - 8, 560));
@@ -727,7 +730,13 @@ function extendPath(p, isDown) {
   if (adj && straight && P.length < 3) B.path = P.concat([p]);
   else if (isDown) B.path = [p];
   else return;
-  showPath();
+  showPath(); showSum();
+}
+function showSum() {   // 합이 0 (하·중): 고르는 중인 수의 합을 보여 줘요
+  if (SET !== 'int' || LV === 'hard' || !B.sumEl) return;
+  if (!B.path.length) { B.sumEl.textContent = ''; return; }
+  var v = B.path.reduce(function (t, p) { return t + G[p[0]][p[1]].v; }, 0);
+  B.sumEl.innerHTML = '고른 수의 합: <b>' + valHtml(v, 'd').replace(/^\+0$/, '0') + '</b>';
 }
 function sumText(ts) {
   if (SET === 'like') {
@@ -795,7 +804,7 @@ var F = Frame({
     ? ['자리는 안 바꿔요. 가로나 세로로 붙어 있는 <b>동류항 3개</b>(문자와 차수가 같은 항)를 찾아요. 어떤 동류항이든 괜찮아요.', '세 칸을 손가락으로 쭉 끌거나, 차례로 눌러요. 맞으면 합이 보이면서 터지고 위에서 새 항이 떨어져요.', '미션마다 ' + NEED + '번 찾아요. 빨리 할수록 점수가 높아요. 미션 ' + COUNT + '개']
     : ['자리는 안 바꿔요. 가로나 세로로 붙어 있는 <b>세 수의 합이 0</b>인 곳을 찾아요. (예: +3, −5, +2)', '세 칸을 손가락으로 쭉 끌거나, 차례로 눌러요. 맞으면 터지고 위에서 새 수가 떨어져요.', '미션마다 ' + NEED + '번 찾아요. 빨리 할수록 점수가 높아요. 미션 ' + COUNT + '개 · 중·상은 분수와 소수도 나와요'],
   count: COUNT,
-  prepare: function () { LV = F.level; uid = 0; B = null; },
+  prepare: function () { LV = F.level; uid = 0; B = null; N = SET === 'int' ? SIZE_INT[LV] : 6; },
   scoring: function () { var T = LEVELS[F.level].total; return { max: T / COUNT, top: SET === 'like' ? 8 : 11, full: 22, drop: 0.012, min: 0.4, wrong: T / COUNT * 0.04 }; },
   limit: function () { return LEVELS[F.level].limit; },
   round: function (i, F) {
@@ -803,9 +812,10 @@ var F = Frame({
     else { F.ui.stage.appendChild(B.wrap); resize(); }
     B.path = []; showPath(); clearHint();
     MISSION = { done: 0 }; F.info = {};
-    showMission(); ensureMove(); B.idle = performance.now();
+    showMission();
+    if (SET === 'int' && LV !== 'hard') { B.sumEl = el('div', 'm3cur'); F.ui.extra.appendChild(B.sumEl); } ensureMove(); B.idle = performance.now();
   },
-  frame: function (F, t) { if (B && !B.busy && performance.now() - B.idle > 8000 && !B.board.querySelector('.hint')) hint(); },
+  frame: function (F, t) { if (B && !B.busy && performance.now() - B.idle > (SET === 'int' ? { easy: 5000, normal: 7000, hard: 9000 }[LV] : 8000) && !B.board.querySelector('.hint')) hint(); },
   onResize: function () { resize(); },
   endTitle: '미션 끝!',
   head: ['미션'],
