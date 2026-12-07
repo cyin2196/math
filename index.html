@@ -4647,6 +4647,7 @@ route('/admin/content', function (app, p, q) {
     };
     drawUnits(); drawGames();
     if (q.edit) { var eg = d.games.filter(function (x) { return x.gameId === q.edit; })[0]; if (eg) gameForm(eg); }
+    else if (q.add) gameForm(null);   // 전체 게임에서 '게임 추가'로 들어온 경우
   }, { cache: 'content-' + grade });
 }, { kind: 'admin' });
 /* 전체 게임 모아 보기: 학년마다 따로 불러서 한 표로 (서버는 그대로) */
@@ -4661,7 +4662,8 @@ function allGamesView(body, filter) {
     });
     var count = { all: rows.length, public: 0, hidden: 0, preparing: 0 };
     rows.forEach(function (r) { count[r.g.status] = (count[r.g.status] || 0) + 1; });
-    body.appendChild(seg([['all', '전체 ' + count.all], ['public', '공개 ' + count.public], ['hidden', '비공개 ' + count.hidden], ['preparing', '준비 중 ' + count.preparing]], filter, function (v) { go('#/admin/content?grade=ALL&status=' + v); }));
+    var addBtn = h('button.btn.primary', { type: 'button', onclick: function () { addGameDialog(list); } }, icon('plus', 18), '게임 추가');
+    body.appendChild(h('div.row.between.wrap', { style: 'gap:8px' }, seg([['all', '전체 ' + count.all], ['public', '공개 ' + count.public], ['hidden', '비공개 ' + count.hidden], ['preparing', '준비 중 ' + count.preparing]], filter, function (v) { go('#/admin/content?grade=ALL&status=' + v); }), addBtn));
     var shown = rows.filter(function (r) { return filter === 'all' || r.g.status === filter; });
     shown.sort(function (a, b) { return GRADES.indexOf(a.g.gradeCode) - GRADES.indexOf(b.g.gradeCode) || a.uOrder - b.uOrder || a.g.order - b.g.order; });
     if (!shown.length) { body.appendChild(h('div.card.mt16', emptyState(count.all ? '이 상태인 게임이 없어요.' : '아직 등록한 게임이 없어요.'))); return; }
@@ -4711,6 +4713,31 @@ function allGamesView(body, filter) {
     body.appendChild(h('div.card.mt16', h('p.small.muted', { style: 'margin:0 0 8px' }, '상태·포인트·랭킹을 바로 바꿀 수 있어요. 포인트는 단원 단위라서 같은 단원의 게임에 모두 적용돼요. 랭킹을 켜면 랭킹 화면에 순위표가 나오고 시즌 게임으로 고를 수 있어요.'),
       tbl(['학년', '단원', '게임', '상태', '상태 바꾸기', '포인트', '랭킹', '기록', ''], trs)));
   }, { cache: 'allgames' });
+}
+/* 전체 게임에서 게임 추가: 학년·단원을 고르면 그 단원의 게임 추가 화면으로 가요 */
+function addGameDialog(list) {
+  var byGrade = {}; list.forEach(function (d, i) { byGrade[GRADES[i]] = d.units || []; });
+  var firstG = GRADES.filter(function (g) { return byGrade[g].length; })[0] || GRADES[0];
+  var gF = field({ label: '학년', type: 'select', options: GRADES.map(function (g) { return [g, gradeName(g)]; }), value: firstG });
+  var uF = field({ label: '단원', type: 'select', options: [], value: '' });
+  var note = h('div.help', '');
+  var fill = function () {
+    var us = byGrade[gF.value] || [];
+    clear(uF.input);
+    us.forEach(function (u, i) { uF.input.appendChild(h('option', { value: u.unitId }, (i + 1) + '. ' + u.name)); });
+    uF.input.disabled = !us.length;
+    note.textContent = us.length ? '고른 뒤 다음을 누르면 게임 정보를 적는 화면이 열려요.' : '이 학년에는 아직 단원이 없어요. 학년 탭에서 단원을 먼저 추가해 주세요.';
+  };
+  gF.input.addEventListener('change', fill); fill();
+  formDialog({
+    title: '게임 추가', body: [gF.el, uF.el, note], saveLabel: '다음',
+    onSave: function () {
+      if (!uF.input.value) { toast('단원을 골라 주세요.', { error: true }); return false; }
+      var g = gF.value, u = uF.input.value;
+      setTimeout(function () { go('#/admin/content?grade=' + g + '&unit=' + encodeURIComponent(u) + '&add=1'); }, 0);
+      return Promise.resolve(true);
+    }
+  });
 }
 function move(arr, i, dir) { var j = i + dir; if (j < 0 || j >= arr.length) return; var x = arr[i]; arr[i] = arr[j]; arr[j] = x; }
 function previewGame(url, gameId) {
