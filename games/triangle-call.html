@@ -82,13 +82,13 @@
   .lv small{font-size:13px;font-weight:600;color:var(--c-text-2)}
   .lv.on{border-color:var(--c-primary);background:var(--c-primary-tint);color:var(--c-primary)}
   #game.fx .stage{overflow-y:auto}
-  .cwrap{display:flex;gap:10px;width:100%;height:100%;align-items:stretch;justify-content:center;padding:6px}
+  .cwrap{display:flex;flex-direction:column;gap:8px;width:100%;height:100%;align-items:stretch;justify-content:center;padding:6px}
   #game.fx.portrait .cwrap{flex-direction:column;height:auto}
-  .cpanel{flex:1;min-width:0;background:#fff;border:2px solid var(--c-border);border-radius:14px;padding:8px;display:flex;flex-direction:column;align-items:center}
+  .cpanel{flex:1;min-height:0;min-width:0;background:#fff;border:2px solid var(--c-border);border-radius:14px;padding:8px;display:flex;flex-direction:column;align-items:center}
   .cpanel.friend{background:#FFFBEB;border-color:#FDE68A}
   .cpt{font-size:14px;font-weight:800;color:var(--c-text-2);align-self:flex-start}
-  .csv{width:100%;flex:1;min-height:150px;max-height:340px}
-  .cfm{font-size:14px;font-weight:600;color:var(--c-text);text-align:center;line-height:1.45;min-height:3em}
+  .csv{width:100%;flex:1;min-height:120px}
+  .cfm{font-size:14px;font-weight:600;color:var(--c-text);text-align:center;line-height:1.4;min-height:2.8em}
   .cfm .g{color:#15803D}.cfm .r{color:#DC2626}
   .ctri{fill:#DBEAFE;stroke:#1E3A8A;stroke-width:2.4;stroke-linejoin:round}
   .ctri.ok{fill:#DCFCE7;stroke:#15803D}
@@ -96,10 +96,10 @@
   .ctri.bad2{fill:rgba(254,215,170,.55);stroke:#EA580C}
   .cray{stroke:#94A3B8;stroke-width:1.6}
   .ccirc{fill:none;stroke:#94A3B8;stroke-dasharray:5 4}
-  .cv{font-size:16px;font-weight:800;font-style:italic;font-family:'Times New Roman',serif;fill:#1E293B}
-  .cl{font-size:13px;font-weight:700;fill:#94A3B8}
+  .cv{font-size:18px;font-weight:800;font-style:italic;font-family:'Times New Roman',serif;fill:#1E293B}
+  .cl{font-size:15px;font-weight:700;fill:#94A3B8}
   .cl.a{fill:#CBD5E1}
-  .cl.on{fill:#7C3AED;font-size:15px;font-weight:900}
+  .cl.on{fill:#7C3AED;font-size:17px;font-weight:900}
   .carc{fill:rgba(124,58,237,.18);stroke:#7C3AED;stroke-width:1.5}
   .ccards{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
   .ccard{display:flex;align-items:center;gap:6px;font-size:16px;font-family:'Times New Roman',serif;font-weight:800;padding:8px}
@@ -593,7 +593,7 @@ function coords(t) {   // B(0,0), C(BC,0), A는 위쪽 (∠B와 AB로)
 function drawTri(svg, P, opt) {
   var xs = [P.A[0], P.B[0], P.C[0]].concat(opt.extra ? opt.extra.map(function (p) { return p[0]; }) : []), ys = [P.A[1], P.B[1], P.C[1]].concat(opt.extra ? opt.extra.map(function (p) { return p[1]; }) : []);
   var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
-  var s = opt.scale || Math.min(200 / (x1 - x0), 130 / (y1 - y0)), ox = 150 - (x0 + x1) / 2 * s, oy = 100 + (y0 + y1) / 2 * s;
+  var s = opt.scale || Math.min(330 / (x1 - x0), 140 / (y1 - y0)), ox = 210 - (x0 + x1) / 2 * s, oy = 98 + (y0 + y1) / 2 * s;
   var T = function (p) { return [ox + p[0] * s, oy - p[1] * s]; };
   return { T: T, s: s };
 }
@@ -623,9 +623,9 @@ var F = Frame({
     var q = QS[i]; F.info = q; S2 = { q: q, sel: [] };
     var st = F.ui.stage, wrap = el('div', 'cwrap');
     var me = el('div', 'cpanel'); me.appendChild(el('div', 'cpt', '📱 내 화면'));
-    S2.mine = sv('svg', { viewBox: '0 0 300 200', class: 'csv' }); me.appendChild(S2.mine);
+    S2.mine = sv('svg', { viewBox: '0 0 420 196', class: 'csv' }); me.appendChild(S2.mine);
     var fr = el('div', 'cpanel friend'); fr.appendChild(el('div', 'cpt', '📞 친구가 그린 삼각형'));
-    S2.fsv = sv('svg', { viewBox: '0 0 300 200', class: 'csv' }); fr.appendChild(S2.fsv); S2.fmsg = el('div', 'cfm', '카드를 받으면 그려 볼게!'); fr.appendChild(S2.fmsg);
+    S2.fsv = sv('svg', { viewBox: '0 0 420 196', class: 'csv' }); fr.appendChild(S2.fsv); S2.fmsg = el('div', 'cfm', '카드를 받으면 그려 볼게!'); fr.appendChild(S2.fmsg);
     wrap.appendChild(me); wrap.appendChild(fr); st.appendChild(wrap);
     var pr = F.ui.prompt; pr.innerHTML = '';
     pr.appendChild(el('span', 'sub', '미션'));

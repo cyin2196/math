@@ -117,17 +117,17 @@ var COUNT = 8;
 var LEVELS = {
   easy:   { name: '하', total: 600,  U: 6,  pool: ['cone11', 'cyl1t', 'cyl1h', 'cone1h'], must: 'cone11', tanks: ['round'], lines: true, start: 0, cups: 2, max: 75,  top: 9,  full: 24 },
   normal: { name: '중', total: 800,  U: 6,  pool: ['cone11', 'cone1h', 'cone12', 'cyl1t', 'cyl1h'], tanks: ['round', 'square'], lines: true, start: 1, cups: 3, max: 100, top: 11, full: 28 },
-  hard:   { name: '상', total: 1000, U: 12, pool: ['cone11', 'cone1h', 'coneh1', 'cone12', 'cyl1t', 'cyl1h', 'cone21'], tanks: ['round', 'square'], lines: false, start: 3, cups: 3, max: 125, top: 13, full: 34 }
+  hard:   { name: '상', total: 1000, U: 12, pool: ['cone11', 'cone1h', 'cone1q', 'cone12', 'cyl1t', 'cyl1h', 'cyl1q'], tanks: ['round', 'square'], lines: false, start: 3, cups: 3, max: 125, top: 13, full: 34 }
 };
 // 컵: 모양, 밑면 크기 비(반지름·한 변), 높이 비 → 물통 대비 부피 = k²·m (뿔은 ÷3)
 var CUPS = {
-  cone11: { kind: 'cone', k: 1, m: 1, name: '밑면·높이가 같은 뿔' },
-  cone1h: { kind: 'cone', k: 1, m: 0.5, name: '밑면 같고 높이 ½인 뿔' },
-  cone12: { kind: 'cone', k: 1, m: 2, name: '밑면 같고 높이 2배인 뿔' },
-  coneh1: { kind: 'cone', k: 0.5, m: 1, name: '밑면 반지름 ½, 높이 같은 뿔' },
-  cone21: { kind: 'cone', k: 2, m: 1, name: '밑면 반지름 2배, 높이 같은 뿔' },
-  cyl1t:  { kind: 'cyl', k: 1, m: 1 / 3, name: '밑면 같고 높이 ⅓인 기둥' },
-  cyl1h:  { kind: 'cyl', k: 1, m: 0.5, name: '밑면 같고 높이 ½인 기둥' }
+  cone11: { kind: 'cone', k: 1, m: 1, name: '밑면·높이가 같은 뿔', short: '뿔 · 높이 같음' },
+  cone1h: { kind: 'cone', k: 1, m: 0.5, name: '밑면 같고 높이 ½인 뿔', short: '뿔 · 높이 ½' },
+  cone12: { kind: 'cone', k: 1, m: 2, name: '밑면 같고 높이 2배인 뿔', short: '뿔 · 높이 2배' },
+  cone1q: { kind: 'cone', k: 1, m: 0.25, name: '밑면 같고 높이 ¼인 뿔', short: '뿔 · 높이 ¼' },
+  cyl1q:  { kind: 'cyl', k: 1, m: 0.25, name: '밑면 같고 높이 ¼인 기둥', short: '기둥 · 높이 ¼' },
+  cyl1t:  { kind: 'cyl', k: 1, m: 1 / 3, name: '밑면 같고 높이 ⅓인 기둥', short: '기둥 · 높이 ⅓' },
+  cyl1h:  { kind: 'cyl', k: 1, m: 0.5, name: '밑면 같고 높이 ½인 기둥', short: '기둥 · 높이 ½' }
 };
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
@@ -546,7 +546,7 @@ function makeRound(level) {
   for (var t = 0; t < 500; t++) {
     var ids = shuffle(L.pool.filter(function (id) { return cupUnits(id, U) != null; })).slice(0, L.cups);
     if (L.must && ids.indexOf(L.must) < 0) ids[0] = L.must;
-    if (ids.indexOf('cone11') < 0 && ids.indexOf('cone1h') < 0 && ids.indexOf('coneh1') < 0) continue;   // 뿔 컵은 꼭 하나
+    if (!ids.some(function (id) { return CUPS[id].kind === 'cone'; })) continue;   // 뿔 컵은 꼭 하나
     var units = ids.map(function (id) { return cupUnits(id, U); });
     var start = rint(0, L.start), target = rint(Math.max(start + 2, Math.round(U / 2)), U);
     var par = minPours(units, start, target);
@@ -597,7 +597,7 @@ function drawTank(svg, q, x, base, w, h) {
   }
   // 목표선과 눈금
   var yT = base - h * q.target / q.U;
-  if (LEVELS[F.level].lines) for (var k = 1; k < q.U; k++) { var yy = base - h * k / q.U; sv('line', { x1: x - 8, y1: yy, x2: x, y2: yy, class: 'ctick' }, g); }
+  for (var k = 1; k < q.U; k++) { var yy = base - h * k / q.U; sv('line', { x1: x - 8, y1: yy, x2: x, y2: yy, class: 'ctick' }, g); }
   sv('line', { x1: x - 14, y1: yT, x2: x + w + (q.tank === 'square' ? w * 0.35 : 0) + 14, y2: yT, class: 'ctarget' }, g);
   var t = sv('text', { x: x - 16, y: yT + 4, 'text-anchor': 'end', class: 'ctlab' }, g); t.textContent = '여기까지';
   VIEW.tank = { x: x, w: w, h: h, base: base, cx: cx, dz: dz };
@@ -633,7 +633,7 @@ var QS = [];
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['물통을 <b>여기까지</b> 선에 딱 맞게 채워요. 컵을 눌러(또는 숫자 키) 물을 부어요.', '컵은 물통과 같은 비율로 그려져 있어요. 밑면과 높이가 같은 뿔 컵은 몇 번 부으면 기둥이 찰까요?', '넘치면 처음부터 다시 · 적게 부을수록, 빨리 끝낼수록 점수가 높아요 · 문제 ' + COUNT + '개'],
+  rules: ['물통을 <b>여기까지</b> 선에 딱 맞게 채워요. 컵을 눌러(또는 숫자 키) 물을 부어요.', '모든 컵은 물통과 밑면이 같고, 물통과 같은 비율로 그려져 있어요. 높이를 비교해 보세요. 밑면과 높이가 같은 뿔 컵은 몇 번 부으면 기둥이 찰까요?', '넘치면 처음부터 다시 · 적게 부을수록, 빨리 끝낼수록 점수가 높아요 · 문제 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () { QS = []; for (var k = 0; k < COUNT; k++) QS.push(makeRound(F.level)); },
   scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.03, min: 0.3, wrong: r1(L.max * 0.15) }; },
@@ -646,7 +646,7 @@ var F = Frame({
     pr.appendChild(el('span', 'askq', '‘여기까지’ 선에 딱 맞게 채워요'));
     VIEW.count = el('span', 'sub', ''); pr.appendChild(VIEW.count); showCount();
     var list = el('div', 'clist');
-    Q.ids.forEach(function (id, k) { var b = el('button', 'sbtn ccbtn'); b.type = 'button'; b.appendChild(el('b', 'cn', String(k + 1))); b.appendChild(document.createTextNode(LEVELS[F.level].lines ? CUPS[id].name : (CUPS[id].kind === 'cone' ? '뿔 컵' : '기둥 컵'))); b.addEventListener('click', function () { pour(k); }); list.appendChild(b); });
+    Q.ids.forEach(function (id, k) { var b = el('button', 'sbtn ccbtn'); b.type = 'button'; b.appendChild(el('b', 'cn', String(k + 1))); b.appendChild(document.createTextNode(LEVELS[F.level].lines ? CUPS[id].name : CUPS[id].short)); b.addEventListener('click', function () { pour(k); }); list.appendChild(b); });
     var em = el('button', 'sbtn ghost', '물 비우기'); em.type = 'button'; em.addEventListener('click', function () { if (!Q.busy && !F.busy) { Q.vol = Q.start; setLevel(Q.vol); } });
     list.appendChild(em);
     F.ui.extra.appendChild(list);
