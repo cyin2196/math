@@ -114,13 +114,13 @@ var TITLE = SET === '3' ? '점 옮겨 목표 맞추기 (중3)' : '점 옮겨 목
 var SCORE_TYPE = 'high';
 var COUNT = 6;
 var LEVELS = SET === '3' ? {
-  easy:   { name: '하', total: 600,  n: [5],    moves: 1, sets: [['mean', 'var']], live: true,  max: 100, top: 12, full: 40 },
-  normal: { name: '중', total: 800,  n: [5],    moves: 2, sets: [['mean', 'var'], ['mean', 'sd'], ['med', 'var']], live: true,  max: 133, top: 18, full: 55 },
-  hard:   { name: '상', total: 1000, n: [5, 6], moves: 2, sets: [['mean', 'sd', 'med'], ['mean', 'var', 'med'], ['mean', 'sd']], live: false, max: 167, top: 24, full: 70 }
+  easy:   { name: '하', total: 600,  n: [8, 10],     moves: 2, sets: [['mean', 'var'], ['med', 'var'], ['mode', 'var'], ['mean', 'sd']], max: 100, top: 16, full: 50 },
+  normal: { name: '중', total: 800,  n: [10, 12],    moves: 2, sets: [['mean', 'med', 'var'], ['mean', 'mode', 'sd'], ['med', 'mode', 'var']], max: 133, top: 24, full: 70 },
+  hard:   { name: '상', total: 1000, n: [12, 15, 16], moves: 3, sets: [['mean', 'med', 'mode', 'var'], ['mean', 'med', 'mode', 'sd']], max: 167, top: 34, full: 95 }
 } : {
-  easy:   { name: '하', total: 600,  n: [5, 7],    moves: 1, sets: [['mean'], ['med'], ['mode'], ['mean'], ['med'], ['mode']], live: true,  max: 100, top: 7,  full: 25 },
-  normal: { name: '중', total: 800,  n: [6, 7, 8], moves: 2, sets: [['mean', 'med'], ['mean', 'mode'], ['med', 'mode']], live: true,  max: 133, top: 12, full: 40 },
-  hard:   { name: '상', total: 1000, n: [7, 8, 9], moves: 2, sets: [['mean', 'med', 'mode']], live: false, max: 167, top: 18, full: 55 }
+  easy:   { name: '하', total: 600,  n: [10, 11, 12], moves: 1, sets: [['mean'], ['med'], ['mode'], ['mean'], ['med'], ['mode']], max: 100, top: 9,  full: 30 },
+  normal: { name: '중', total: 800,  n: [12, 14, 15], moves: 2, sets: [['mean', 'med'], ['mean', 'mode'], ['med', 'mode']], max: 133, top: 15, full: 48 },
+  hard:   { name: '상', total: 1000, n: [15, 18, 20], moves: 3, sets: [['mean', 'med', 'mode']], max: 167, top: 22, full: 65 }
 };
 var NAME = { mean: '평균', med: '중앙값', mode: '최빈값', var: '분산', sd: '표준편차' };
 var LO = 0, HI = 10;
@@ -552,7 +552,9 @@ function nice(st, key) {   // 목표값으로 쓰기 좋은 깔끔한 수인지
   if (key === 'mean') return Math.abs(st.mean * 2 - Math.round(st.mean * 2)) < 1e-9 && (SET === '1' || Math.abs(st.mean - Math.round(st.mean)) < 1e-9);
   if (key === 'med') return true;
   if (key === 'mode') return st.modes.length === 1;
-  if (key === 'var') return Math.abs(st.var * 10 - Math.round(st.var * 10)) < 1e-9 && st.var > 0;
+  var intMean = Math.abs(st.mean - Math.round(st.mean)) < 1e-9;   // 분산·표준편차는 평균이 자연수일 때만 (계산하기 쉽게)
+  if ((key === 'var' || key === 'sd') && !intMean) return false;
+  if (key === 'var') return Math.abs(st.var * 100 - Math.round(st.var * 100)) < 1e-6 && st.var > 0;
   if (key === 'sd') return Math.abs(st.sd - Math.round(st.sd)) < 1e-9 && st.sd > 0;
   return true;
 }
@@ -561,11 +563,12 @@ function nice(st, key) {   // 목표값으로 쓰기 좋은 깔끔한 수인지
 function pick(a) { return a[rint(0, a.length - 1)]; }
 function makeRound(level, k) {
   var L = LEVELS[level], keys = L.sets[k % L.sets.length];
-  for (var t = 0; t < 4000; t++) {
+  for (var t = 0; t < 30000; t++) {
     var n = pick(L.n), start = [];
     for (var i = 0; i < n; i++) start.push(rint(1, 9));
     var goal = start.slice(), idx = shuffle(start.map(function (_, j) { return j; })).slice(0, L.moves);
     idx.forEach(function (j) { goal[j] = rint(LO, HI); });
+    var cnt = {}; if (goal.some(function (x) { cnt[x] = (cnt[x] || 0) + 1; return cnt[x] > 6; })) continue;   // 너무 높이 쌓이지 않게
     var sg = stats(goal), s0 = stats(start), ok = true, already = true;
     keys.forEach(function (key) { if (!nice(sg, key)) ok = false; var tv = key === 'mode' ? sg.modes[0] : sg[key]; if (!same(s0, key, tv)) already = false; });
     if (!ok || already) continue;
@@ -578,20 +581,21 @@ function makeRound(level, k) {
 }
 
 /* ==================== 그리기 ==================== */
-var W = 640, H = 300, X0 = 40, X1 = 600, AY = 220, DR = 14, GAP = 32;
+var W = 640, H = 330, X0 = 40, X1 = 600, AY = 250, DR = 14, GAP = 32;
 function xOf(v) { return X0 + (v - LO) * (X1 - X0) / (HI - LO); }
 function vOf(x) { return Math.max(LO, Math.min(HI, Math.round(LO + (x - X0) * (HI - LO) / (X1 - X0)))); }
 var C = null, QS = [];
 function draw() {
   var g = C.g; g.innerHTML = '';
-  // 목표 위치 표시 (평균·중앙값만, 하·중에서)
+  // 목표 위치 표시 (평균·중앙값·최빈값) · 세모는 지금 평균(파랑)·중앙값(주황)
   var st = stats(C.v), L = LEVELS[F.level];
+  var row = 0;
   C.q.targets.forEach(function (t) {
     if (t.key !== 'mean' && t.key !== 'med' && t.key !== 'mode') return;
-    if (!L.live) return;
+    var ly = 16 + 16 * row++;   // 목표 이름이 겹치지 않게 줄을 바꿔요
     var x = xOf(t.v), col = t.key === 'mean' ? '#2563EB' : t.key === 'med' ? '#EA580C' : '#16A34A';
-    sv('line', { x1: x, y1: 26, x2: x, y2: AY, stroke: col, 'stroke-width': 2, 'stroke-dasharray': '5 5', opacity: 0.6 }, g);
-    var tt = sv('text', { x: x, y: 20, 'text-anchor': 'middle', class: 'dtgoal', fill: col }, g); tt.textContent = '목표 ' + NAME[t.key];
+    sv('line', { x1: x, y1: ly + 5, x2: x, y2: AY, stroke: col, 'stroke-width': 2, 'stroke-dasharray': '5 5', opacity: 0.6 }, g);
+    var tt = sv('text', { x: x, y: ly, 'text-anchor': 'middle', class: 'dtgoal', fill: col }, g); tt.textContent = '목표 ' + NAME[t.key];
     if (t.key === 'mode') return;
     var cx = xOf(st[t.key]);
     sv('path', { d: 'M' + cx + ' ' + (AY + 4) + ' l-8 14 h16 z', fill: col }, g);
@@ -608,7 +612,7 @@ function draw() {
   var allOk = true;
   C.rows.forEach(function (r) {
     var ok = same(st, r.t.key, r.t.v); if (!ok) allOk = false;
-    r.cur.textContent = L.live ? showVal(st, r.t.key) : (ok ? '맞음' : '?');
+    r.cur.textContent = '지금 ' + showVal(st, r.t.key);
     r.row.classList.toggle('ok', ok);
   });
   C.mv.textContent = '옮긴 횟수 ' + C.moves + ' · 최소 ' + C.q.moves + '번이면 돼요';
@@ -678,7 +682,6 @@ var F = Frame({
     var bar = el('div', 'dtbar'), rs = el('button', 'sbtn', '처음대로'); rs.type = 'button';
     rs.addEventListener('click', function () { if (F.busy || C.done) return; C.v = q.start.slice(); C.sel = null; C.moves = 0; draw(); });
     bar.appendChild(rs);
-    if (!L.live) bar.appendChild(el('span', 'dthint', '상: 지금 값은 안 보여요. 직접 계산해 봐요!'));
     F.ui.extra.appendChild(bar);
     draw();
   },
