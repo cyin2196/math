@@ -581,7 +581,7 @@ function makeRound(level, k) {
 }
 
 /* ==================== 그리기 ==================== */
-var W = 640, H = 330, X0 = 40, X1 = 600, AY = 250, DR = 14, GAP = 32;
+var W = 640, H = 390, X0 = 34, X1 = 606, AY = 310, DR = 19, GAP = 42;
 function xOf(v) { return X0 + (v - LO) * (X1 - X0) / (HI - LO); }
 function vOf(x) { return Math.max(LO, Math.min(HI, Math.round(LO + (x - X0) * (HI - LO) / (X1 - X0)))); }
 var C = null, QS = [];
@@ -603,9 +603,9 @@ function draw() {
   // 점: 같은 값은 위로 쌓아요
   var stack = {};
   C.v.forEach(function (v, i) {
-    var lvl = stack[v] = (stack[v] || 0) + 1, cx = (C.drag && C.drag.i === i) ? C.drag.x : xOf(v), cy = (C.drag && C.drag.i === i) ? AY - 30 - 40 : AY - DR - 4 - (lvl - 1) * GAP;
+    var lvl = stack[v] = (stack[v] || 0) + 1, cx = (C.drag && C.drag.i === i) ? C.drag.x : xOf(v), cy = (C.drag && C.drag.i === i) ? Math.max(DR, Math.min(AY - DR, (C.drag.y || AY) - 36)) : AY - DR - 4 - (lvl - 1) * GAP;
     sv('circle', { cx: cx, cy: cy, r: DR, class: 'dtdot' + (C.sel === i ? ' sel' : '') + (C.drag && C.drag.i === i ? ' drag' : '') }, g);
-    var hit = sv('circle', { cx: cx, cy: cy, r: GAP / 2 + 2, fill: 'transparent', style: 'cursor:grab' }, g);   // 손가락으로 잡기 쉽게 넓은 자리
+    var hit = sv('circle', { cx: cx, cy: cy, r: GAP / 2 + 3, fill: 'transparent', style: 'cursor:grab' }, g);   // 손가락으로 잡기 쉽게 넓은 자리
     hit.addEventListener('pointerdown', function (e) { down(e, i); });
   });
   // 통계판
@@ -656,7 +656,7 @@ var F = Frame({
     sv('line', { x1: X0 - 14, y1: AY, x2: X1 + 14, y2: AY, class: 'dtaxis' }, svg);
     for (var v = LO; v <= HI; v++) { sv('line', { x1: xOf(v), y1: AY - 6, x2: xOf(v), y2: AY + 6, class: 'dtaxis' }, svg); var t = sv('text', { x: xOf(v), y: AY + 40, 'text-anchor': 'middle', class: 'dtnum' }, svg); t.textContent = v; }
     C.g = sv('g', {}, svg);
-    svg.addEventListener('pointermove', function (e) { if (!C.drag) return; var p = svgPt(e); C.drag.x = Math.max(X0, Math.min(X1, p[0])); if (Math.abs(p[0] - C.drag.sx) > 6) C.drag.moved = true; draw(); });
+    svg.addEventListener('pointermove', function (e) { if (!C.drag) return; var p = svgPt(e); C.drag.x = Math.max(X0, Math.min(X1, p[0])); C.drag.y = p[1]; if (Math.abs(p[0] - C.drag.sx) > 6) C.drag.moved = true; draw(); });
     svg.addEventListener('pointerup', function (e) {
       if (!C.drag) return; var d = C.drag; C.drag = null;
       if (!d.moved) { C.sel = C.sel === d.i ? null : d.i; draw(); return; }
