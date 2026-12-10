@@ -109,6 +109,7 @@
   .dkU{grid-column:2;grid-row:1}.dkL{grid-column:1;grid-row:2}.dkD{grid-column:2;grid-row:2}.dkR{grid-column:3;grid-row:2}
   .drow{display:flex;gap:6px}
   .askq{display:block;font-size:clamp(16px,3.8vh,20px);font-weight:800;color:var(--c-text);margin-top:4px}
+  .dar{display:inline-block;font-size:22px;line-height:1}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -616,7 +617,9 @@ var F = Frame({
     R.info = el('span', 'sub', ''); pr.appendChild(R.info);
     var side = el('div', 'dside'); side.appendChild(el('div', 'dsl', '지금 주사위 (가운데 = 윗면)')); R.mini = sv('svg', { viewBox: '0 0 200 150', class: 'dmini' }); side.appendChild(R.mini);
     var pad = el('div', 'dpad');
-    [['U', '▲'], ['L', '◀'], ['D', '▼'], ['R', '▶']].forEach(function (b) { var bt = el('button', 'sbtn dk dk' + b[0], b[1]); bt.type = 'button'; bt.addEventListener('click', function () { move(b[0]); }); pad.appendChild(bt); });
+    [['U', '▲'], ['L', '◀'], ['D', '▼'], ['R', '▶']].forEach(function (b) { var bt = el('button', 'sbtn dk dk' + b[0]); bt.appendChild(el('span', 'dar', '➜')); bt.type = 'button'; bt.addEventListener('click', function () { move(b[0]); }); pad.appendChild(bt); R.pad = pad; });
+    var vu = dirVec('U'); R.mini.style.transform = 'rotate(' + (Math.atan2(vu[1], vu[0]) * 180 / Math.PI + 90).toFixed(0) + 'deg)';   // 펼친 그림도 판과 같은 방향으로 돌려요
+    if (R.pad) [].forEach.call(R.pad.children, function (bt, k) { var d = ['U', 'L', 'D', 'R'][k], v = dirVec(d); bt.firstChild.style.transform = 'rotate(' + (Math.atan2(v[1], v[0]) * 180 / Math.PI).toFixed(0) + 'deg)'; });   // 버튼 화살표가 판 위 실제 방향을 가리켜요
     side.appendChild(pad);
     var row = el('div', 'drow'), un = el('button', 'sbtn ghost', '한 칸 되돌리기'), rs = el('button', 'sbtn ghost', '처음부터');
     un.type = rs.type = 'button'; un.addEventListener('click', undo); rs.addEventListener('click', reset); row.appendChild(un); row.appendChild(rs); side.appendChild(row);
@@ -630,10 +633,14 @@ var F = Frame({
 });
 /* ==================== 3차원으로 그리기 ==================== */
 // 바닥 칸 (i, j)는 x∈[i, i+1], y∈[j, j+1], z는 위쪽. 판을 비스듬히 눕혀서(원근) 그려요
-var TILT = 38 * Math.PI / 180, DIST = 14, SC = 60, OX = 0, OY = 0, CX0 = 0, CY0 = 0, CS = 0.84, CM = 0.08;
-function cam(p) { var X = p[0] - CX0, Y = p[1] - CY0, Z = p[2]; return [X, Y * Math.cos(TILT) - Z * Math.sin(TILT), Y * Math.sin(TILT) + Z * Math.cos(TILT)]; }
+var AZ = 32 * Math.PI / 180, TILT = 40 * Math.PI / 180, DIST = 14, SC = 60, OX = 0, OY = 0, CX0 = 0, CY0 = 0, CS = 0.84, CM = 0.08;
+function cam(p) { var X0 = p[0] - CX0, Y0 = p[1] - CY0, Z = p[2], X = X0 * Math.cos(AZ) - Y0 * Math.sin(AZ), Y = X0 * Math.sin(AZ) + Y0 * Math.cos(AZ); return [X, Y * Math.cos(TILT) - Z * Math.sin(TILT), Y * Math.sin(TILT) + Z * Math.cos(TILT)]; }
 function proj(p) { var c = cam(p), f = DIST / (DIST - c[2]); return [OX + c[0] * f * SC, OY + c[1] * f * SC]; }
 function poly(pts, attrs, g) { attrs.d = 'M' + pts.map(function (p) { var q = proj(p); return q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' L') + ' Z'; return sv('path', attrs, g); }
+function dirVec(d) { var a = proj([CX0, CY0, 0]), b = proj([CX0 + DIRS[d][0], CY0 + DIRS[d][1], 0]), vx = b[0] - a[0], vy = b[1] - a[1], l = Math.hypot(vx, vy); return [vx / l, vy / l]; }
+function screenDir(dx, dy) {   // 화면에서 민 방향과 가장 가까운 판 위의 방향
+  var best = null, bv = -2; ['U', 'D', 'L', 'R'].forEach(function (d) { var v = dirVec(d), dot = v[0] * dx + v[1] * dy; if (dot > bv) { bv = dot; best = d; } }); return best;
+}
 function build() {
   var q = R.q, st = F.ui.stage;
   CX0 = q.cols / 2; CY0 = q.rows / 2; SC = 100; OX = 0; OY = 0;
@@ -660,7 +667,7 @@ function build() {
   R.svg = svg;
   var touch = null;
   svg.addEventListener('pointerdown', function (e) { touch = [e.clientX, e.clientY]; });
-  svg.addEventListener('pointerup', function (e) { if (!touch) return; var dx = e.clientX - touch[0], dy = e.clientY - touch[1]; touch = null; if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return; move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U')); });
+  svg.addEventListener('pointerup', function (e) { if (!touch) return; var dx = e.clientX - touch[0], dy = e.clientY - touch[1]; touch = null; if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return; move(screenDir(dx, dy)); });
   st.appendChild(svg);
 }
 // 주사위 여섯 면: 꼭짓점(0~1 정육면체)과 바깥쪽 방향
@@ -748,7 +755,7 @@ function pulse(k, cls) { var e = R.cellEls[k].g; e.classList.remove('ok', 'no');
 function undo() { if (!R || F.busy || R.anim || !R.hist.length) return; var h = R.hist.pop(); R.pos = h.pos; R.o = h.o; R.done = h.done; R.moves++; render(false); }
 function reset() { if (!R || F.busy || R.anim) return; R.pos = R.q.start.slice(); R.o = R.q.orient; R.done = {}; R.hist = []; render(true); }
 window.addEventListener('keydown', function (e) {
-  var m = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' }[e.key];
+  var v = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key], m = v && R ? screenDir(v[0], v[1]) : null;   // 화면에서 누른 방향과 가장 가까운 쪽으로
   if (m && R) { e.preventDefault(); move(m); }
   if ((e.key === 'z' || e.key === 'Backspace') && R) { e.preventDefault(); undo(); }
 });

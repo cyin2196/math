@@ -126,6 +126,11 @@
   .cdline{fill:none;stroke:#1E3A8A;stroke-width:2}
   .cdstream{fill:none;stroke:#60A5FA;stroke-width:4;stroke-linecap:round}
   .askq{display:block;font-size:clamp(16px,3.8vh,20px);font-weight:800;color:var(--c-text)}
+  .ctick{stroke:#1E3A8A;stroke-width:2}
+  .ctickl{font-size:14px;font-weight:800;fill:#475569}
+  .clvl{font-size:16px;font-weight:900;fill:#fff;paint-order:stroke;stroke:#1E3A8A;stroke-width:3px;pointer-events:none}
+  .cpill{fill:#7C3AED}
+  .cpillt{font-size:16px;font-weight:900;fill:#fff}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -604,36 +609,31 @@ function defs(svg) {
 function draw(q) {
   var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'csvg' }); defs(svg);
   var tallest = Math.max.apply(null, q.ids.map(function (id) { return CUPS[id].m; }).concat([1]));
-  var sq = q.tank === 'square', n = q.ids.length, tx = 84;
+  var sq = q.tank === 'square', n = q.ids.length, tx = 150;
   var TH = Math.min(220, 320 / tallest), TW = Math.min(118, TH * 0.8, (RIGHT - tx - 56 - 46 * n) / ((sq ? 1.34 : 1) * (n + 1)));
   var dep = sq ? TW * 0.34 : 0, cupsEnd = tx + TW + dep + 56 + n * (TW + dep + 46) - 20;
   VIEW = { svg: svg, TH: TH, TW: TW, base: BASE, tx: tx, cups: [], dep: dep };
-  // 높이 눈금선: 물통 높이를 U칸으로 나눈 가로줄이 컵까지 이어져요. 컵 높이가 물통의 몇 배인지 줄을 세어 보면 알 수 있어요
-  var grid = sv('g', {}, svg), maxK = Math.round(q.U * tallest);
-  for (var k = 1; k <= maxK; k++) {
-    var yy = BASE - TH * k / q.U, whole = k % q.U === 0;
-    sv('line', { x1: tx - 30, y1: yy, x2: cupsEnd, y2: yy, class: whole ? 'cgridh' : 'cgrid' }, grid);
-    if (whole) { var gl = sv('text', { x: cupsEnd + 6, y: yy + 5, 'text-anchor': 'start', class: 'cglab' }, grid); gl.textContent = (k / q.U === 1 ? '' : k / q.U) + 'h'; }
-  }
+  var grid = sv('g', {}, svg);
   sv('line', { x1: tx - 30, y1: BASE, x2: cupsEnd, y2: BASE, class: 'cfloor' }, grid);
   drawTank(svg, q, tx, TW, TH);
   var gx = tx + TW + dep + 56;
   q.ids.forEach(function (id, i) {
     var c = CUPS[id], w = TW * c.k, h = TH * c.m, cx = gx + w / 2;
     var g = sv('g', { class: 'ccup', tabindex: 0 }, svg);
-    sv('rect', { x: gx - 12, y: BASE - h - 34, width: w + dep + 24, height: h + 90, rx: 12, class: 'chit' }, g);
+    sv('rect', { x: gx - 12, y: BASE - h - 70, width: w + dep + 24, height: h + 130, rx: 12, class: 'chit' }, g);
     var inner = sv('g', {}, g);
     drawCup(inner, q, i, gx, w, h);
-    // 높이 표시 (그림 옆 치수선)
-    var bx = gx + w + dep + 8;
-    sv('path', { d: 'M' + (bx - 4) + ' ' + (BASE - h) + ' h8 M' + bx + ' ' + (BASE - h) + ' V' + BASE + ' M' + (bx - 4) + ' ' + BASE + ' h8', class: 'cdim' }, g);
-    var lb = sv('text', { x: cx + dep / 2, y: BASE + 36, 'text-anchor': 'middle', class: 'cnum' }, g); lb.textContent = (i + 1) + '번 · 높이 ' + hName(c.m);
+    // 컵 높이는 칸 수로 (물통 한 칸 = 눈금 한 칸)
+    var n = Math.round(c.m * q.U), pw = 62, py = BASE - h - (q.tank === 'round' ? w * 0.16 : dep * 0.7) - 30;
+    sv('rect', { x: cx + dep / 2 - pw / 2, y: py - 4, width: pw, height: 28, rx: 14, class: 'cpill' }, g);
+    var pt = sv('text', { x: cx + dep / 2, y: py + 16, 'text-anchor': 'middle', class: 'cpillt' }, g); pt.textContent = n + '칸';
+    var lb = sv('text', { x: cx + dep / 2, y: BASE + 36, 'text-anchor': 'middle', class: 'cnum' }, g); lb.textContent = (i + 1) + '번 · 높이 ' + n + '칸';
     var nm = sv('text', { x: cx + dep / 2, y: BASE + 54, 'text-anchor': 'middle', class: 'cname' }, g); nm.textContent = cupName(q, i);
     g.addEventListener('pointerdown', function (e) { e.preventDefault(); pour(i); });
     VIEW.cups.push({ g: g, inner: inner, x: cx + dep / 2, top: BASE - h, w: w });
     gx += w + dep + 46;
   });
-  var tn = sv('text', { x: tx + (TW + dep) / 2, y: BASE + 36, 'text-anchor': 'middle', class: 'cnum tank' }, svg); tn.textContent = '물통 · 높이 h';
+  var tn = sv('text', { x: tx + (TW + dep) / 2, y: BASE + 36, 'text-anchor': 'middle', class: 'cnum tank' }, svg); tn.textContent = '물통 · 높이 ' + q.U + '칸';
   var tn2 = sv('text', { x: tx + (TW + dep) / 2, y: BASE + 54, 'text-anchor': 'middle', class: 'cname' }, svg); tn2.textContent = sq ? '사각기둥' : '원기둥';
   return svg;
 }
@@ -665,10 +665,14 @@ function drawTank(svg, q, x, w, h) {
     sv('path', { d: 'M' + P(B.tl) + ' L' + P(B.tr) + ' L' + P(B.btr) + ' L' + P(B.btl) + ' Z', class: 'crim' }, g);
     sv('path', { d: 'M' + (x + w * 0.16) + ' ' + (top + 8) + ' V' + (BASE - 8), class: 'cshine' }, g);
   }
+  // 눈금: 물통 앞면 왼쪽에 칸마다 (번호도)
+  for (var k = 1; k < q.U; k++) { var ty = BASE - h * k / q.U; sv('line', { x1: x, y1: ty, x2: x + 12, y2: ty, class: 'ctick' }, g); var tl = sv('text', { x: x - 6, y: ty + 4, 'text-anchor': 'end', class: 'ctickl' }, g); tl.textContent = k; }
+  var tl2 = sv('text', { x: x - 6, y: top + 4, 'text-anchor': 'end', class: 'ctickl' }, g); tl2.textContent = q.U;
+  VIEW.lvlg = svg;
   // 목표선
   var yT = BASE - h * q.target / q.U, ex = q.tank === 'square' ? VIEW.dep : 0;
   sv('line', { x1: x - 14, y1: yT, x2: x + w + ex + 10, y2: yT - ex * 0.7, class: 'ctarget' }, g);
-  var t = sv('text', { x: x - 16, y: yT - 6, 'text-anchor': 'end', class: 'ctlab' }, g); t.textContent = '여기까지';
+  var t = sv('text', { x: x - 30, y: yT + 5, 'text-anchor': 'end', class: 'ctlab' }, g); t.textContent = '목표 ' + q.target + '칸 →';
 }
 function drawCup(g, q, i, x, w, h) {
   var c = CUPS[q.ids[i]], top = BASE - h, cx = x + w / 2, ry = w * 0.16;
@@ -702,6 +706,10 @@ function drawCup(g, q, i, x, w, h) {
   }
 }
 function setLevel(units) {   // 물통의 물 높이
+  if (!VIEW.lvl) { VIEW.lvl = sv('text', { 'text-anchor': 'middle', class: 'clvl' }, VIEW.svg); }
+  VIEW.lvl.textContent = units > 0 ? '지금 ' + (Math.round(units * 10) / 10) + '칸' : '';
+  var T0 = VIEW.tank, yy = BASE - T0.h * Math.min(units / Q.U, 1.04);
+  VIEW.lvl.setAttribute('x', T0.cx); VIEW.lvl.setAttribute('y', Math.min(BASE - 8, yy + (Q.tank === 'round' ? T0.ry : 6) + 20));
   var T = VIEW.tank, f = Math.min(units / Q.U, 1.04), y = BASE - T.h * f, x = T.x, w = T.w;
   if (units <= 0) { VIEW.water.setAttribute('d', ''); VIEW.surf.setAttribute('d', ''); return; }
   if (Q.tank === 'round') {
@@ -785,7 +793,7 @@ var QS = [];
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['물통을 <b>여기까지</b> 선에 딱 맞게 채워요. 컵을 눌러(또는 숫자 키 1~3) 물을 부어요.', '모든 컵은 밑면이 물통과 같아요. 가로 눈금선을 세어 보면 컵 높이가 물통 높이(h)의 몇 배인지 알 수 있어요. <b>밑면과 높이가 같으면 뿔은 기둥의 ⅓</b>이에요. 꼭짓점이 한쪽으로 쏠린 <b>기울어진 사각뿔</b>도 똑같아요!', '넘치면 처음부터 다시 · 적게 부을수록, 빨리 끝낼수록 점수가 높아요 · 문제 ' + COUNT + '개'],
+  rules: ['물통을 <b>여기까지</b> 선에 딱 맞게 채워요. 컵을 눌러(또는 숫자 키 1~3) 물을 부어요.', '모든 컵은 밑면이 물통과 같아요. 컵 위에 적힌 <b>칸 수</b>는 컵의 높이예요 (물통 눈금 한 칸과 같은 길이). <b>밑면과 높이가 같으면 뿔은 기둥의 ⅓</b>이에요. 꼭짓점이 한쪽으로 쏠린 <b>기울어진 사각뿔</b>도 똑같아요!', '넘치면 처음부터 다시 · 적게 부을수록, 빨리 끝낼수록 점수가 높아요 · 문제 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () { QS = []; for (var k = 0; k < COUNT; k++) QS.push(makeRound(F.level)); },
   scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.03, min: 0.3, wrong: r1(L.max * 0.15) }; },

@@ -127,6 +127,19 @@
   .beqs{font-size:40px;font-weight:900;fill:#B45309;font-family:'Times New Roman',serif}
   .beq{font-size:clamp(18px,3.6vh,24px);font-weight:900;color:var(--c-primary);font-family:'Times New Roman',serif;white-space:pre}
   .bnote{font-size:14px;font-weight:800;color:#B45309;min-height:18px}
+  .bnx{fill:#C4B5FD;stroke:#5B21B6;stroke-width:2}
+  .bnxt{fill:#4C1D95;font-size:15px;font-weight:900;font-style:italic;font-family:'Times New Roman',serif;pointer-events:none}
+  .btunbg{fill:#ECFEFF;stroke:#0891B2;stroke-width:3;stroke-dasharray:8 5}
+  .btunt{font-size:17px;font-weight:900;fill:#0E7490}
+  .btunt2{font-size:12px;font-weight:800;fill:#0E7490}
+  .btun.hot .btunbg{fill:#CFFAFE;stroke-width:4;stroke-dasharray:none}
+  .btun.flash .btunbg{fill:#67E8F9;stroke-dasharray:none}
+  .bbtn{cursor:pointer}
+  .bbtn rect{fill:#fff;stroke:#CBD5E1;stroke-width:2}
+  .bbtn text{font-size:17px;font-weight:800;fill:#334155;pointer-events:none}
+  .bbtn.ok rect{fill:var(--c-primary);stroke:none}
+  .bbtn.ok text{fill:#fff;font-size:24px;font-weight:900}
+  .bbtn:active rect{filter:brightness(.92)}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -579,8 +592,9 @@ function eqText(s) {
 }
 
 /* ==================== 그리기 ==================== */
-var W = 820, H = 560, CX = 410, CY = 214, ARM = 250, GY = 500, TRASH = [CX, GY], IS = 1.3;   // IS: 물건 크기
-var SRC = [['x', 66, '상자 x'], ['w', 160, '추 +1'], ['b', 254, '풍선 −1']];
+var W = 820, H = 560, CX = 410, CY = 214, ARM = 250, GY = 500, TRASH = [CX + 4, GY], IS = 1.3;   // IS: 물건 크기
+var SRC = [['x', 54, '상자 x'], ['nx', 134, 'x풍선 −x'], ['w', 214, '추 +1'], ['b', 294, '풍선 −1']];
+var FLIP = { x: 'nx', nx: 'x', w: 'b', b: 'w' }, TUN = [CX, CY + 130];   // 이항 통로를 지나면 부호가 바뀌어요
 var V = null, S = null, Q = null, HIST = [], DRAG = null, PINNED = true;
 function cl(s) { return { L: { x: s.L.x, c: s.L.c }, R: { x: s.R.x, c: s.R.c } }; }
 function icon(g, type, x, y, sc, noStr) {   // 상자·추·풍선 모양 (x, y = 가운데)
@@ -588,6 +602,7 @@ function icon(g, type, x, y, sc, noStr) {   // 상자·추·풍선 모양 (x, y 
   sv('rect', { x: -19, y: -19, width: 38, height: 38, fill: 'transparent' }, e);   // 손가락으로 잡기 쉽게
   if (type === 'x') { sv('rect', { x: -15, y: -15, width: 30, height: 30, rx: 5, class: 'bbox' }, e); var t = sv('text', { x: 0, y: 7, 'text-anchor': 'middle', class: 'bboxt' }, e); t.textContent = 'x'; }
   else if (type === 'w') { sv('path', { d: 'M-12 15 L-8 -8 L8 -8 L12 15 Z', class: 'bw' }, e); sv('rect', { x: -4, y: -14, width: 8, height: 7, rx: 2, class: 'bw' }, e); var t2 = sv('text', { x: 0, y: 10, 'text-anchor': 'middle', class: 'bwt' }, e); t2.textContent = '1'; }
+  else if (type === 'nx') { if (!noStr) sv('path', { d: 'M0 15 Q4 26 -2 34', class: 'bstr2' }, e); sv('ellipse', { cx: 0, cy: 0, rx: 15, ry: 17, class: 'bnx' }, e); var t4 = sv('text', { x: 0, y: 6, 'text-anchor': 'middle', class: 'bnxt' }, e); t4.textContent = '−x'; }
   else { if (!noStr) sv('path', { d: 'M0 15 Q4 26 -2 34', class: 'bstr2' }, e); sv('ellipse', { cx: 0, cy: 0, rx: 14, ry: 16, class: 'bball' }, e); var t3 = sv('text', { x: 0, y: 5, 'text-anchor': 'middle', class: 'bballt' }, e); t3.textContent = '−1'; }
   return e;
 }
@@ -597,20 +612,27 @@ function draw() {
   sv('rect', { x: 60, y: 8, width: W - 120, height: 64, rx: 16, class: 'beqbg' }, svg);
   var eL = sv('text', { x: CX - 34, y: 54, 'text-anchor': 'end', class: 'beqt' }, svg), eM = sv('text', { x: CX, y: 54, 'text-anchor': 'middle', class: 'beqs' }, svg), eR = sv('text', { x: CX + 34, y: 54, 'text-anchor': 'start', class: 'beqt' }, svg);
   sv('path', { d: 'M' + (CX - 46) + ' ' + (GY - 58) + ' L' + CX + ' ' + (CY + 8) + ' L' + (CX + 46) + ' ' + (GY - 58) + ' Z', class: 'bstand' }, svg);
-  sv('rect', { x: 14, y: GY - 50, width: CX + 105 - 14, height: 100, rx: 16, class: 'btray' }, svg);
+  var tun = sv('g', { class: 'btun' }, svg);   // 이항 통로: 한쪽 접시 물건을 끌어 여기를 지나 반대쪽으로 보내면 부호가 바뀌어요
+  sv('rect', { x: TUN[0] - 86, y: TUN[1] - 34, width: 172, height: 68, rx: 34, class: 'btunbg' }, tun);
+  var t1 = sv('text', { x: TUN[0], y: TUN[1] - 6, 'text-anchor': 'middle', class: 'btunt' }, tun); t1.textContent = '⇄ 이항 통로';
+  var t2 = sv('text', { x: TUN[0], y: TUN[1] + 18, 'text-anchor': 'middle', class: 'btunt2' }, tun); t2.textContent = '지나가면 부호가 바뀌어요';
+  sv('rect', { x: 12, y: GY - 50, width: W - 24, height: 100, rx: 16, class: 'btray' }, svg);
   SRC.forEach(function (sr) {   // 만드는 칸: 눌러서 끌어 접시에 놓아요
     var g = sv('g', { class: 'bsrc' }, svg);
-    sv('rect', { x: sr[1] - 44, y: GY - 44, width: 88, height: 88, rx: 14, class: 'bsrcbg' }, g);
+    sv('rect', { x: sr[1] - 38, y: GY - 44, width: 76, height: 88, rx: 14, class: 'bsrcbg' }, g);
     icon(g, sr[0], sr[1], GY - 10, IS);
     var t = sv('text', { x: sr[1], y: GY + 36, 'text-anchor': 'middle', class: 'bsrct' }, g); t.textContent = sr[2];
     g.addEventListener('pointerdown', function (e) { startDrag(e, sr[0], null); });
   });
   var tg = sv('g', { class: 'btrash' }, svg);
-  sv('rect', { x: TRASH[0] - 95, y: GY - 44, width: 190, height: 88, rx: 14, class: 'bsrcbg' }, tg);
+  sv('rect', { x: TRASH[0] - 62, y: GY - 44, width: 124, height: 88, rx: 14, class: 'bsrcbg' }, tg);
   sv('path', { d: 'M' + (TRASH[0] - 20) + ' ' + (GY - 26) + ' h40 l-4 40 h-32 z', class: 'bbin' }, tg);
   sv('rect', { x: TRASH[0] - 25, y: GY - 35, width: 50, height: 8, rx: 4, class: 'bbin' }, tg);
   var tt = sv('text', { x: TRASH[0], y: GY + 36, 'text-anchor': 'middle', class: 'bsrct' }, tg); tt.textContent = '버리기';
-  V = { eL: eL, eM: eM, eR: eR, svg: svg, beam: sv('g', {}, svg), L: sv('g', {}, svg), R: sv('g', {}, svg), fx: sv('g', {}, svg), top: sv('g', {}, svg), trash: tg, ang: 0 };
+  // 오른쪽 아래 버튼 (확인은 크게)
+  var btn = function (x, w, label, cls, fn) { var g = sv('g', { class: 'bbtn ' + cls }, svg); sv('rect', { x: x, y: GY - 40, width: w, height: 80, rx: 16 }, g); var t = sv('text', { x: x + w / 2, y: GY + 8, 'text-anchor': 'middle' }, g); t.textContent = label; g.addEventListener('pointerdown', function (e) { e.preventDefault(); fn(); }); return g; };
+  btn(486, 92, '되돌리기', 'sub', undo); btn(584, 92, '처음대로', 'sub', reset); btn(682, 124, '확인', 'ok', check);
+  V = { tun: tun, eL: eL, eM: eM, eR: eR, svg: svg, beam: sv('g', {}, svg), L: sv('g', {}, svg), R: sv('g', {}, svg), fx: sv('g', {}, svg), top: sv('g', {}, svg), trash: tg, ang: 0 };
   svg.addEventListener('pointermove', moveDrag); svg.addEventListener('pointerup', endDrag); svg.addEventListener('pointercancel', function () { if (DRAG) { DRAG.ghost.remove(); DRAG = null; render(V.ang); } });
   return svg;
 }
@@ -622,6 +644,7 @@ function pan(g, side, px, py) {   // 접시와 그 위의 물건
   sv('path', { d: 'M-132 96 L132 96 Q115 120 0 120 Q-115 120 -132 96 Z', class: 'bpan' }, g);
   var o = S[side], items = [], i;
   for (i = 0; i < o.x; i++) items.push('x');
+  var floats = []; for (i = 0; i < Math.max(0, -o.x); i++) floats.push('nx'); for (i = 0; i < Math.max(0, -o.c); i++) floats.push('b');
   for (i = 0; i < Math.max(0, o.c); i++) items.push('w');
   var per = 6, sp = 43;
   items.forEach(function (it, k) {
@@ -629,12 +652,12 @@ function pan(g, side, px, py) {   // 접시와 그 위의 물건
     e.classList.add('bitem');
     e.addEventListener('pointerdown', function (ev) { startDrag(ev, it, side); });
   });
-  for (i = 0; i < Math.max(0, -o.c); i++) {   // 풍선은 접시 위로 떠 있어요
-    var bx = -100 + (i % 5) * 50, by = -48 - Math.floor(i / 5) * 46 - (i % 2) * 10;
+  floats.forEach(function (ft, i2) {   // 풍선(−1)과 x풍선(−x)은 접시 위로 떠 있어요
+    var bx = -100 + (i2 % 5) * 50, by = -48 - Math.floor(i2 / 5) * 46 - (i2 % 2) * 10;
     sv('path', { d: 'M' + bx + ' ' + (by + 20) + ' Q' + (bx + 6) + ' ' + (by + 60) + ' ' + (bx * 0.3) + ' 92', class: 'bstr2' }, g);
-    var bg = icon(g, 'b', bx, by, IS, true); bg.classList.add('bitem');
-    bg.addEventListener('pointerdown', function (ev) { startDrag(ev, 'b', side); });
-  }
+    var bg = icon(g, ft, bx, by, IS, true); bg.classList.add('bitem');
+    bg.addEventListener('pointerdown', function (ev) { startDrag(ev, ft, side); });
+  });
 }
 function render(ang) {
   V.ang = ang; var r = ang * Math.PI / 180, dx = Math.cos(r) * ARM, dy = Math.sin(r) * ARM;
@@ -662,42 +685,63 @@ function startDrag(e, type, from) {
   var p = bpt(e); DRAG = { type: type, from: from, ghost: icon(V.top, type, p[0], p[1], IS * 1.15) };
   DRAG.ghost.classList.add('bghost');
   if (from) {   // 접시에서 들어 올리면 그 자리에서는 빠진 것처럼 보여요
-    var o = S[from]; if (type === 'x') o.x--; else if (type === 'w') o.c--; else o.c++;
-    render(V.ang);
-    if (type === 'x') o.x++; else if (type === 'w') o.c++; else o.c--;
+    take(S[from], type); render(V.ang); put(S[from], type);
   }
   try { V.svg.setPointerCapture(e.pointerId); } catch (er) { }
 }
 function zone(p) {
-  if (Math.abs(p[0] - TRASH[0]) < 105 && p[1] > GY - 75) return 'trash';   // 버리기 통 근처면 넉넉하게
+  if (Math.abs(p[0] - TRASH[0]) < 75 && p[1] > GY - 75) return 'trash';   // 버리기 통 근처면 넉넉하게
+  if (Math.abs(p[0] - TUN[0]) < 100 && Math.abs(p[1] - TUN[1]) < 60) return 'tun';
   if (p[1] < GY - 55) { if (p[0] < CX - 30) return 'L'; if (p[0] > CX + 30) return 'R'; }
   return null;
 }
 function moveDrag(e) {
   if (!DRAG) return; var p = bpt(e);
   DRAG.ghost.setAttribute('transform', 'translate(' + p[0] + ' ' + p[1] + ') scale(' + (IS * 1.15) + ')');
-  var z = zone(p); V.trash.classList.toggle('hot', z === 'trash' && !!DRAG.from);
+  var z = zone(p); V.trash.classList.toggle('hot', z === 'trash' && !!DRAG.from); V.tun.classList.toggle('hot', !!DRAG.from && (z === 'tun' || (z && z !== 'trash' && z !== DRAG.from)));
   V.L.classList.toggle('hot', z === 'L'); V.R.classList.toggle('hot', z === 'R');
 }
 function endDrag(e) {
-  if (!DRAG) return; var d = DRAG, z = zone(bpt(e)); DRAG = null; d.ghost.remove();
-  V.trash.classList.remove('hot'); V.L.classList.remove('hot'); V.R.classList.remove('hot');
-  if (!z || z === d.from || (z === 'trash' && !d.from)) { render(V.ang); return; }
-  var before = cl(S), cancel = false;
+  if (!DRAG) return; var d = DRAG, p = bpt(e), z = zone(p); DRAG = null;
+  V.trash.classList.remove('hot'); V.L.classList.remove('hot'); V.R.classList.remove('hot'); V.tun.classList.remove('hot');
+  if (d.from && z && z !== 'trash' && z !== d.from) { through(d, p); return; }   // 반대쪽으로 = 이항 통로를 지나가요
+  d.ghost.remove();
+  if (!z || z === d.from || z === 'tun' || (z === 'trash' && !d.from)) { if (z === 'tun' && !d.from) toast('통로는 접시에 있는 물건을 반대쪽으로 보낼 때 써요'); render(V.ang); return; }
+  var before = cl(S);
   if (d.from) take(S[d.from], d.type);
-  if (z === 'L' || z === 'R') {
-    var o = S[z];
-    if (d.type === 'x' && o.x >= 6) { S = before; render(V.ang); toast('상자는 한 접시에 6개까지예요'); return; }
-    if (d.type !== 'x' && Math.abs(o.c + (d.type === 'w' ? 1 : -1)) > 18) { S = before; render(V.ang); toast('접시가 가득 찼어요'); return; }
-    cancel = (d.type === 'w' && o.c < 0) || (d.type === 'b' && o.c > 0);
-    put(o, d.type);
-  }
+  if (z === 'L' || z === 'R') { if (!addTo(z, d.type, before)) return; }
   HIST.push(before); Q.moves++;
   render(V.ang); refresh();
-  if (cancel) pop(z, d.type === 'w' ? '추와 풍선이 만나 없어졌어요 (+1 + (−1) = 0)' : '풍선과 추가 만나 없어졌어요 (−1 + 1 = 0)');
 }
-function take(o, t) { if (t === 'x') o.x--; else if (t === 'w') o.c--; else o.c++; }
-function put(o, t) { if (t === 'x') o.x++; else if (t === 'w') o.c++; else o.c--; }
+function addTo(side, type, before) {   // 접시에 하나 올려요. 상자와 x풍선, 추와 풍선이 만나면 서로 없어져요
+  var o = S[side];
+  if ((type === 'x' && o.x >= 6) || (type === 'nx' && o.x <= -6)) { S = before; render(V.ang); toast('x는 한 접시에 6개까지예요'); return false; }
+  if ((type === 'w' && o.c >= 18) || (type === 'b' && o.c <= -18)) { S = before; render(V.ang); toast('접시가 가득 찼어요'); return false; }
+  var cancel = (type === 'x' && o.x < 0) || (type === 'nx' && o.x > 0) || (type === 'w' && o.c < 0) || (type === 'b' && o.c > 0);
+  put(o, type);
+  if (cancel) setTimeout(function () { pop(side, (type === 'x' || type === 'nx') ? 'x와 −x가 만나 없어졌어요 (x + (−x) = 0)' : '+1과 −1이 만나 없어졌어요'); }, 0);
+  return true;
+}
+function through(d, p) {   // 통로를 지나며 모양이 바뀌는 움직임
+  BUSY = true;
+  var to = d.from === 'L' ? 'R' : 'L', nt = FLIP[d.type], before = cl(S);
+  take(S[d.from], d.type); render(V.ang);
+  var tx = to === 'L' ? CX - ARM : CX + ARM, ty = CY + 40, g = d.ghost, sc = IS * 1.15;
+  var seg = function (a, b, dur, done) { var t0 = performance.now(); (function st(now) { var k = Math.min(1, (now - t0) / dur), e2 = k * k * (3 - 2 * k); g.setAttribute('transform', 'translate(' + (a[0] + (b[0] - a[0]) * e2) + ' ' + (a[1] + (b[1] - a[1]) * e2) + ') scale(' + sc + ')'); if (k < 1) requestAnimationFrame(st); else done(); })(t0); };
+  seg(p, TUN, 220, function () {
+    V.tun.classList.add('flash'); g.remove(); g = icon(V.top, nt, TUN[0], TUN[1], sc); g.classList.add('bghost');
+    setTimeout(function () { V.tun.classList.remove('flash'); }, 300);
+    seg(TUN, [tx, ty], 260, function () {
+      g.remove(); BUSY = false;
+      if (!addTo(to, nt, before)) return;
+      HIST.push(before); Q.moves++; render(V.ang); refresh();
+      var nm = { x: '상자 x', nx: 'x풍선 −x', w: '추 +1', b: '풍선 −1' };
+      toast(nm[d.type] + ' → 통로 → ' + nm[nt]);
+    });
+  });
+}
+function take(o, t) { if (t === 'x') o.x--; else if (t === 'nx') o.x++; else if (t === 'w') o.c--; else o.c++; }
+function put(o, t) { if (t === 'x') o.x++; else if (t === 'nx') o.x--; else if (t === 'w') o.c++; else o.c--; }
 function pop(side, msg) {
   var x = side === 'L' ? CX - ARM : CX + ARM, c = sv('circle', { cx: x, cy: CY + 60, r: 10, class: 'bpop' }, V.fx);
   setTimeout(function () { c.remove(); }, 600); toast(msg);
@@ -709,7 +753,7 @@ var QS = [], BUSY = false;
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['상자(x), 추(+1), 풍선(−1)이 올라간 저울이 처음엔 평형이에요. 저울은 <b>고정 핀</b>으로 잠겨 있어서, 정리하는 동안에는 기울지 않아요.', '물건을 <b>끌어서</b> 옮겨요: 아래 칸에서 새로 꺼내 접시에 놓기, 다른 접시로 옮기기, 버리기 통에 버리기. 추와 풍선이 한 접시에서 만나면 서로 없어져요.', '한쪽에 <b>상자 1개만</b>, 다른 쪽에 추나 풍선만 남기고 <b>확인</b>을 누르면 핀이 빠져요. 그때 평형이면 성공! 기울면 감점 · 문제 ' + COUNT + '개'],
+  rules: ['상자(x), x풍선(−x), 추(+1), 풍선(−1)이 올라간 저울이 처음엔 평형이에요. 저울은 <b>고정 핀</b>으로 잠겨 있어서 정리하는 동안에는 기울지 않아요.', '물건을 <b>끌어서</b> 옮겨요. 아래 칸에서 꺼내 접시에 놓기, 버리기 통에 버리기 (양쪽에 똑같이 하면 평형 그대로). 접시 물건을 반대쪽 접시로 끌면 가운데 <b>이항 통로</b>를 지나며 <b>부호가 바뀌어요</b> (추 ↔ 풍선, 상자 x ↔ x풍선 −x).', '한쪽에 <b>상자 1개만</b>, 다른 쪽에 추나 풍선만 남기고 <b>확인</b>(Enter)을 누르면 핀이 빠져요. 평형이면 성공! 기울면 감점 · 문제 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () { QS = []; for (var k = 0; k < COUNT; k++) QS.push(makeRound(F.level, k)); },
   scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.02, min: 0.3, wrong: r1(L.max * 0.15) }; },
@@ -721,10 +765,7 @@ var F = Frame({
     var st = el('span', 'bstart'); st.appendChild(el('small', '', '처음 식')); st.appendChild(el('b', '', eqText(Q.s0))); pr.appendChild(st);
     V.eq = el('span', 'beq', ''); pr.appendChild(V.eq);
     V.note = el('span', 'bnote', ''); pr.appendChild(V.note);
-    var bar = F.ui.extra;
-    var un = el('button', 'sbtn', '되돌리기'), rs = el('button', 'sbtn', '처음대로'), ok = el('button', 'sbtn primary', '확인');
-    [un, rs, ok].forEach(function (b) { b.type = 'button'; bar.appendChild(b); });
-    un.addEventListener('click', undo); rs.addEventListener('click', reset); ok.addEventListener('click', check);
+    // 버튼은 저울 화면 오른쪽 아래에 있어요
     refresh();
   },
   timeout: function () { V.note.textContent = '답: x = ' + Q.x0; return 2400; },
@@ -732,7 +773,7 @@ var F = Frame({
   head: ['처음 식', '옮긴 횟수'],
   row: function (l) { return [eqText(l.info.s0), (l.info.moves || 0) + '번']; }
 });
-function sideText(o) { var t = o.x ? (o.x === 1 ? '' : o.x) + 'x' : ''; if (o.c) t += (t ? (o.c > 0 ? ' + ' : ' − ') : (o.c < 0 ? '−' : '')) + Math.abs(o.c); return t || '0'; }
+function sideText(o) { var t = o.x ? (o.x < 0 ? '−' : '') + (Math.abs(o.x) === 1 ? '' : Math.abs(o.x)) + 'x' : ''; if (o.c) t += (t ? (o.c > 0 ? ' + ' : ' − ') : (o.c < 0 ? '−' : '')) + Math.abs(o.c); return t || '0'; }
 function refresh() {
   var same0 = S.L.x === Q.s0.L.x && S.L.c === Q.s0.L.c && S.R.x === Q.s0.R.x && S.R.c === Q.s0.R.c;
   V.eL.textContent = sideText(S.L); V.eR.textContent = sideText(S.R);

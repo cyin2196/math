@@ -66,19 +66,45 @@
   .fr{display:inline-flex;flex-direction:column;align-items:center;font-size:.62em;line-height:1.05;font-style:normal;vertical-align:middle}
   .fr span:first-child{border-bottom:2px solid currentColor;padding:0 .12em}
   .eqwrap{text-align:center;min-height:52px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700}
-  #game .panel{width:300px;gap:6px}
-  .mission{font-size:clamp(18px,4.6vh,24px);font-weight:900;color:#15803D;background:#DCFCE7;border-radius:12px;padding:6px 10px;text-align:center;line-height:1.25}
-  .mhint{font-size:14px;font-weight:600;color:var(--c-text-2);text-align:center;min-height:0}
-  .mhint:empty{display:none}
-  .brace{align-self:center;border-left:4px solid var(--c-primary);border-radius:12px 0 0 12px;padding:2px 0 2px 12px;font-size:clamp(20px,4.6vh,28px);font-weight:800;font-family:'Times New Roman',serif;font-style:italic;line-height:1.3;white-space:nowrap}
-  .brace .e1{color:#2563EB}.brace .e2{color:#B45309}
-  .stat2{font-size:clamp(14px,3.3vh,17px);font-weight:700;text-align:center;line-height:1.3}
-  .check{font-size:clamp(12px,2.8vh,14px);font-weight:600;color:#15803D;text-align:center;min-height:1.2em}
-  .board svg{touch-action:none;cursor:grab}
-  .board.win{outline:4px solid #22C55E;outline-offset:2px;border-radius:12px}
-  .sumbox{display:flex;flex-direction:column;gap:4px;background:var(--c-bg);border-radius:12px;padding:10px 14px;margin:6px 0;font-size:15px}
-  .sumbox div{display:flex;justify-content:space-between;gap:12px}
-  #game.portrait .panel{order:-1}
+  #game.fx{align-items:stretch}
+  #game.fx .stage{position:relative;flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center}
+  #game.fx .panel{width:280px;justify-content:center;gap:10px}
+  #game.fx.portrait .panel{width:100%;max-width:640px;align-self:center}
+  #game.fx.portrait .stage{width:100%}
+  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35}
+  .fprompt .big{display:block;font-size:clamp(26px,7vh,40px);font-weight:900;color:var(--c-primary)}
+  .fprompt .sub{display:block;font-size:14px;font-weight:600;color:var(--c-text-2);margin-top:2px}
+  .fextra{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+  .fextra:empty{display:none}
+  .stage svg.full{width:100%;height:100%;display:block;touch-action:none}
+  .sbtn{min-height:52px;min-width:64px;padding:0 16px;border:2px solid var(--c-border-strong);border-radius:12px;background:#fff;font-size:18px;font-weight:800;color:var(--c-text);cursor:pointer;touch-action:manipulation}
+  .sbtn.primary{background:var(--c-primary);border-color:var(--c-primary);color:#fff}
+  .sbtn:disabled{opacity:.45;cursor:default}
+  .levels{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:4px 0 12px}
+  .lv{min-width:110px;min-height:68px;border:2px solid var(--c-border-strong);border-radius:12px;background:#fff;font-size:22px;font-weight:800;color:var(--c-text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:manipulation}
+  .lv small{font-size:13px;font-weight:600;color:var(--c-text-2)}
+  .lv.on{border-color:var(--c-primary);background:var(--c-primary-tint);color:var(--c-primary)}
+  .lmsvg{width:100%;height:100%;display:block}
+  .lmgrid{stroke:#E2E8F0;stroke-width:1}
+  .lmaxis{stroke:#64748B;stroke-width:1.8}
+  .lmnum{font-size:12px;font-weight:700;fill:#64748B}
+  .lmblue{stroke:#2563EB;stroke-width:4;stroke-linecap:round}
+  .lmor{stroke:#F97316;stroke-width:4;stroke-linecap:round;transition:all .15s}
+  .lmmeet{fill:#fff;stroke:#0F172A;stroke-width:3}
+  .lmtarget{fill:rgba(34,197,94,.25);stroke:#16A34A;stroke-width:3;stroke-dasharray:4 3}
+  .lmguide{stroke:#16A34A;stroke-width:2.5;stroke-dasharray:7 5}
+  .mission{font-size:clamp(17px,4vh,22px);font-weight:900;color:#15803D;background:#DCFCE7;border-radius:12px;padding:6px 10px;text-align:center;line-height:1.25}
+  .brace{align-self:center;border-left:4px solid var(--c-primary);border-radius:12px 0 0 12px;padding:2px 0 2px 12px;margin:4px auto;font-size:clamp(20px,4.4vh,26px);font-weight:800;font-family:'Times New Roman',serif;font-style:italic;line-height:1.3;white-space:nowrap;width:max-content}
+  .brace .e1{color:#2563EB}.brace .e2{color:#EA580C}
+  .lmstat{font-size:14px;font-weight:800;color:#334155;text-align:center;min-height:1.3em}
+  .lmctl{display:flex;flex-direction:column;gap:6px;width:100%}
+  .lmrow{display:flex;align-items:center;gap:6px;border:2px solid transparent;border-radius:12px;padding:2px 6px}
+  .lmrow.sel{border-color:#F97316;background:#FFF7ED}
+  .lmrow.lock{opacity:.45}
+  .lmlab{flex:1;font-size:14px;font-weight:800;color:#475569}
+  .lmb{min-width:48px;min-height:44px;font-size:22px;font-weight:900}
+  .lmv{min-width:44px;text-align:center;font-size:24px;font-weight:900;color:#EA580C;font-family:'Times New Roman',serif}
+  .lmok{width:100%;min-height:48px;font-size:18px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -87,21 +113,18 @@
 <div id="screen" style="height:100%"></div>
 <div id="practice">연습 모드 · 기록되지 않아요</div>
 
-<script>
-/* ==================== 설정 ==================== */
+<script>/* ==================== 설정 ==================== */
 var GAME_ID = 'line-mission';
 var TITLE = '직선 조종 미션';
 var SCORE_TYPE = 'high';
-var MAX_PER_Q = 100;
-var TOP_SEC = 4;             // 아주 잘하는 학생의 1미션 시간 (이때 98%)
-var FULL_SEC = 8;            // 이 시간까지는 아주 조금씩, 그 뒤로는 더 빨리 줄어요
-var DROP_PER_SEC = 0.04;     // 그 뒤 1초마다 줄어드는 비율
-var MIN_RATE = 0.3;
-var LIMIT_SEC = 60;
-var RANGE = 6;
-// 미션 순서: point 해가 (p, q) · xval 해의 x좌표 · none 해가 없게 · inf 해가 무수히 많게
-var PLAN = ['point', 'point', 'none', 'point', 'inf', 'xval', 'point', 'none', 'xval', 'inf'];
-var QUESTION_COUNT = PLAN.length;
+var COUNT = 8;
+var LEVELS = {
+  // lockB: y의 계수를 1로 고정 (ax + y = c 꼴) · plan: 미션 순서
+  easy:   { name: '하', total: 600,  lockB: true,  plan: ['point', 'none', 'point', 'inf', 'point', 'none', 'point', 'inf'], max: 75,  top: 9,  full: 24 },
+  normal: { name: '중', total: 800,  lockB: false, plan: ['point', 'none', 'inf', 'point', 'xval', 'none', 'point', 'inf'], max: 100, top: 12, full: 30 },
+  hard:   { name: '상', total: 1000, lockB: false, plan: ['point', 'inf', 'none', 'xval', 'point', 'inf', 'yval', 'none'], max: 125, top: 15, full: 36 }
+};
+var RANGE = 6, CMAX = 12;
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
 var MLP = (function () {
@@ -510,269 +533,169 @@ function Grid(w, h, pad) {
 
 /* ==================== 수학 ==================== */
 function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var t = a % b; a = b; b = t; } return a; }
-// 두 점을 지나는 직선 → px + qy = r (정수, 약분, x 계수 양수)
-function lineOf(A, B) {
-  var p = B.y - A.y, q = -(B.x - A.x), r = p * A.x + q * A.y, g = gcd(gcd(p, q), r) || 1;
-  p /= g; q /= g; r /= g;
-  if (p < 0 || (p === 0 && q < 0)) { p = -p; q = -q; r = -r; }
-  return { p: p, q: q, r: r };
-}
-function same(L, M) { return L.p === M.p && L.q === M.q && L.r === M.r; }
-function parallel(L, M) { return L.p * M.q - M.p * L.q === 0; }
-function onLine(L, P) { return L.p * P.x + L.q * P.y === L.r; }
-function meet(L, M) { // 교점 (분수) {x:[n,d], y:[n,d]}
-  var D = L.p * M.q - M.p * L.q;
+function valid(e) { return e.a !== 0 || e.b !== 0; }
+function parallel(L, M) { return L.a * M.b - M.a * L.b === 0; }
+function same(L, M) { return parallel(L, M) && L.a * M.c - M.a * L.c === 0 && L.b * M.c - M.b * L.c === 0; }
+function meet(L, M) {   // 만나는 점 (분수 [분자, 분모])
+  var D = L.a * M.b - M.a * L.b;
   function f(n) { var d = D, g = gcd(n, d) || 1; n /= g; d /= g; if (d < 0) { n = -n; d = -d; } return [n, d]; }
-  return { x: f(L.r * M.q - M.r * L.q), y: f(L.p * M.r - M.p * L.r) };
+  return { x: f(L.c * M.b - M.c * L.b), y: f(L.a * M.c - M.a * L.c) };
 }
 function fstr(f) { return f[1] === 1 ? num(f[0]) : (f[0] < 0 ? '−' : '') + Math.abs(f[0]) + '/' + f[1]; }
 function eqText(e) {
   function term(c, v, first) { if (c === 0) return ''; var s = c < 0 ? (first ? '−' : ' − ') : (first ? '' : ' + '); var a = Math.abs(c); return s + (a === 1 ? '' : a) + v; }
-  var left = term(e.p, 'x', true) + term(e.q, 'y', e.p === 0);
-  return left + ' = ' + num(e.r);
+  var left = term(e.a, 'x', true) + term(e.b, 'y', e.a === 0);
+  return (left || '0') + ' = ' + num(e.c);
 }
-function inR(P) { return Math.abs(P.x) <= RANGE && Math.abs(P.y) <= RANGE; }
 
 /* ==================== 문제 ==================== */
-var SLOPES = [[1, 1], [-1, 1], [2, 1], [-2, 1], [1, 2], [-1, 2], [3, 1], [-3, 1], [0, 1]];  // [dy, dx]
-function latticeOn(base, s) { var out = []; for (var t = -12; t <= 12; t++) { var P = { x: base.x + t * s[1], y: base.y + t * s[0] }; if (inR(P)) out.push(P); } return out; }
-function makeRound(kind) {
-  for (var tries = 0; tries < 500; tries++) {
-    var s = SLOPES[rint(0, SLOPES.length - 1)], base = { x: rint(-3, 3), y: rint(-3, 3) };
-    var pts = latticeOn(base, s); if (pts.length < 4) continue;
-    var L1 = lineOf(pts[0], pts[pts.length - 1]);
-    var r = { kind: kind, L1: L1, pts1: pts };
-    if (kind === 'point' || kind === 'xval') {
-      var inner = pts.filter(function (P) { return Math.abs(P.x) <= 4 && Math.abs(P.y) <= 4 && (P.x !== 0 || P.y !== 0); });
-      if (!inner.length) continue;
-      r.target = inner[rint(0, inner.length - 1)];
-      if (kind === 'xval' && L1.q === 0) continue;               // 세로선이면 x좌표 미션은 안 돼요
-    }
-    // 처음 주황 직선: 미션이 이미 이뤄져 있지 않게
-    for (var k = 0; k < 200; k++) {
-      var A = { x: rint(-5, 5), y: rint(-5, 5) }, B = { x: rint(-5, 5), y: rint(-5, 5) };
-      if (A.x === B.x && A.y === B.y) continue;
-      var L2 = lineOf(A, B);
-      if (done(r, L2) || parallel(L1, L2)) continue;
-      if (r.target && (onLine(L2, r.target))) continue;
-      r.A = A; r.B = B; return r;
+function pick(a) { return a[rint(0, a.length - 1)]; }
+function makeRound(level, k) {
+  var L = LEVELS[level], kind = L.plan[k];
+  for (var t = 0; t < 2000; t++) {
+    // 파란 직선 (고정): 정수 계수, 화면 안을 지나는 정수 점이 있게
+    var a = rint(-3, 3), b = L.lockB ? 1 : rint(-3, 3); if (!a && !b) continue;
+    if (L.lockB === false && b === 0 && kind !== 'none' && Math.random() < 0.7) continue;
+    var g = gcd(a, b) || 1; if (g > 1) continue;
+    var P = { x: rint(-4, 4), y: rint(-4, 4) }, c = a * P.x + b * P.y; if (Math.abs(c) > 10) continue;
+    var blue = { a: a, b: b, c: c };
+    if (level === 'hard' && kind === 'inf') { var m = pick([2, 3]); blue = { a: a * m, b: b * m, c: c * m }; }   // 상: 약분해야 같은 직선이 보여요
+    var r = { kind: kind, blue: blue, P: P };
+    if (kind === 'xval' && blue.b === 0) continue;
+    if (kind === 'yval' && blue.a === 0) continue;
+    // 주황 직선 처음 값: 미션이 이미 이뤄져 있지 않게
+    for (var s = 0; s < 200; s++) {
+      var o = { a: rint(-3, 3), b: L.lockB ? 1 : rint(-3, 3), c: rint(-6, 6) };
+      if (!valid(o) || done(r, o) || parallel(o, blue)) continue;
+      r.start = o; return r;
     }
   }
 }
-function done(r, L2) {
-  var L1 = r.L1;
-  if (r.kind === 'none') return parallel(L1, L2) && !same(L1, L2);
-  if (r.kind === 'inf') return same(L1, L2);
-  if (parallel(L1, L2)) return false;
-  var m = meet(L1, L2);
-  if (r.kind === 'point') return m.x[1] === 1 && m.y[1] === 1 && m.x[0] === r.target.x && m.y[0] === r.target.y;
-  return m.x[1] === 1 && m.x[0] === r.target.x;   // xval
+function done(r, o) {
+  if (!valid(o)) return false;
+  var B = r.blue;
+  if (r.kind === 'none') return parallel(B, o) && !same(B, o);
+  if (r.kind === 'inf') return same(B, o);
+  if (parallel(B, o)) return false;
+  var m = meet(B, o);
+  if (r.kind === 'point') return m.x[1] === 1 && m.y[1] === 1 && m.x[0] === r.P.x && m.y[0] === r.P.y;
+  if (r.kind === 'xval') return m.x[1] === 1 && m.x[0] === r.P.x;
+  return m.y[1] === 1 && m.y[0] === r.P.y;   // yval
 }
 function missionText(r) {
-  if (r.kind === 'point') return '해를 (' + num(r.target.x) + ', ' + num(r.target.y) + ')에 맞추세요';
-  if (r.kind === 'xval') return '해의 x좌표를 ' + num(r.target.x) + '에 맞추세요';
-  if (r.kind === 'none') return '해가 없게 하세요';
-  return '해가 무수히 많게 하세요';
+  if (r.kind === 'point') return '연립방정식의 해가 (' + num(r.P.x) + ', ' + num(r.P.y) + ')이 되게';
+  if (r.kind === 'xval') return '해의 x좌표가 ' + num(r.P.x) + '이 되게';
+  if (r.kind === 'yval') return '해의 y좌표가 ' + num(r.P.y) + '이 되게';
+  if (r.kind === 'none') return '해가 없게';
+  return '해가 무수히 많게';
 }
-function missionHint(r) {
-  if (r.kind === 'point') return '두 직선이 만나는 점이 연립방정식의 해예요';
-  if (r.kind === 'xval') return '파란 직선 위에서 x좌표가 ' + num(r.target.x) + '인 점을 찾아요';
-  if (r.kind === 'none') return '두 직선이 만나지 않으면 해가 없어요';
-  return '두 직선이 완전히 겹치면 해가 무수히 많아요';
+
+/* ==================== 그리기 ==================== */
+var SZ = 440, U = SZ / (2 * RANGE + 2), C = null, QS = [];
+function X(x) { return SZ / 2 + x * U; } function Y(y) { return SZ / 2 - y * U; }
+function seg(e) {   // ax + by = c 를 화면 끝에서 끝까지
+  var R = RANGE + 1;
+  if (e.b !== 0) return [[-R, (e.c + e.a * R) / e.b], [R, (e.c - e.a * R) / e.b]];
+  return [[e.c / e.a, -R], [e.c / e.a, R]];
 }
-function qScore(t) { return r1(MAX_PER_Q * timeRate(t, TOP_SEC, FULL_SEC, DROP_PER_SEC, MIN_RATE)); }
+function drawLine(g, e, cls) { g.innerHTML = ''; if (!valid(e)) return; var s = seg(e); sv('line', { x1: X(s[0][0]), y1: Y(s[0][1]), x2: X(s[1][0]), y2: Y(s[1][1]), class: cls }, g); }
+function board(q) {
+  var svg = sv('svg', { viewBox: '0 0 ' + SZ + ' ' + SZ, class: 'lmsvg' });
+  var defs = sv('defs', {}, svg), cp = sv('clipPath', { id: 'lmclip' }, defs); sv('rect', { x: X(-RANGE - 0.5), y: Y(RANGE + 0.5), width: U * (2 * RANGE + 1), height: U * (2 * RANGE + 1) }, cp);
+  var g = sv('g', {}, svg);
+  for (var i = -RANGE; i <= RANGE; i++) {
+    sv('line', { x1: X(i), y1: Y(-RANGE - 0.5), x2: X(i), y2: Y(RANGE + 0.5), class: i ? 'lmgrid' : 'lmaxis' }, g);
+    sv('line', { x1: X(-RANGE - 0.5), y1: Y(i), x2: X(RANGE + 0.5), y2: Y(i), class: i ? 'lmgrid' : 'lmaxis' }, g);
+    if (i && i % 2 === 0) { var t = sv('text', { x: X(i), y: Y(0) + 15, 'text-anchor': 'middle', class: 'lmnum' }, g); t.textContent = num(i); var t2 = sv('text', { x: X(0) - 6, y: Y(i) + 4, 'text-anchor': 'end', class: 'lmnum' }, g); t2.textContent = num(i); }
+  }
+  var lines = sv('g', { 'clip-path': 'url(#lmclip)' }, svg);
+  C.blueG = sv('g', {}, lines); C.orG = sv('g', {}, lines); C.mk = sv('g', {}, svg);
+  if (q.kind === 'point') { sv('circle', { cx: X(q.P.x), cy: Y(q.P.y), r: 11, class: 'lmtarget' }, svg); }
+  if (q.kind === 'xval') sv('line', { x1: X(q.P.x), y1: Y(-RANGE - 0.5), x2: X(q.P.x), y2: Y(RANGE + 0.5), class: 'lmguide' }, svg);
+  if (q.kind === 'yval') sv('line', { x1: X(-RANGE - 0.5), y1: Y(q.P.y), x2: X(RANGE + 0.5), y2: Y(q.P.y), class: 'lmguide' }, svg);
+  drawLine(C.blueG, q.blue, 'lmblue');
+  return svg;
+}
+function redraw() {
+  var q = C.q, o = C.o;
+  drawLine(C.orG, o, 'lmor');
+  C.eq2.textContent = eqText(o);
+  ['a', 'b', 'c'].forEach(function (k) { C.val[k].textContent = num(o[k]); });
+  C.mk.innerHTML = '';
+  var st = '';
+  if (!valid(o)) st = 'x, y의 계수가 모두 0이면 직선이 아니에요';
+  else if (same(q.blue, o)) st = '두 직선이 겹쳐요 → 해가 무수히 많아요';
+  else if (parallel(q.blue, o)) st = '두 직선이 평행해요 → 해가 없어요';
+  else {
+    var m = meet(q.blue, o); st = '두 직선이 만나는 점 (' + fstr(m.x) + ', ' + fstr(m.y) + ') → 해';
+    var mx = m.x[0] / m.x[1], my = m.y[0] / m.y[1];
+    if (Math.abs(mx) <= RANGE + 0.5 && Math.abs(my) <= RANGE + 0.5) sv('circle', { cx: X(mx), cy: Y(my), r: 6, class: 'lmmeet' }, C.mk);
+  }
+  C.stat.textContent = st;
+}
 
 /* ==================== 게임 ==================== */
-var G = null;
-function showStart() {
-  screen.innerHTML = '';
-  var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
-  card.appendChild(el('h1', '', TITLE));
-  var ul = el('ul', 'rules');
-  ['주황 직선의 동그라미 손잡이를 끌어서 직선을 움직여요. 빈 칸을 누르면 가까운 손잡이가 그리로 와요.', '직선을 움직이면 식과 해가 바로 바뀌어요. 미션에 맞게 두 직선을 만들어 보세요.', '미션 ' + QUESTION_COUNT + '개 · 미션당 ' + LIMIT_SEC + '초 · 빨리 성공할수록 점수가 높아요 · 만점 1000점'].forEach(function (t) { ul.appendChild(el('li', '', t)); });
-  card.appendChild(ul);
-  var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
-  b.addEventListener('click', startGame);
-  card.appendChild(b);
-  MLP.onStart(function () { b.disabled = false; });
+var F = Frame({
+  title: TITLE,
+  levels: LEVELS,
+  rules: ['파란 직선은 그대로예요. 주황 직선은 <b>방정식 ax + by = c의 숫자</b>를 바꿔야만 움직여요.', '두 직선이 만나는 점이 연립방정식의 <b>해</b>예요. 미션대로 해가 (p, q)가 되게, 해가 없게(평행), 해가 무수히 많게(겹침) 만들고 <b>확인</b>을 눌러요.', '키보드: 1·2·3으로 a·b·c 고르기, ↑↓로 바꾸기, Enter 확인 · 미션 ' + COUNT + '개'],
+  count: COUNT,
+  prepare: function () { QS = []; for (var k = 0; k < COUNT; k++) QS.push(makeRound(F.level, k)); },
+  scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.03, min: 0.3, wrong: r1(L.max * 0.2) }; },
+  limit: function () { return 90; },
+  round: function (i, F) {
+    var q = QS[i], L = LEVELS[F.level]; F.info = q;
+    C = { q: q, o: { a: q.start.a, b: q.start.b, c: q.start.c }, val: {}, sel: 'a' };
+    F.ui.stage.appendChild(board(q));
+    var pr = F.ui.prompt; pr.innerHTML = '';
+    pr.appendChild(el('div', 'mission', missionText(q)));
+    var br = el('div', 'brace');
+    br.appendChild(el('div', 'e1', eqText(q.blue))); C.eq2 = el('div', 'e2', ''); br.appendChild(C.eq2);
+    pr.appendChild(br);
+    C.stat = el('div', 'lmstat', ''); pr.appendChild(C.stat);
+    var box = el('div', 'lmctl'); C.rows = {};
+    [['a', 'x의 계수 a'], ['b', 'y의 계수 b'], ['c', '상수 c']].forEach(function (d, k) {
+      var row = el('div', 'lmrow'); C.rows[d[0]] = row;
+      row.appendChild(el('span', 'lmlab', (k + 1) + ' · ' + d[1]));
+      var mi = el('button', 'sbtn lmb', '−'), pl = el('button', 'sbtn lmb', '+'); mi.type = pl.type = 'button';
+      C.val[d[0]] = el('span', 'lmv', '');
+      var lock = d[0] === 'b' && L.lockB;
+      if (lock) { mi.disabled = pl.disabled = true; row.classList.add('lock'); }
+      mi.addEventListener('click', function () { change(d[0], -1); }); pl.addEventListener('click', function () { change(d[0], 1); });
+      row.addEventListener('pointerdown', function () { if (!lock) select(d[0]); });
+      row.appendChild(mi); row.appendChild(C.val[d[0]]); row.appendChild(pl); box.appendChild(row);
+    });
+    F.ui.extra.appendChild(box);
+    var ok = el('button', 'sbtn primary lmok', '확인'); ok.type = 'button'; ok.addEventListener('click', check); F.ui.extra.appendChild(ok);
+    select('a'); redraw();
+  },
+  timeout: function () { return 2000; },
+  endTitle: '미션 끝!',
+  head: ['파란 직선', '미션'],
+  row: function (l) { return [eqText(l.info.blue), missionText(l.info)]; }
+});
+function select(k) { C.sel = k; ['a', 'b', 'c'].forEach(function (j) { C.rows[j].classList.toggle('sel', j === k); }); }
+function change(k, d) {
+  if (F.busy || !C) return;
+  if (k === 'b' && LEVELS[F.level].lockB) return;
+  select(k);
+  var v = C.o[k] + d; if (Math.abs(v) > CMAX) return;
+  C.o[k] = v; redraw();
 }
-function startGame() {
-  G = { rounds: PLAN.map(makeRound), idx: 0, total: 0, log: [], busy: true, raf: 0, seen: {} };
-  screen.innerHTML = '';
-  var game = el('div'); game.id = 'game'; screen.appendChild(game);
-  var board = el('div', 'board'), panel = el('div', 'panel');
-  var top = el('div', 'top'), qn = el('span'), tm = el('span'), sc = el('span');
-  top.appendChild(qn); top.appendChild(tm); top.appendChild(sc);
-  var mis = el('div', 'mission'), hint = el('div', 'mhint');
-  var brace = el('div', 'brace'), e1 = el('div', 'e1'), e2 = el('div', 'e2'); brace.appendChild(e1); brace.appendChild(e2);
-  var stat = el('div', 'stat2'), check = el('div', 'check');
-  var bar = el('div', 'timebar'), barIn = el('i'); bar.appendChild(barIn);
-  var gain = el('div', 'gain');
-  [top, mis, hint, brace, stat, check, bar, gain].forEach(function (x) { panel.appendChild(x); });
-  game.appendChild(board); game.appendChild(panel);
-  var plane = makePlane(function () { }); plane.enable(false); board.appendChild(plane.svg);
-  var lay = sv('g', {}, plane.svg);           // 주황 직선·손잡이·교점은 여기에
-  G.ui = { game: game, board: board, qn: qn, tm: tm, sc: sc, mis: mis, hint: hint, e1: e1, e2: e2, stat: stat, check: check, bar: bar, barIn: barIn, gain: gain, plane: plane, lay: lay };
-  bindDrag(plane.svg);
-  layout(); window.addEventListener('resize', layout);
-  var cnt = el('div', 'count'), n = 3; board.appendChild(cnt); cnt.textContent = n;
-  sc.textContent = '0점'; qn.textContent = '1 / ' + QUESTION_COUNT; mis.textContent = '준비!';
-  var iv = setInterval(function () { n--; if (n > 0) cnt.textContent = n; else { clearInterval(iv); board.removeChild(cnt); nextRound(); } }, 700);
+function check() {
+  if (F.busy || !C) return;
+  if (done(C.q, C.o)) F.win('미션 성공! ' + eqText(C.o), 1800);
+  else F.miss(!valid(C.o) ? '직선이 아니에요' : '아직 미션과 달라요. 두 직선을 다시 봐요');
 }
-function layout() {
-  if (!G || !G.ui) return;
-  var w = window.innerWidth, h = window.innerHeight, game = G.ui.game, size, landscape = w >= h * 1.15;
-  game.classList.toggle('portrait', !landscape);
-  size = landscape ? Math.min(h - 24, w - 300 - 20 - 24) : Math.min(w - 24, h - 24 - 250);
-  size = Math.max(240, Math.floor(size));
-  G.ui.board.style.width = size + 'px'; G.ui.board.style.height = size + 'px';
-}
+window.addEventListener('keydown', function (e) {
+  if (!C || F.busy) return;
+  if (e.key === '1' || e.key === '2' || e.key === '3') { var k = 'abc'[Number(e.key) - 1]; if (!(k === 'b' && LEVELS[F.level].lockB)) select(k); e.preventDefault(); }
+  else if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { change(C.sel, 1); e.preventDefault(); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { change(C.sel, -1); e.preventDefault(); }
+  else if (e.key === 'Enter') { check(); e.preventDefault(); }
+});
 
-/* ----- 끌기 ----- */
-function toXY(svg, ev) {
-  var p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY;
-  var m = svg.getScreenCTM(); if (!m) return null;
-  var q = p.matrixTransform(m.inverse());
-  return { fx: q.x, fy: -q.y, x: Math.max(-RANGE, Math.min(RANGE, Math.round(q.x))), y: Math.max(-RANGE, Math.min(RANGE, Math.round(-q.y))) };
-}
-function bindDrag(svg) {
-  var which = null;
-  svg.addEventListener('pointerdown', function (ev) {
-    if (!G || G.busy) return; ev.preventDefault();
-    var p = toXY(svg, ev); if (!p) return;
-    var r = G.rounds[G.idx], dA = Math.hypot(p.fx - r.A.x, p.fy - r.A.y), dB = Math.hypot(p.fx - r.B.x, p.fy - r.B.y);
-    which = dA <= dB ? 'A' : 'B';
-    try { svg.setPointerCapture(ev.pointerId); } catch (e) { }
-    if (Math.min(dA, dB) > 1.2) moveTo(which, p);       // 빈 칸을 누르면 가까운 손잡이가 와요
-    G.ui.lay.classList.add('dragging');
-  });
-  svg.addEventListener('pointermove', function (ev) { if (which && G && !G.busy) { var p = toXY(svg, ev); if (p) moveTo(which, p); } });
-  function up() { if (!which) return; which = null; if (G && G.ui) G.ui.lay.classList.remove('dragging'); if (G && !G.busy) judge(); }
-  svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
-}
-function moveTo(which, p) {
-  var r = G.rounds[G.idx], other = which === 'A' ? r.B : r.A;
-  if (p.x === other.x && p.y === other.y) return;            // 두 손잡이가 겹치면 직선이 안 돼요
-  if (r[which].x === p.x && r[which].y === p.y) return;
-  r[which] = { x: p.x, y: p.y }; draw();
-}
-
-/* ----- 그리기 ----- */
-function draw() {
-  var r = G.rounds[G.idx], u = G.ui, lay = u.lay, L2 = lineOf(r.A, r.B);
-  while (lay.firstChild) lay.removeChild(lay.firstChild);
-  // 주황 직선 (좌표평면 끝까지)
-  var dx = r.B.x - r.A.x, dy = r.B.y - r.A.y, t1 = -1e9, t2 = 1e9, R = RANGE;
-  [[dx, r.A.x], [dy, r.A.y]].forEach(function (d) { if (d[0] === 0) return; var ta = (-R - d[1]) / d[0], tb = (R - d[1]) / d[0]; t1 = Math.max(t1, Math.min(ta, tb)); t2 = Math.min(t2, Math.max(ta, tb)); });
-  var isSame = same(r.L1, L2);
-  sv('line', { x1: r.A.x + dx * t1, y1: -(r.A.y + dy * t1), x2: r.A.x + dx * t2, y2: -(r.A.y + dy * t2), stroke: '#D97706', 'stroke-width': isSame ? 0.34 : 0.16, 'stroke-linecap': 'round', opacity: isSame ? 0.55 : 1 }, lay);
-  // 교점
-  var txt, chk = '';
-  if (isSame) { txt = '두 직선이 완전히 겹쳐요 → 해가 무수히 많아요'; }
-  else if (parallel(r.L1, L2)) { txt = '두 직선이 만나지 않아요 → 해가 없어요'; }
-  else {
-    var m = meet(r.L1, L2), mx = m.x[0] / m.x[1], my = m.y[0] / m.y[1];
-    txt = '한 점에서 만나요 → 해: x = ' + fstr(m.x) + ', y = ' + fstr(m.y);
-    if (Math.abs(mx) <= R + 0.01 && Math.abs(my) <= R + 0.01) {
-      sv('circle', { cx: mx, cy: -my, r: 0.42, fill: '#16A34A', stroke: '#fff', 'stroke-width': 0.1 }, lay);
-    } else txt += ' (좌표평면 밖)';
-    if (m.x[1] === 1 && m.y[1] === 1) {
-      var X = m.x[0], Y = m.y[0];
-      chk = 'x = ' + num(X) + ', y = ' + num(Y) + ' 대입  ① ' + num(r.L1.p * X + r.L1.q * Y) + ' = ' + num(r.L1.r) + ' ✓   ② ' + num(L2.p * X + L2.q * Y) + ' = ' + num(L2.r) + ' ✓';
-    }
-  }
-  // 손잡이
-  [r.A, r.B].forEach(function (P) {
-    sv('circle', { cx: P.x, cy: -P.y, r: 0.95, fill: '#D97706', opacity: 0.18 }, lay);
-    sv('circle', { cx: P.x, cy: -P.y, r: 0.42, fill: '#D97706', stroke: '#fff', 'stroke-width': 0.12 }, lay);
-  });
-  u.e2.textContent = eqText(L2);
-  u.stat.textContent = txt; u.check.textContent = chk;
-}
-function nextRound() {
-  var r = G.rounds[G.idx], u = G.ui;
-  u.plane.clear();
-  u.plane.line(r.pts1[0], r.pts1[r.pts1.length - 1], '#2563EB');
-  u.qn.textContent = (G.idx + 1) + ' / ' + QUESTION_COUNT;
-  u.mis.textContent = missionText(r);
-  u.hint.textContent = G.seen[r.kind] ? '' : missionHint(r); G.seen[r.kind] = 1;
-  u.e1.textContent = eqText(r.L1);
-  u.gain.textContent = ''; u.gain.className = 'gain';
-  draw();
-  G.busy = false; G.t0 = performance.now(); tick();
-}
-function tick() {
-  cancelAnimationFrame(G.raf);
-  if (G.busy) return;
-  var t = (performance.now() - G.t0) / 1000, left = Math.max(0, LIMIT_SEC - t);
-  G.ui.tm.textContent = t.toFixed(1) + '초';
-  G.ui.barIn.style.transform = 'scaleX(' + (left / LIMIT_SEC) + ')';
-  G.ui.bar.classList.toggle('low', left < 10);
-  if (left <= 0) { timeout(); return; }
-  G.raf = requestAnimationFrame(tick);
-}
-function judge() {
-  var r = G.rounds[G.idx], u = G.ui, L2 = lineOf(r.A, r.B);
-  if (done(r, L2)) {
-    G.busy = true; cancelAnimationFrame(G.raf);
-    var sec = (performance.now() - G.t0) / 1000, s = qScore(sec);
-    G.total += s; G.log.push({ r: r, L2: L2, sec: sec, score: s, ok: true });
-    u.sc.textContent = Math.round(G.total) + '점'; u.gain.className = 'gain'; u.gain.textContent = '미션 성공! +' + p1(s);
-    u.board.classList.add('win'); setTimeout(function () { u.board.classList.remove('win'); }, 900);
-    setTimeout(advance, 1700);
-  } else if (r.kind === 'point' && same(r.L1, L2)) {
-    u.gain.className = 'gain miss'; u.gain.textContent = '완전히 겹치면 해가 하나가 아니에요';
-  } else u.gain.textContent = '';
-}
-function exampleLine(r) {  // 시간이 끝나면 보여 줄 답 하나
-  var L1 = r.L1, P = r.pts1[0], Q = r.pts1[r.pts1.length - 1];
-  if (r.kind === 'inf') return [P, Q];
-  if (r.kind === 'none') {
-    var shifts = [[0, 1], [0, -1], [1, 0], [-1, 0], [0, 2], [0, -2], [2, 0], [-2, 0]], ps = r.pts1;
-    for (var si = 0; si < shifts.length; si++) for (var i = 0; i < ps.length; i++) for (var j = ps.length - 1; j > i; j--) {
-      var A2 = { x: ps[i].x + shifts[si][0], y: ps[i].y + shifts[si][1] }, B2 = { x: ps[j].x + shifts[si][0], y: ps[j].y + shifts[si][1] };
-      if (inR(A2) && inR(B2) && !same(L1, lineOf(A2, B2))) return [A2, B2];
-    }
-  }
-  var T = r.target; for (var dx = -3; dx <= 3; dx++) for (var dy = -3; dy <= 3; dy++) { var B = { x: T.x + dx, y: T.y + dy }; if ((dx || dy) && inR(B) && !parallel(L1, lineOf(T, B))) return [T, B]; }
-  return [P, Q];
-}
-function timeout() {
-  var r = G.rounds[G.idx], u = G.ui, ex = exampleLine(r);
-  G.busy = true;
-  r.A = ex[0]; r.B = ex[1]; draw();
-  G.log.push({ r: r, L2: lineOf(r.A, r.B), sec: LIMIT_SEC, score: 0, ok: false });
-  u.gain.className = 'gain miss'; u.gain.textContent = '시간이 끝났어요 · 이렇게 하면 돼요';
-  setTimeout(advance, 2800);
-}
-function advance() { G.idx++; if (G.idx < G.rounds.length) nextRound(); else showEnd(); }
-function showEnd() {
-  window.removeEventListener('resize', layout);
-  var okN = G.log.filter(function (l) { return l.ok; }).length;
-  MLP.sendResult({ score: Math.round(G.total), correctCount: okN, totalCount: QUESTION_COUNT, wrongCount: QUESTION_COUNT - okN });
-  screen.innerHTML = '';
-  var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
-  card.appendChild(el('h1', '', '미션 완료!'));
-  card.appendChild(el('div', 'score', Math.round(G.total) + '점'));
-  var stats = el('div', 'stats');
-  [['성공한 미션', okN + ' / ' + QUESTION_COUNT]].forEach(function (s) { var d = el('div', 'stat'); d.appendChild(el('div', '', s[0])); d.appendChild(el('b', '', s[1])); stats.appendChild(d); });
-  card.appendChild(stats);
-  var sum = el('div', 'sumbox');
-  [['한 점에서 만나요', '해가 하나'], ['평행해요', '해가 없어요'], ['완전히 겹쳐요', '해가 무수히 많아요']].forEach(function (x) { var d = el('div'); d.appendChild(el('span', '', x[0])); d.appendChild(el('b', '', '→ ' + x[1])); sum.appendChild(d); });
-  card.appendChild(sum);
-  if (MLP.isPractice()) card.appendChild(el('p', 'muted', '연습 모드라 기록되지 않아요'));
-  var tb = el('table'), hr = el('tr');
-  ['미션', '내용', '내가 만든 식', '시간', '점수'].forEach(function (t) { hr.appendChild(el('th', '', t)); }); tb.appendChild(hr);
-  G.log.forEach(function (l, i) {
-    var tr = el('tr');
-    tr.appendChild(el('td', '', String(i + 1))); tr.appendChild(el('td', '', missionText(l.r).replace(' 맞추세요', ' 맞추기').replace(' 하세요', ''))); tr.appendChild(el('td', '', eqText(l.r.L1) + ',  ' + eqText(l.L2)));
-    tr.appendChild(el('td', '', l.ok ? l.sec.toFixed(1) + '초' : '시간 초과')); tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
-  });
-  card.appendChild(tb);
-  if (MLP.isPractice() && window.parent === window) { var b = el('button', 'btn', '다시 하기'); b.type = 'button'; b.addEventListener('click', function () { location.reload(); }); card.appendChild(b); }
-}
-
-showStart();
+F.start();
 </script>
 </body>
 </html>
