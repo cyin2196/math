@@ -12,7 +12,10 @@
   button{font-family:inherit}
   .center{height:100%;display:flex;overflow:auto;padding:16px}
   .center>.card{margin:auto}   /* 화면이 작아도(관리자 미리 해보기) 시작 버튼까지 스크롤로 보여요 */
-  .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
+  .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}
+  .startbar{position:sticky;bottom:0;display:flex;flex-direction:column;gap:10px;padding:8px 0 4px;background:var(--c-surface,#fff)}
+  .startbar>.btn{box-shadow:0 4px 14px rgba(30,58,138,.3)}
+  .startbar>.levels{margin:0}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
   @media (max-height:560px){.card{gap:10px}h1{font-size:22px}.rules{font-size:15px;gap:5px}.rules li{padding:6px 10px}.levels{margin:0 0 4px}.lv{min-height:54px}.btn{min-height:48px}}
   .card{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;text-align:center}
   h1{font-size:28px;margin:0}
@@ -81,26 +84,48 @@
   .lv{min-width:110px;min-height:68px;border:2px solid var(--c-border-strong);border-radius:12px;background:#fff;font-size:22px;font-weight:800;color:var(--c-text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:manipulation}
   .lv small{font-size:13px;font-weight:600;color:var(--c-text-2)}
   .lv.on{border-color:var(--c-primary);background:var(--c-primary-tint);color:var(--c-primary)}
+  #game.fx,#game.fx.portrait{flex-direction:column;gap:6px;padding:8px}
+  #game.fx .stage{width:100%;flex:1}
+  #game.fx .panel,#game.fx.portrait .panel{order:-1;width:100%;max-width:none;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 14px}
+  #game.fx .panel .top{flex:none;gap:14px}
+  #game.fx .panel .fprompt{flex:1 1 300px;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:2px 12px}
+  #game.fx .panel .fextra{flex:none;flex-wrap:nowrap}
+  #game.fx .panel .fextra .sbtn{min-height:44px;font-size:16px;padding:0 12px}
+  #game.fx .panel .timebar{flex:1 1 100%}
+  #game.fx .panel .gain{flex:1 1 100%;min-height:0}
   .csvg{width:100%;height:100%;display:block}
-  .cline{fill:rgba(219,234,254,.25);stroke:#1E3A8A;stroke-width:2.4;stroke-linejoin:round}
-  .cline.rim{fill:none}
-  .cwater{fill:rgba(59,130,246,.55)}
-  .csurf{fill:rgba(147,197,253,.9);stroke:#2563EB;stroke-width:1.2}
-  .ctick{stroke:#64748B;stroke-width:1.5}
-  .ctarget{stroke:#DC2626;stroke-width:2.4;stroke-dasharray:7 5}
-  .ctlab{font-size:13px;font-weight:800;fill:#DC2626}
+  .cgrid{stroke:#CBD5E1;stroke-width:1;stroke-dasharray:3 4}
+  .cgridh{stroke:#64748B;stroke-width:1.6;stroke-dasharray:8 5}
+  .cglab{font-size:16px;font-weight:900;fill:#475569;font-style:italic;font-family:'Times New Roman',serif}
+  .cfloor{stroke:#94A3B8;stroke-width:2}
+  .cglass{fill:url(#glass);stroke:#1E3A8A;stroke-width:2.4;stroke-linejoin:round}
+  .cglass.side{fill:rgba(147,197,253,.35)}
+  .crim{fill:rgba(219,234,254,.35);stroke:#1E3A8A;stroke-width:2.2;stroke-linejoin:round}
+  .chid{fill:none;stroke:#64748B;stroke-width:1.4;stroke-dasharray:5 4}
+  .cshine{fill:none;stroke:rgba(255,255,255,.85);stroke-width:5;stroke-linecap:round}
+  .cwater{fill:url(#wat)}
+  .csurf{fill:rgba(147,197,253,.95);stroke:#2563EB;stroke-width:1.2;stroke-linejoin:round}
+  .ctarget{stroke:#DC2626;stroke-width:2.6;stroke-dasharray:7 5}
+  .ctlab{font-size:15px;font-weight:900;fill:#DC2626}
   .ccup{cursor:pointer;outline:none}
   .chit{fill:transparent;stroke:transparent;stroke-width:2}
   .ccup:hover .chit,.ccup:focus .chit{fill:rgba(124,58,237,.06);stroke:#C4B5FD}
-  .ccupb{fill:#FEF3C7;stroke:#B45309;stroke-width:2.2;stroke-linejoin:round}
-  .ccupr{fill:#FDE68A;stroke:#B45309;stroke-width:2}
-  .ccup.pouring{transform:translateY(-6px);transition:transform .15s}
-  .cnum{font-size:16px;font-weight:900;fill:#7C3AED}
-  .cstream{stroke:#60A5FA;stroke-width:6;stroke-linecap:round;opacity:.8}
-  .clist{display:flex;flex-direction:column;gap:6px;width:100%}
-  .ccbtn{display:flex;align-items:center;gap:8px;text-align:left;font-size:15px}
-  .ccbtn .cn{flex:none;width:26px;height:26px;border-radius:8px;background:#EDE9FE;color:#7C3AED;display:flex;align-items:center;justify-content:center}
-  .askq{display:block;font-size:clamp(16px,3.8vh,20px);font-weight:800;color:var(--c-text);margin-top:4px}
+  .ccupb{fill:url(#cupg);stroke:#92400E;stroke-width:2.2;stroke-linejoin:round}
+  .ccupb.side{fill:#F59E0B}
+  .ccupr{fill:#FDE68A;stroke:#92400E;stroke-width:2;stroke-linejoin:round}
+  .capex{fill:#92400E}
+  .cdim{fill:none;stroke:#7C3AED;stroke-width:1.6}
+  .cnum{font-size:15px;font-weight:900;fill:#7C3AED}
+  .cnum.tank{fill:#1E3A8A}
+  .cname{font-size:13px;font-weight:700;fill:#475569}
+  .cstream{fill:none;stroke:#60A5FA;stroke-width:7;stroke-linecap:round;opacity:.85}
+  .cdemobg{fill:#fff;stroke:#C4B5FD;stroke-width:2}
+  .cdemot{font-size:14px;font-weight:900;fill:#5B21B6}
+  .cdemot2{font-size:12px;font-weight:800;fill:#475569}
+  .cdface{stroke:#1E293B;stroke-width:1.3;stroke-linejoin:round;fill-opacity:.88}
+  .cdline{fill:none;stroke:#1E3A8A;stroke-width:2}
+  .cdstream{fill:none;stroke:#60A5FA;stroke-width:4;stroke-linecap:round}
+  .askq{display:block;font-size:clamp(16px,3.8vh,20px);font-weight:800;color:var(--c-text)}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -115,9 +140,9 @@ var TITLE = '뿔 컵 물 붓기';
 var SCORE_TYPE = 'high';
 var COUNT = 8;
 var LEVELS = {
-  easy:   { name: '하', total: 600,  U: 6,  pool: ['cone11', 'cyl1t', 'cyl1h', 'cone1h'], must: 'cone11', tanks: ['round'], lines: true, start: 0, cups: 2, max: 75,  top: 9,  full: 24 },
-  normal: { name: '중', total: 800,  U: 6,  pool: ['cone11', 'cone1h', 'cone12', 'cyl1t', 'cyl1h'], tanks: ['round', 'square'], lines: true, start: 1, cups: 3, max: 100, top: 11, full: 28 },
-  hard:   { name: '상', total: 1000, U: 12, pool: ['cone11', 'cone1h', 'cone1q', 'cone12', 'cyl1t', 'cyl1h', 'cyl1q'], tanks: ['round', 'square'], lines: false, start: 3, cups: 3, max: 125, top: 13, full: 34 }
+  easy:   { name: '하', total: 600,  U: 6,  pool: ['cone11', 'cyl1t', 'cyl1h', 'cone1h'], must: 'cone11', tanks: ['round', 'square'], demo: true, start: 0, cups: 2, max: 75,  top: 9,  full: 24 },
+  normal: { name: '중', total: 800,  U: 6,  pool: ['cone11', 'cone1h', 'cone12', 'cyl1t', 'cyl1h'], tanks: ['round', 'square'], demo: true, start: 1, cups: 3, max: 100, top: 11, full: 28 },
+  hard:   { name: '상', total: 1000, U: 12, pool: ['cone11', 'cone1h', 'cone1q', 'cone12', 'cyl1t', 'cyl1h', 'cyl1q'], tanks: ['round', 'square'], demo: false, start: 3, cups: 3, max: 125, top: 13, full: 34 }
 };
 // 컵: 모양, 밑면 크기 비(반지름·한 변), 높이 비 → 물통 대비 부피 = k²·m (뿔은 ÷3)
 var CUPS = {
@@ -241,7 +266,8 @@ function Frame(o) {
     screen.innerHTML = '';
     var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.title));
-    var ul = el('ul', 'rules'); o.rules.forEach(function (t) { ul.appendChild(el('li', '', t)); }); card.appendChild(ul);
+    var ul = el('ul', 'rules'); o.rules.forEach(function (t) { var li = el('li', ''); li.innerHTML = t; ul.appendChild(li); }); card.appendChild(ul);   // <b> 같은 꾸밈 글자가 그대로 보이지 않게
+    var bar = el('div', 'startbar'); card.appendChild(bar);   // 난이도와 시작 버튼은 붙어 있어요
     if (o.levels) {   // 난이도 고르기: o.levels = { easy: { name: '하', total: 600 }, … }
       var keys = Object.keys(o.levels); F.level = F.level || o.defaultLevel || keys[1] || keys[0];
       var lv = el('div', 'levels'); lv.setAttribute('role', 'radiogroup'); lv.setAttribute('aria-label', '난이도');
@@ -251,10 +277,10 @@ function Frame(o) {
         b2.addEventListener('click', function () { F.level = k; Array.prototype.forEach.call(lv.children, function (x) { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); }); b2.classList.add('on'); b2.setAttribute('aria-checked', 'true'); });
         lv.appendChild(b2);
       });
-      card.insertBefore(lv, ul);   // 난이도는 설명 위에 (작은 화면에서도 바로 보여요)
+      bar.appendChild(lv);
     }
     var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
-    b.addEventListener('click', go); card.appendChild(b);
+    b.addEventListener('click', go); bar.appendChild(b);
     MLP.onStart(function () { b.disabled = false; });
   };
   function go() {
@@ -554,78 +580,204 @@ function makeRound(level) {
     // 큰 컵만으로 끝나는 쉬운 길 말고, 뿔 컵을 꼭 한 번은 쓰게
     var noCone = minPours(units.filter(function (u, i) { return CUPS[ids[i]].kind !== 'cone'; }), start, target);
     if (noCone !== -1 && noCone <= par) continue;
-    return { ids: shuffle(ids.slice()), U: U, start: start, target: target, par: par, tank: L.tanks[rint(0, L.tanks.length - 1)] };
+    var tank = L.tanks[rint(0, L.tanks.length - 1)], sh = shuffle(ids.slice());
+    // 사각기둥 물통이면 뿔 컵은 사각뿔. 꼭짓점이 한쪽 모서리 아래로 쏠린 '기울어진 사각뿔'도 나와요 (부피는 똑같이 ⅓)
+    var obl = sh.map(function (id) { return tank === 'square' && CUPS[id].kind === 'cone' && Math.random() < 0.5; });
+    return { ids: sh, obl: obl, U: U, start: start, target: target, par: par, tank: tank };
   }
-  return { ids: ['cone11', 'cyl1h'], U: 6, start: 0, target: 4, par: 2, tank: 'round' };
+  return { ids: ['cone11', 'cyl1h'], obl: [false, false], U: 6, start: 0, target: 4, par: 2, tank: 'round' };
 }
 
 /* ==================== 그리기 ==================== */
-var Q = null, VIEW = null;
+var Q = null, VIEW = null, W = 900, H = 430, BASE = 368, RIGHT = 664;   // RIGHT 오른쪽은 '왜 ⅓일까?' 그림 자리
+function hName(m) { return m === 1 ? 'h' : m === 2 ? '2h' : m === 0.5 ? '½h' : m === 0.25 ? '¼h' : Math.abs(m - 1 / 3) < 1e-9 ? '⅓h' : m + 'h'; }
+function cupName(q, i) { var c = CUPS[q.ids[i]], sq = q.tank === 'square'; return c.kind === 'cone' ? (sq ? (q.obl[i] ? '기울어진 사각뿔' : '사각뿔') : '원뿔') : (sq ? '사각기둥' : '원기둥'); }
+function defs(svg) {
+  var d = sv('defs', {}, svg);
+  var g1 = sv('linearGradient', { id: 'glass', x1: 0, x2: 1, y1: 0, y2: 0 }, d);
+  [[0, '#BFDBFE', .55], [.35, '#EFF6FF', .25], [.7, '#DBEAFE', .3], [1, '#93C5FD', .55]].forEach(function (s) { sv('stop', { offset: s[0], 'stop-color': s[1], 'stop-opacity': s[2] }, g1); });
+  var g2 = sv('linearGradient', { id: 'cupg', x1: 0, x2: 1, y1: 0, y2: 0 }, d);
+  [[0, '#FCD34D'], [.4, '#FEF3C7'], [1, '#F59E0B']].forEach(function (s) { sv('stop', { offset: s[0], 'stop-color': s[1] }, g2); });
+  var g3 = sv('linearGradient', { id: 'wat', x1: 0, x2: 1, y1: 0, y2: 0 }, d);
+  [[0, '#2563EB', .75], [.4, '#60A5FA', .6], [1, '#1D4ED8', .8]].forEach(function (s) { sv('stop', { offset: s[0], 'stop-color': s[1], 'stop-opacity': s[2] }, g3); });
+}
 function draw(q) {
-  var W = 640, H = 330, svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'csvg' });
-  // 크기: 물통 높이 TH, 밑면 너비 TW. 컵도 같은 비율로 그려서 눈으로 비교해요
-  var tallest = Math.max.apply(null, q.ids.map(function (id) { return CUPS[id].m; }).concat([1])), widest = Math.max.apply(null, q.ids.map(function (id) { return CUPS[id].k; }).concat([1]));
-  var TH = Math.min(190, 230 / tallest), TW = Math.min(130, TH * 0.75, 400 / (q.ids.length * widest + 1.8));
-  var base = 290, tx = 84;
-  VIEW = { svg: svg, TH: TH, TW: TW, base: base, tx: tx, cups: [] };
-  drawTank(svg, q, tx, base, TW, TH);
-  var gx = tx + TW + 50;
+  var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'csvg' }); defs(svg);
+  var tallest = Math.max.apply(null, q.ids.map(function (id) { return CUPS[id].m; }).concat([1]));
+  var sq = q.tank === 'square', n = q.ids.length, tx = 84;
+  var TH = Math.min(220, 320 / tallest), TW = Math.min(118, TH * 0.8, (RIGHT - tx - 56 - 46 * n) / ((sq ? 1.34 : 1) * (n + 1)));
+  var dep = sq ? TW * 0.34 : 0, cupsEnd = tx + TW + dep + 56 + n * (TW + dep + 46) - 20;
+  VIEW = { svg: svg, TH: TH, TW: TW, base: BASE, tx: tx, cups: [], dep: dep };
+  // 높이 눈금선: 물통 높이를 U칸으로 나눈 가로줄이 컵까지 이어져요. 컵 높이가 물통의 몇 배인지 줄을 세어 보면 알 수 있어요
+  var grid = sv('g', {}, svg), maxK = Math.round(q.U * tallest);
+  for (var k = 1; k <= maxK; k++) {
+    var yy = BASE - TH * k / q.U, whole = k % q.U === 0;
+    sv('line', { x1: tx - 30, y1: yy, x2: cupsEnd, y2: yy, class: whole ? 'cgridh' : 'cgrid' }, grid);
+    if (whole) { var gl = sv('text', { x: cupsEnd + 6, y: yy + 5, 'text-anchor': 'start', class: 'cglab' }, grid); gl.textContent = (k / q.U === 1 ? '' : k / q.U) + 'h'; }
+  }
+  sv('line', { x1: tx - 30, y1: BASE, x2: cupsEnd, y2: BASE, class: 'cfloor' }, grid);
+  drawTank(svg, q, tx, TW, TH);
+  var gx = tx + TW + dep + 56;
   q.ids.forEach(function (id, i) {
     var c = CUPS[id], w = TW * c.k, h = TH * c.m, cx = gx + w / 2;
     var g = sv('g', { class: 'ccup', tabindex: 0 }, svg);
-    sv('rect', { x: cx - w / 2 - 10, y: base - h - 30, width: w + 20, height: h + 60, rx: 10, class: 'chit' }, g);
-    drawCup(g, q.tank, c.kind, cx, base, w, h);
-    var lb = sv('text', { x: cx, y: base + 24, 'text-anchor': 'middle', class: 'cnum' }, g); lb.textContent = (i + 1);
+    sv('rect', { x: gx - 12, y: BASE - h - 34, width: w + dep + 24, height: h + 90, rx: 12, class: 'chit' }, g);
+    var inner = sv('g', {}, g);
+    drawCup(inner, q, i, gx, w, h);
+    // 높이 표시 (그림 옆 치수선)
+    var bx = gx + w + dep + 8;
+    sv('path', { d: 'M' + (bx - 4) + ' ' + (BASE - h) + ' h8 M' + bx + ' ' + (BASE - h) + ' V' + BASE + ' M' + (bx - 4) + ' ' + BASE + ' h8', class: 'cdim' }, g);
+    var lb = sv('text', { x: cx + dep / 2, y: BASE + 36, 'text-anchor': 'middle', class: 'cnum' }, g); lb.textContent = (i + 1) + '번 · 높이 ' + hName(c.m);
+    var nm = sv('text', { x: cx + dep / 2, y: BASE + 54, 'text-anchor': 'middle', class: 'cname' }, g); nm.textContent = cupName(q, i);
     g.addEventListener('pointerdown', function (e) { e.preventDefault(); pour(i); });
-    VIEW.cups.push({ g: g, x: cx, top: base - h, w: w });
-    gx += w + 34;
+    VIEW.cups.push({ g: g, inner: inner, x: cx + dep / 2, top: BASE - h, w: w });
+    gx += w + dep + 46;
   });
+  var tn = sv('text', { x: tx + (TW + dep) / 2, y: BASE + 36, 'text-anchor': 'middle', class: 'cnum tank' }, svg); tn.textContent = '물통 · 높이 h';
+  var tn2 = sv('text', { x: tx + (TW + dep) / 2, y: BASE + 54, 'text-anchor': 'middle', class: 'cname' }, svg); tn2.textContent = sq ? '사각기둥' : '원기둥';
   return svg;
 }
-function ell(cx, cy, rx, cls, g) { return sv('ellipse', { cx: cx, cy: cy, rx: rx, ry: rx * 0.28, class: cls }, g); }
-function drawTank(svg, q, x, base, w, h) {
-  var g = sv('g', {}, svg), cx = x + w / 2, top = base - h, dz = w * 0.28;
-  VIEW.water = sv('path', { class: 'cwater', d: '' }, g);
-  VIEW.surf = sv('path', { class: 'csurf', d: '' }, g);
+function ellD(cx, cy, rx, ry, half) {   // half: 'f' 앞쪽 반 · 'b' 뒤쪽 반 · 없으면 전체
+  if (half === 'f') return 'M' + (cx - rx) + ' ' + cy + ' A' + rx + ' ' + ry + ' 0 0 0 ' + (cx + rx) + ' ' + cy;
+  if (half === 'b') return 'M' + (cx - rx) + ' ' + cy + ' A' + rx + ' ' + ry + ' 0 0 1 ' + (cx + rx) + ' ' + cy;
+  return 'M' + (cx - rx) + ' ' + cy + ' A' + rx + ' ' + ry + ' 0 1 0 ' + (cx + rx) + ' ' + cy + ' A' + rx + ' ' + ry + ' 0 1 0 ' + (cx - rx) + ' ' + cy + ' Z';
+}
+function box(x, b, w, h, d) {   // 사각기둥 꼭짓점: 앞면 왼아래, 오른아래, 오른위, 왼위 / 뒤쪽은 (+d, −0.7d)
+  var e = d * 0.7;
+  return { fl: [x, b], fr: [x + w, b], tr: [x + w, b - h], tl: [x, b - h], bl: [x + d, b - e], br: [x + w + d, b - e], btr: [x + w + d, b - h - e], btl: [x + d, b - h - e] };
+}
+function P(a) { return a[0] + ' ' + a[1]; }
+function drawTank(svg, q, x, w, h) {
+  var g = sv('g', {}, svg), cx = x + w / 2, top = BASE - h, ry = w * 0.16;
+  VIEW.tank = { x: x, w: w, h: h, cx: cx, ry: ry };
   if (q.tank === 'round') {
-    sv('path', { d: 'M' + x + ' ' + top + ' L' + x + ' ' + base + ' A' + w / 2 + ' ' + dz + ' 0 0 0 ' + (x + w) + ' ' + base + ' L' + (x + w) + ' ' + top, class: 'cline' }, g);
-    ell(cx, top, w / 2, 'cline rim', g);
+    sv('path', { d: ellD(cx, BASE, w / 2, ry, 'b'), class: 'chid' }, g);   // 바닥 뒤쪽 (안 보이는 선)
+    VIEW.water = sv('path', { class: 'cwater', d: '' }, g); VIEW.surf = sv('path', { class: 'csurf', d: '' }, g);
+    sv('path', { d: 'M' + x + ' ' + top + ' L' + x + ' ' + BASE + ' ' + ellD(cx, BASE, w / 2, ry, 'f').replace(/^M[^A]*/, '') + ' L' + (x + w) + ' ' + top + ' ' + 'A' + w / 2 + ' ' + ry + ' 0 0 1 ' + x + ' ' + top + ' Z', class: 'cglass' }, g);
+    sv('path', { d: ellD(cx, top, w / 2, ry), class: 'crim' }, g);
+    sv('path', { d: 'M' + (x + w * 0.18) + ' ' + (top + ry + 6) + ' V' + (BASE - 8), class: 'cshine' }, g);
   } else {
-    var d = w * 0.35;   // 정사각기둥 (빗각)
-    sv('path', { d: 'M' + x + ' ' + top + ' L' + x + ' ' + base + ' L' + (x + w) + ' ' + base + ' L' + (x + w + d) + ' ' + (base - d * 0.7) + ' L' + (x + w + d) + ' ' + (top - d * 0.7), class: 'cline' }, g);
-    sv('path', { d: 'M' + x + ' ' + top + ' L' + (x + w) + ' ' + top + ' L' + (x + w + d) + ' ' + (top - d * 0.7) + ' L' + (x + d) + ' ' + (top - d * 0.7) + ' Z M' + (x + w) + ' ' + top + ' L' + (x + w) + ' ' + base, class: 'cline rim' }, g);
+    var d = VIEW.dep, B = box(x, BASE, w, h, d);
+    sv('path', { d: 'M' + P(B.bl) + ' L' + P(B.fl) + ' M' + P(B.bl) + ' L' + P(B.br) + ' M' + P(B.bl) + ' L' + P(B.btl), class: 'chid' }, g);
+    VIEW.water = sv('path', { class: 'cwater', d: '' }, g); VIEW.surf = sv('path', { class: 'csurf', d: '' }, g);
+    sv('path', { d: 'M' + P(B.fl) + ' L' + P(B.fr) + ' L' + P(B.tr) + ' L' + P(B.tl) + ' Z', class: 'cglass' }, g);
+    sv('path', { d: 'M' + P(B.fr) + ' L' + P(B.br) + ' L' + P(B.btr) + ' L' + P(B.tr) + ' Z', class: 'cglass side' }, g);
+    sv('path', { d: 'M' + P(B.tl) + ' L' + P(B.tr) + ' L' + P(B.btr) + ' L' + P(B.btl) + ' Z', class: 'crim' }, g);
+    sv('path', { d: 'M' + (x + w * 0.16) + ' ' + (top + 8) + ' V' + (BASE - 8), class: 'cshine' }, g);
   }
-  // 목표선과 눈금
-  var yT = base - h * q.target / q.U;
-  for (var k = 1; k < q.U; k++) { var yy = base - h * k / q.U; sv('line', { x1: x - 8, y1: yy, x2: x, y2: yy, class: 'ctick' }, g); }
-  sv('line', { x1: x - 14, y1: yT, x2: x + w + (q.tank === 'square' ? w * 0.35 : 0) + 14, y2: yT, class: 'ctarget' }, g);
-  var t = sv('text', { x: x - 16, y: yT + 4, 'text-anchor': 'end', class: 'ctlab' }, g); t.textContent = '여기까지';
-  VIEW.tank = { x: x, w: w, h: h, base: base, cx: cx, dz: dz };
+  // 목표선
+  var yT = BASE - h * q.target / q.U, ex = q.tank === 'square' ? VIEW.dep : 0;
+  sv('line', { x1: x - 14, y1: yT, x2: x + w + ex + 10, y2: yT - ex * 0.7, class: 'ctarget' }, g);
+  var t = sv('text', { x: x - 16, y: yT - 6, 'text-anchor': 'end', class: 'ctlab' }, g); t.textContent = '여기까지';
 }
-function drawCup(g, shape, kind, cx, base, w, h) {
-  var top = base - h, x = cx - w / 2;
-  if (shape === 'round') {
-    if (kind === 'cone') sv('path', { d: 'M' + x + ' ' + top + ' L' + cx + ' ' + base + ' L' + (x + w) + ' ' + top, class: 'ccupb' }, g);
-    else sv('path', { d: 'M' + x + ' ' + top + ' L' + x + ' ' + base + ' A' + w / 2 + ' ' + w * 0.28 + ' 0 0 0 ' + (x + w) + ' ' + base + ' L' + (x + w) + ' ' + top, class: 'ccupb' }, g);
-    ell(cx, top, w / 2, 'ccupr', g);
+function drawCup(g, q, i, x, w, h) {
+  var c = CUPS[q.ids[i]], top = BASE - h, cx = x + w / 2, ry = w * 0.16;
+  if (q.tank === 'round') {
+    if (c.kind === 'cone') {
+      sv('path', { d: 'M' + x + ' ' + top + ' L' + cx + ' ' + BASE + ' L' + (x + w) + ' ' + top + ' A' + w / 2 + ' ' + ry + ' 0 0 1 ' + x + ' ' + top + ' Z', class: 'ccupb' }, g);
+      sv('path', { d: 'M' + (x + w * 0.25) + ' ' + (top + ry + 4) + ' L' + (cx - w * 0.04) + ' ' + (BASE - 14), class: 'cshine' }, g);
+      sv('circle', { cx: cx, cy: BASE, r: 3, class: 'capex' }, g);
+    } else {
+      sv('path', { d: ellD(cx, BASE, w / 2, ry, 'b'), class: 'chid' }, g);
+      sv('path', { d: 'M' + x + ' ' + top + ' L' + x + ' ' + BASE + ' A' + w / 2 + ' ' + ry + ' 0 0 0 ' + (x + w) + ' ' + BASE + ' L' + (x + w) + ' ' + top + ' A' + w / 2 + ' ' + ry + ' 0 0 1 ' + x + ' ' + top + ' Z', class: 'ccupb' }, g);
+      sv('path', { d: 'M' + (x + w * 0.18) + ' ' + (top + ry + 4) + ' V' + (BASE - 8), class: 'cshine' }, g);
+    }
+    sv('path', { d: ellD(cx, top, w / 2, ry), class: 'ccupr' }, g);
   } else {
-    var d = w * 0.35;
-    if (kind === 'cone') { var ax = cx + d / 2, ay = base; sv('path', { d: 'M' + x + ' ' + top + ' L' + ax + ' ' + ay + ' L' + (x + w) + ' ' + top + ' M' + (x + w + d) + ' ' + (top - d * 0.7) + ' L' + ax + ' ' + ay, class: 'ccupb' }, g); }
-    else sv('path', { d: 'M' + x + ' ' + top + ' L' + x + ' ' + base + ' L' + (x + w) + ' ' + base + ' L' + (x + w + d) + ' ' + (base - d * 0.7) + ' L' + (x + w + d) + ' ' + (top - d * 0.7) + ' M' + (x + w) + ' ' + top + ' L' + (x + w) + ' ' + base, class: 'ccupb' }, g);
-    sv('path', { d: 'M' + x + ' ' + top + ' L' + (x + w) + ' ' + top + ' L' + (x + w + d) + ' ' + (top - d * 0.7) + ' L' + (x + d) + ' ' + (top - d * 0.7) + ' Z', class: 'ccupr' }, g);
+    var d = VIEW.dep, B = box(x, BASE, w, h, d);
+    if (c.kind === 'cone') {
+      // 사각뿔을 거꾸로: 윗면(정사각형)이 밑면, 꼭짓점은 바닥. 기울어진 뿔은 꼭짓점이 앞 왼쪽 모서리 아래에 있어요
+      var A = q.obl[i] ? B.fl : [x + w / 2 + d / 2, BASE - d * 0.35];
+      sv('path', { d: 'M' + P(B.btl) + ' L' + P(A), class: 'chid' }, g);
+      sv('path', { d: 'M' + P(B.tl) + ' L' + P(B.tr) + ' L' + P(A) + ' Z', class: 'ccupb' }, g);
+      sv('path', { d: 'M' + P(B.tr) + ' L' + P(B.btr) + ' L' + P(A) + ' Z', class: 'ccupb side' }, g);
+      sv('circle', { cx: A[0], cy: A[1], r: 3, class: 'capex' }, g);
+      if (q.obl[i]) sv('path', { d: 'M' + P(B.tl) + ' L' + P(B.fl), class: 'chid' }, g);   // 높이 (꼭짓점에서 수직으로)
+    } else {
+      sv('path', { d: 'M' + P(B.bl) + ' L' + P(B.fl) + ' M' + P(B.bl) + ' L' + P(B.br) + ' M' + P(B.bl) + ' L' + P(B.btl), class: 'chid' }, g);
+      sv('path', { d: 'M' + P(B.fl) + ' L' + P(B.fr) + ' L' + P(B.tr) + ' L' + P(B.tl) + ' Z', class: 'ccupb' }, g);
+      sv('path', { d: 'M' + P(B.fr) + ' L' + P(B.br) + ' L' + P(B.btr) + ' L' + P(B.tr) + ' Z', class: 'ccupb side' }, g);
+    }
+    sv('path', { d: 'M' + P(B.tl) + ' L' + P(B.tr) + ' L' + P(B.btr) + ' L' + P(B.btl) + ' Z', class: 'ccupr' }, g);
   }
 }
-function setLevel(units) {   // 물통의 물 높이를 그려요 (넘치면 위로 흘러요)
-  var T = VIEW.tank, f = Math.min(units / Q.U, 1.06), y = T.base - T.h * Math.min(f, 1), x = T.x, w = T.w;
+function setLevel(units) {   // 물통의 물 높이
+  var T = VIEW.tank, f = Math.min(units / Q.U, 1.04), y = BASE - T.h * f, x = T.x, w = T.w;
   if (units <= 0) { VIEW.water.setAttribute('d', ''); VIEW.surf.setAttribute('d', ''); return; }
   if (Q.tank === 'round') {
-    VIEW.water.setAttribute('d', 'M' + x + ' ' + y + ' L' + x + ' ' + T.base + ' A' + w / 2 + ' ' + T.dz + ' 0 0 0 ' + (x + w) + ' ' + T.base + ' L' + (x + w) + ' ' + y + ' Z');
-    VIEW.surf.setAttribute('d', 'M' + x + ' ' + y + ' A' + w / 2 + ' ' + T.dz + ' 0 1 0 ' + (x + w) + ' ' + y + ' A' + w / 2 + ' ' + T.dz + ' 0 1 0 ' + x + ' ' + y + ' Z');
+    VIEW.water.setAttribute('d', 'M' + x + ' ' + y + ' L' + x + ' ' + BASE + ' A' + w / 2 + ' ' + T.ry + ' 0 0 0 ' + (x + w) + ' ' + BASE + ' L' + (x + w) + ' ' + y + ' Z');
+    VIEW.surf.setAttribute('d', ellD(T.cx, y, w / 2, T.ry));
   } else {
-    var d = w * 0.35;
-    VIEW.water.setAttribute('d', 'M' + x + ' ' + y + ' L' + x + ' ' + T.base + ' L' + (x + w) + ' ' + T.base + ' L' + (x + w + d) + ' ' + (T.base - d * 0.7) + ' L' + (x + w + d) + ' ' + (y - d * 0.7) + ' L' + (x + w) + ' ' + y + ' Z');
-    VIEW.surf.setAttribute('d', 'M' + x + ' ' + y + ' L' + (x + w) + ' ' + y + ' L' + (x + w + d) + ' ' + (y - d * 0.7) + ' L' + (x + d) + ' ' + (y - d * 0.7) + ' Z');
+    var B = box(x, BASE, w, BASE - y, VIEW.dep);
+    VIEW.water.setAttribute('d', 'M' + P(B.tl) + ' L' + P(B.fl) + ' L' + P(B.fr) + ' L' + P(B.br) + ' L' + P(B.btr) + ' L' + P(B.tr) + ' Z');
+    VIEW.surf.setAttribute('d', 'M' + P(B.tl) + ' L' + P(B.tr) + ' L' + P(B.btr) + ' L' + P(B.btl) + ' Z');
   }
+}
+
+/* ==================== 왜 ⅓일까? (움직이는 그림) ==================== */
+var DEMO = null;
+function demo(svg, q) {   // 오른쪽 위: 사각기둥 → 기울어진 사각뿔 3개 / 원기둥 ← 원뿔로 3번
+  var X0 = RIGHT + 22, Y0 = 14, DW = W - RIGHT - 30, DH = 230;
+  var g = sv('g', { class: 'cdemo' }, svg);
+  sv('rect', { x: X0, y: Y0, width: DW, height: DH, rx: 14, class: 'cdemobg' }, g);
+  var cap = sv('text', { x: X0 + DW / 2, y: Y0 + DH - 30, 'text-anchor': 'middle', class: 'cdemot' }, g);
+  var cap2 = sv('text', { x: X0 + DW / 2, y: Y0 + DH - 12, 'text-anchor': 'middle', class: 'cdemot2' }, g);
+  var art = sv('g', {}, g);
+  DEMO = { g: g, art: art, sq: q.tank === 'square', t0: performance.now(), cap: cap, cap2: cap2, X0: X0, Y0: Y0, DW: DW, on: true };
+  demoFrame();
+}
+function demoFrame() {
+  if (!DEMO || !DEMO.on || !DEMO.g.isConnected) return;
+  var t = ((performance.now() - DEMO.t0) / 1000) % 6, a = DEMO.art; a.innerHTML = '';
+  if (DEMO.sq) cubeDemo(a, t); else coneDemo(a, t);
+  requestAnimationFrame(demoFrame);
+}
+function cubeDemo(a, t) {   // 정육면체를 꼭짓점 하나에 모이는 기울어진 사각뿔 3개로 나눠요
+  var e = t < 1.2 ? 0 : t < 2.4 ? (t - 1.2) / 1.2 : t < 4.2 ? 1 : t < 5.4 ? 1 - (t - 4.2) / 1.2 : 0; e = e * e * (3 - 2 * e);
+  var cx = DEMO.X0 + DEMO.DW / 2 + 8, cy = DEMO.Y0 + 100, s = 46;
+  // 오른쪽 앞 위에서 내려다본 모습. 세 뿔은 뒤쪽 아래 꼭짓점 (0,0,0)을 함께 쓰고, 밑면이 각각 오른쪽·앞·윗면이에요
+  var az = 0.5 + 0.2 * Math.sin(t / 6 * Math.PI * 2), el = 0.55;   // 보는 방향이 살짝 흔들려서 뿔 모양이 보여요
+  var pr = function (p) { var x = p[0] - 0.5, y = p[1] - 0.5, z = p[2] - 0.5, X = x * Math.cos(az) - y * Math.sin(az), Y = x * Math.sin(az) + y * Math.cos(az); return [cx + X * s, cy + Y * s * Math.sin(el) - z * s * Math.cos(el), Y * Math.cos(el) + z * Math.sin(el)]; };
+  var Pk = [1, 1, 1];   // 세 뿔이 함께 쓰는 꼭짓점 (오른쪽 앞 위). 밑면은 각각 바닥·왼쪽·뒤쪽 면
+  var pyr = [
+    { base: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], off: [0, 0, -0.95], col: '#F87171' },
+    { base: [[0, 0, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1]], off: [-1.05, 0.15, 0.1], col: '#60A5FA' },
+    { base: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], off: [0.15, -1.05, 0.25], col: '#FBBF24' }
+  ];
+  var faces = [];
+  pyr.forEach(function (p) {
+    var mv = function (v) { return [v[0] + p.off[0] * e, v[1] + p.off[1] * e, v[2] + p.off[2] * e]; };
+    var b = p.base.map(mv), k = mv(Pk);
+    faces.push({ pts: b, col: p.col });
+    for (var i = 0; i < 4; i++) faces.push({ pts: [b[i], b[(i + 1) % 4], k], col: p.col });
+  });
+  faces.forEach(function (f) { f.sp = f.pts.map(pr); f.z = f.sp.reduce(function (s2, q) { return s2 + q[2]; }, 0) / f.sp.length; });
+  faces.sort(function (u, v) { return u.z - v.z; });
+  faces.forEach(function (f) { sv('path', { d: 'M' + f.sp.map(function (q) { return q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' L') + ' Z', fill: f.col, class: 'cdface' }, a); });
+  DEMO.cap.textContent = e > 0.5 ? '기울어진 사각뿔 3개' : '사각기둥 1개';
+  DEMO.cap2.textContent = '밑면·높이 같으면 뿔 = 기둥 × ⅓';
+}
+function coneDemo(a, t) {   // 원뿔로 3번 부으면 원기둥이 꽉 차요
+  var X = DEMO.X0, Y = DEMO.Y0, w = 56, h = 84, bx = X + 118, base = Y + 150, ry = w * 0.16, cxx = bx + w / 2;
+  var k = Math.min(3, Math.floor(t / 1.6)), ph = (t % 1.6) / 1.6, lvl = k + (k < 3 && ph > 0.35 ? Math.min(1, (ph - 0.35) / 0.5) : 0);
+  // 원기둥과 물
+  var y = base - h * Math.min(lvl, 3) / 3;
+  if (lvl > 0) { sv('path', { d: 'M' + bx + ' ' + y + ' L' + bx + ' ' + base + ' A' + w / 2 + ' ' + ry + ' 0 0 0 ' + (bx + w) + ' ' + base + ' L' + (bx + w) + ' ' + y + ' Z', class: 'cwater' }, a); sv('path', { d: ellD(cxx, y, w / 2, ry), class: 'csurf' }, a); }
+  sv('path', { d: 'M' + bx + ' ' + (base - h) + ' L' + bx + ' ' + base + ' A' + w / 2 + ' ' + ry + ' 0 0 0 ' + (bx + w) + ' ' + base + ' L' + (bx + w) + ' ' + (base - h), class: 'cdline' }, a);
+  sv('path', { d: ellD(cxx, base - h, w / 2, ry), class: 'cdline' }, a);
+  for (var i = 1; i < 3; i++) sv('line', { x1: bx - 5, y1: base - h * i / 3, x2: bx, y2: base - h * i / 3, class: 'cdline' }, a);
+  // 원뿔 (부을 때 기울어요)
+  if (k < 3) {
+    var tilt = ph < 0.3 ? ph / 0.3 * 70 : ph < 0.85 ? 70 : 70 * (1 - (ph - 0.85) / 0.15), ccx = X + 52, top = Y + 50;
+    var cg = sv('g', { transform: 'rotate(' + tilt + ' ' + (ccx + w / 2) + ' ' + top + ')' }, a);
+    var full = ph < 0.35 ? 1 : ph < 0.85 ? 1 - (ph - 0.35) / 0.5 : 0;
+    if (full > 0) { var fh = h * Math.pow(full, 1 / 3), fw = w * Math.pow(full, 1 / 3); sv('path', { d: 'M' + (ccx - fw / 2) + ' ' + (top + h - fh) + ' L' + ccx + ' ' + (top + h) + ' L' + (ccx + fw / 2) + ' ' + (top + h - fh) + ' Z', class: 'cwater' }, cg); }
+    sv('path', { d: 'M' + (ccx - w / 2) + ' ' + top + ' L' + ccx + ' ' + (top + h) + ' L' + (ccx + w / 2) + ' ' + top, class: 'cdline' }, cg);
+    sv('path', { d: ellD(ccx, top, w / 2, ry), class: 'cdline' }, cg);
+    if (ph > 0.35 && ph < 0.85) sv('path', { d: 'M' + (ccx + w * 0.55) + ' ' + (top + 10) + ' Q' + (bx + 6) + ' ' + (top + 10) + ' ' + (cxx - 4) + ' ' + (base - h - 4), class: 'cdstream' }, a);
+  }
+  DEMO.cap.textContent = k >= 3 ? '원뿔 3번 = 원기둥 1개' : '원뿔로 ' + Math.min(3, k + 1) + '번째 붓기';
+  DEMO.cap2.textContent = '밑면·높이 같으면 뿔 = 기둥 × ⅓';
 }
 
 /* ==================== 게임 ==================== */
@@ -633,41 +785,43 @@ var QS = [];
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['물통을 <b>여기까지</b> 선에 딱 맞게 채워요. 컵을 눌러(또는 숫자 키) 물을 부어요.', '모든 컵은 물통과 밑면이 같고, 물통과 같은 비율로 그려져 있어요. 높이를 비교해 보세요. 밑면과 높이가 같은 뿔 컵은 몇 번 부으면 기둥이 찰까요?', '넘치면 처음부터 다시 · 적게 부을수록, 빨리 끝낼수록 점수가 높아요 · 문제 ' + COUNT + '개'],
+  rules: ['물통을 <b>여기까지</b> 선에 딱 맞게 채워요. 컵을 눌러(또는 숫자 키 1~3) 물을 부어요.', '모든 컵은 밑면이 물통과 같아요. 가로 눈금선을 세어 보면 컵 높이가 물통 높이(h)의 몇 배인지 알 수 있어요. <b>밑면과 높이가 같으면 뿔은 기둥의 ⅓</b>이에요. 꼭짓점이 한쪽으로 쏠린 <b>기울어진 사각뿔</b>도 똑같아요!', '넘치면 처음부터 다시 · 적게 부을수록, 빨리 끝낼수록 점수가 높아요 · 문제 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () { QS = []; for (var k = 0; k < COUNT; k++) QS.push(makeRound(F.level)); },
   scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.03, min: 0.3, wrong: r1(L.max * 0.15) }; },
   limit: function () { return 90; },
   round: function (i, F) {
     Q = QS[i]; F.info = Q; Q.vol = Q.start; Q.pours = 0; Q.busy = false;
-    F.ui.stage.appendChild(draw(Q)); setLevel(Q.vol);
+    var svg = draw(Q); F.ui.stage.appendChild(svg); setLevel(Q.vol);
+    var L = LEVELS[F.level];
+    if (L.demo || DEMO_OPEN) demo(svg, Q); else DEMO = null;
     var pr = F.ui.prompt; pr.innerHTML = '';
-    pr.appendChild(el('span', 'sub', (Q.tank === 'round' ? '원기둥' : '사각기둥') + ' 물통 · 가장 적게 붓기 ' + Q.par + '번'));
     pr.appendChild(el('span', 'askq', '‘여기까지’ 선에 딱 맞게 채워요'));
     VIEW.count = el('span', 'sub', ''); pr.appendChild(VIEW.count); showCount();
-    var list = el('div', 'clist');
-    Q.ids.forEach(function (id, k) { var b = el('button', 'sbtn ccbtn'); b.type = 'button'; b.appendChild(el('b', 'cn', String(k + 1))); b.appendChild(document.createTextNode(LEVELS[F.level].lines ? CUPS[id].name : CUPS[id].short)); b.addEventListener('click', function () { pour(k); }); list.appendChild(b); });
-    var em = el('button', 'sbtn ghost', '물 비우기'); em.type = 'button'; em.addEventListener('click', function () { if (!Q.busy && !F.busy) { Q.vol = Q.start; setLevel(Q.vol); } });
-    list.appendChild(em);
-    F.ui.extra.appendChild(list);
+    var bar = F.ui.extra;
+    var em = el('button', 'sbtn', '물 비우기'); em.type = 'button'; em.addEventListener('click', function () { if (!Q.busy && !F.busy) { Q.vol = Q.start; setLevel(Q.vol); } });
+    var why = el('button', 'sbtn', '왜 ⅓일까?'); why.type = 'button'; why.addEventListener('click', function () { if (DEMO && DEMO.g.isConnected) { DEMO.on = false; DEMO.g.remove(); DEMO = null; DEMO_OPEN = false; } else { DEMO_OPEN = true; demo(VIEW.svg, Q); } });
+    bar.appendChild(why); bar.appendChild(em);
   },
   timeout: function () { return 2200; },
   endTitle: '물 붓기 끝!',
   head: ['컵', '부은 횟수'],
-  row: function (l) { return [l.info.ids.map(function (id) { return CUPS[id].kind === 'cone' ? '뿔' : '기둥'; }).join('·'), (l.info.pours || 0) + '번 (최소 ' + l.info.par + ')']; }
+  row: function (l) { return [l.info.ids.map(function (id, k) { return cupName(l.info, k); }).join('·'), (l.info.pours || 0) + '번 (최소 ' + l.info.par + ')']; }
 });
-function showCount() { VIEW.count.textContent = '부은 횟수 ' + Q.pours + '번'; }
+var DEMO_OPEN = false;
+function showCount() { VIEW.count.textContent = (Q.tank === 'round' ? '원기둥' : '사각기둥') + ' 물통 · 부은 횟수 ' + Q.pours + '번 · 가장 적게 ' + Q.par + '번'; }
 function pour(k) {
   if (!Q || Q.busy || F.busy || !Q.ids[k]) return;
   var u = cupUnits(Q.ids[k], Q.U), from = Q.vol, to = from + u, cup = VIEW.cups[k];
   Q.busy = true; Q.pours++; showCount();
-  cup.g.classList.add('pouring');
-  var T = VIEW.tank, stream = sv('line', { x1: cup.x, y1: cup.top - 10, x2: T.cx, y2: T.base - T.h - 8, class: 'cstream' }, VIEW.svg);
+  var T = VIEW.tank, tx = T.x + T.w / 2 + VIEW.dep / 2, ty = BASE - T.h - 6;
+  cup.inner.setAttribute('transform', 'rotate(-28 ' + cup.x + ' ' + (cup.top) + ')');
+  var stream = sv('path', { d: 'M' + (cup.x - cup.w / 2) + ' ' + (cup.top + 6) + ' Q' + tx + ' ' + (cup.top - 40) + ' ' + tx + ' ' + ty, class: 'cstream' }, VIEW.svg);
   var t0 = performance.now(), dur = 520 + u / Q.U * 700;
   (function step(now) {
     var a = Math.min(1, (now - t0) / dur); setLevel(from + (to - from) * a);
     if (a < 1) return requestAnimationFrame(step);
-    stream.remove(); cup.g.classList.remove('pouring'); Q.vol = to;
+    stream.remove(); cup.inner.removeAttribute('transform'); Q.vol = to;
     if (to > Q.target) {   // 넘침
       F.miss('넘쳤어요! 처음부터 다시');
       setTimeout(function () { if (Q.vol === to) { Q.vol = Q.start; setLevel(Q.vol); } Q.busy = false; }, 800);

@@ -12,7 +12,10 @@
   button{font-family:inherit}
   .center{height:100%;display:flex;overflow:auto;padding:16px}
   .center>.card{margin:auto}   /* 화면이 작아도(관리자 미리 해보기) 시작 버튼까지 스크롤로 보여요 */
-  .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
+  .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}
+  .startbar{position:sticky;bottom:0;display:flex;flex-direction:column;gap:10px;padding:8px 0 4px;background:var(--c-surface,#fff)}
+  .startbar>.btn{box-shadow:0 4px 14px rgba(30,58,138,.3)}
+  .startbar>.levels{margin:0}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
   @media (max-height:560px){.card{gap:10px}h1{font-size:22px}.rules{font-size:15px;gap:5px}.rules li{padding:6px 10px}.levels{margin:0 0 4px}.lv{min-height:54px}.btn{min-height:48px}}
   .card{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;text-align:center}
   h1{font-size:28px;margin:0}
@@ -118,8 +121,8 @@
 <script>
 /* ==================== 설정 ==================== */
 var SET = 'rational';                       // rational: 중1 유리수 · real: 중3 실수(제곱근)
-var GAME_ID = SET === 'real' ? 'numline-tetris-real' : 'numline-tetris';
-var TITLE = SET === 'real' ? '수직선 테트리스 (실수)' : '수직선 테트리스';
+var GAME_ID = SET === 'real' ? 'numline-tetris-real' : SET === 'frac' ? 'numline-tetris-frac' : 'numline-tetris';
+var TITLE = SET === 'real' ? '수직선 테트리스 (실수)' : SET === 'frac' ? '분수 테트리스' : '수직선 테트리스';
 var SCORE_TYPE = 'high';
 var COUNT = 20;
 var RANGE = 10;
@@ -133,6 +136,10 @@ if (SET === 'real') {   // 실수판: 하 ±√n · 중 a ± √n, π · 상 a�
   LEVELS.easy.lo = LEVELS.normal.lo = -4; LEVELS.easy.hi = LEVELS.normal.hi = 4;
   LEVELS.easy.top = 4; LEVELS.easy.full = 7; LEVELS.normal.top = 3.5; LEVELS.normal.full = 6; LEVELS.hard.top = 3; LEVELS.hard.full = 5;
   LEVELS.easy.fall = 8; LEVELS.normal.fall = 6; LEVELS.hard.fall = 4.5;
+}
+if (SET === 'frac') {   // 초등 분수판: 0부터 시작, 진분수·가분수·대분수·소수
+  LEVELS.easy.lo = 0; LEVELS.easy.hi = 3; LEVELS.normal.lo = 0; LEVELS.normal.hi = 4; LEVELS.hard.lo = 0; LEVELS.hard.hi = 5;
+  LEVELS.easy.fall = 8; LEVELS.easy.top = 3.5; LEVELS.easy.full = 7;
 }
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
@@ -246,7 +253,8 @@ function Frame(o) {
     screen.innerHTML = '';
     var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.title));
-    var ul = el('ul', 'rules'); o.rules.forEach(function (t) { ul.appendChild(el('li', '', t)); }); card.appendChild(ul);
+    var ul = el('ul', 'rules'); o.rules.forEach(function (t) { var li = el('li', ''); li.innerHTML = t; ul.appendChild(li); }); card.appendChild(ul);   // <b> 같은 꾸밈 글자가 그대로 보이지 않게
+    var bar = el('div', 'startbar'); card.appendChild(bar);   // 난이도와 시작 버튼은 붙어 있어요
     if (o.levels) {   // 난이도 고르기: o.levels = { easy: { name: '하', total: 600 }, … }
       var keys = Object.keys(o.levels); F.level = F.level || o.defaultLevel || keys[1] || keys[0];
       var lv = el('div', 'levels'); lv.setAttribute('role', 'radiogroup'); lv.setAttribute('aria-label', '난이도');
@@ -256,10 +264,10 @@ function Frame(o) {
         b2.addEventListener('click', function () { F.level = k; Array.prototype.forEach.call(lv.children, function (x) { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); }); b2.classList.add('on'); b2.setAttribute('aria-checked', 'true'); });
         lv.appendChild(b2);
       });
-      card.insertBefore(lv, ul);   // 난이도는 설명 위에 (작은 화면에서도 바로 보여요)
+      bar.appendChild(lv);
     }
     var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
-    b.addEventListener('click', go); card.appendChild(b);
+    b.addEventListener('click', go); bar.appendChild(b);
     MLP.onStart(function () { b.disabled = false; });
   };
   function go() {
@@ -312,7 +320,7 @@ function Frame(o) {
   F.timeout = function (msg) {
     if (F.busy) return;
     F.busy = true; cancelAnimationFrame(F.raf);
-    F.log.push({ i: F.idx, info: F.info, sec: F.limit(), wrong: F.wrong, score: 0, ok: false });
+    F.log.push({ i: F.idx, info: F.info, sec: F.limit(), wrong: F.wrong, score: 0, ok: false, timeout: true });
     var wait = o.timeout ? o.timeout(F.idx, F) : 0;
     F.ui.gain.className = 'gain miss'; F.ui.gain.textContent = msg || '시간이 끝났어요';
     setTimeout(advance, wait || 2200);
@@ -365,7 +373,7 @@ function Frame(o) {
     F.log.forEach(function (l) {
       var tr = el('tr'); tr.appendChild(el('td', '', String(l.i + 1)));
       o.row(l).forEach(function (x) { tr.appendChild(el('td', '', x)); });
-      tr.appendChild(el('td', '', l.ok ? l.sec.toFixed(1) + '초' : '시간 초과')); tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
+      tr.appendChild(el('td', '', l.ok ? l.sec.toFixed(1) + '초' : l.timeout ? '시간 초과' : '틀림')); tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
     });
     card.appendChild(tb);
     if (MLP.isPractice() && window.parent === window) { var b = el('button', 'btn', '다시 하기'); b.type = 'button'; b.addEventListener('click', function () { location.reload(); }); card.appendChild(b); }
@@ -577,7 +585,23 @@ function makeReal(level) {
     return { v: v, html: html, text: text, col: Math.floor(v) - L.lo };
   }
 }
+function makeFrac(level) {
+  var L = LEVELS[level];
+  for (var t = 0; t < 200; t++) {
+    var ds = level === 'easy' ? [2, 3, 4] : level === 'normal' ? [2, 3, 4, 5, 6] : [3, 4, 5, 6, 7, 8, 9];
+    var form = level === 'easy' ? ['p', 'm', 'm', 'i'][rint(0, 3)] : level === 'normal' ? ['i', 'm', 'i', 'p', 'd'][rint(0, 4)] : ['i', 'm', 'd', 'd2', 'i'][rint(0, 4)];
+    var d = ds[rint(0, ds.length - 1)], n, a, v, html, text;
+    if (form === 'p') { n = rint(1, d - 1); if (gcd(n, d) !== 1) continue; v = n / d; text = n + '/' + d; html = '<span class="fr2"><span>' + n + '</span><span>' + d + '</span></span>'; }
+    else if (form === 'i') { n = rint(d + 1, L.hi * d - 1); if (n % d === 0 || gcd(n, d) !== 1) continue; v = n / d; text = n + '/' + d; html = '<span class="fr2"><span>' + n + '</span><span>' + d + '</span></span>'; }
+    else if (form === 'm') { a = rint(1, L.hi - 1); n = rint(1, d - 1); if (gcd(n, d) !== 1) continue; v = a + n / d; text = a + ' ' + n + '/' + d; html = a + '<span class="fr2"><span>' + n + '</span><span>' + d + '</span></span>'; }
+    else if (form === 'd') { n = rint(1, L.hi * 10 - 1); if (n % 10 === 0) continue; v = n / 10; text = num(v); html = text; }
+    else { n = rint(1, L.hi * 4 - 1); if (n % 2 === 0) continue; v = n / 4; text = num(v); html = text; }
+    if (v <= L.lo || v >= L.hi) continue;
+    return { v: v, html: html, text: text, col: Math.floor(v) - L.lo };
+  }
+}
 function makeVals(level) {
+  if (SET === 'frac') { var o3 = [], seen3 = {}; while (o3.length < COUNT) { var z = makeFrac(level); if (z && !seen3[z.text]) { seen3[z.text] = 1; o3.push(z); } } return o3; }
   if (SET === 'real') { var o2 = [], seen2 = {}; while (o2.length < COUNT) { var y = makeReal(level); if (y && !seen2[y.text]) { seen2[y.text] = 1; o2.push(y); } } return o2; } var out = [], seen = {}; while (out.length < COUNT) { var x = makeVal(level); if (x && !seen[x.text]) { seen[x.text] = 1; out.push(x); } } return out; }
 
 /* ==================== 게임 ==================== */
@@ -585,7 +609,7 @@ var VALS = [], TT = null;
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['위에서 떨어지는 수를 ◀ ▶ 버튼(또는 방향키)으로 움직여서, 수직선에서 그 수가 있는 칸에 쌓아요. 칸을 누르면 그 칸 위로 바로 가요.', SET === 'real' ? '예를 들어 √7은 √4 < √7 < √9 이니까 2와 3 사이 칸이에요. ▼를 누르면 빨리 떨어져요.' : '예를 들어 −2.4는 −3과 −2 사이 칸이에요. ▼를 누르면 빨리 떨어져요.', '수 ' + COUNT + '개 · 빨리 쌓을수록 점수가 높아요'],
+  rules: ['위에서 떨어지는 수를 ◀ ▶ 버튼(또는 방향키)으로 움직여서, 수직선에서 그 수가 있는 칸에 쌓아요. 칸을 누르면 그 칸 위로 바로 가요.', SET === 'real' ? '예를 들어 √7은 √4 < √7 < √9 이니까 2와 3 사이 칸이에요. ▼를 누르면 빨리 떨어져요.' : SET === 'frac' ? '예를 들어 7/4는 1과 3/4이니까 1과 2 사이 칸이에요. ▼를 누르면 빨리 떨어져요.' : '예를 들어 −2.4는 −3과 −2 사이 칸이에요. ▼를 누르면 빨리 떨어져요.', '수 ' + COUNT + '개 · 빨리 쌓을수록 점수가 높아요'],
   count: COUNT,
   prepare: function () {
     var L = LEVELS[F.level]; VALS = makeVals(F.level);

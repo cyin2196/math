@@ -10,7 +10,13 @@
   html,body{margin:0;height:100%;overflow:hidden}
   body{font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;color:var(--c-text);background:#fff;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
   button{font-family:inherit}
-  .center{height:100%;display:flex;align-items:center;justify-content:center;padding:16px}
+  .center{height:100%;display:flex;overflow:auto;padding:16px}
+  .center>.card{margin:auto}   /* 화면이 작아도(관리자 미리 해보기) 시작 버튼까지 스크롤로 보여요 */
+  .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}
+  .startbar{position:sticky;bottom:0;display:flex;flex-direction:column;gap:10px;padding:8px 0 4px;background:var(--c-surface,#fff)}
+  .startbar>.btn{box-shadow:0 4px 14px rgba(30,58,138,.3)}
+  .startbar>.levels{margin:0}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
+  @media (max-height:560px){.card{gap:10px}h1{font-size:22px}.rules{font-size:15px;gap:5px}.rules li{padding:6px 10px}.levels{margin:0 0 4px}.lv{min-height:54px}.btn{min-height:48px}}
   .card{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;text-align:center}
   h1{font-size:28px;margin:0}
   .muted{color:var(--c-text-2)}
@@ -49,7 +55,7 @@
   th{color:var(--c-text-2);font-weight:600}
   td.zero{color:var(--c-danger)}
   .endscroll{height:100%;overflow:auto;display:block}
-  .endscroll .card{margin:8px auto 24px}
+  .endscroll .card{margin:8px auto 100px}
   #practice{position:fixed;right:8px;bottom:8px;font-size:12px;font-weight:600;background:var(--c-accent-tint);color:var(--c-accent-strong);padding:4px 8px;border-radius:6px;display:none}
   .eq{display:inline-flex;align-items:center;gap:.22em;font-size:34px;font-weight:800;color:var(--c-primary);white-space:nowrap;font-family:'Times New Roman',serif;font-style:italic}
   .eq .op{font-style:normal;font-family:inherit}
@@ -111,7 +117,7 @@ var MLP = (function () {
     if (d.playId) playId = d.playId;
     begin(d.mode);
   });
-  if (inFrame) window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'ready', gameId: GAME_ID }, '*');
+  if (inFrame) window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'ready', gameId: GAME_ID, tool: typeof IS_TOOL !== 'undefined' && IS_TOOL }, '*');
   setTimeout(function () { if (!started && !inFrame) begin('practice'); }, 2000);
   return {
     isPractice: function () { return mode === 'practice' || !inFrame; },
@@ -207,7 +213,8 @@ function Frame(o) {
     screen.innerHTML = '';
     var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.title));
-    var ul = el('ul', 'rules'); o.rules.forEach(function (t) { ul.appendChild(el('li', '', t)); }); card.appendChild(ul);
+    var ul = el('ul', 'rules'); o.rules.forEach(function (t) { var li = el('li', ''); li.innerHTML = t; ul.appendChild(li); }); card.appendChild(ul);   // <b> 같은 꾸밈 글자가 그대로 보이지 않게
+    var bar = el('div', 'startbar'); card.appendChild(bar);   // 난이도와 시작 버튼은 붙어 있어요
     if (o.levels) {   // 난이도 고르기: o.levels = { easy: { name: '하', total: 600 }, … }
       var keys = Object.keys(o.levels); F.level = F.level || o.defaultLevel || keys[1] || keys[0];
       var lv = el('div', 'levels'); lv.setAttribute('role', 'radiogroup'); lv.setAttribute('aria-label', '난이도');
@@ -217,10 +224,10 @@ function Frame(o) {
         b2.addEventListener('click', function () { F.level = k; Array.prototype.forEach.call(lv.children, function (x) { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); }); b2.classList.add('on'); b2.setAttribute('aria-checked', 'true'); });
         lv.appendChild(b2);
       });
-      card.appendChild(lv);
+      bar.appendChild(lv);
     }
     var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
-    b.addEventListener('click', go); card.appendChild(b);
+    b.addEventListener('click', go); bar.appendChild(b);
     MLP.onStart(function () { b.disabled = false; });
   };
   function go() {
@@ -273,7 +280,7 @@ function Frame(o) {
   F.timeout = function (msg) {
     if (F.busy) return;
     F.busy = true; cancelAnimationFrame(F.raf);
-    F.log.push({ i: F.idx, info: F.info, sec: F.limit(), wrong: F.wrong, score: 0, ok: false });
+    F.log.push({ i: F.idx, info: F.info, sec: F.limit(), wrong: F.wrong, score: 0, ok: false, timeout: true });
     var wait = o.timeout ? o.timeout(F.idx, F) : 0;
     F.ui.gain.className = 'gain miss'; F.ui.gain.textContent = msg || '시간이 끝났어요';
     setTimeout(advance, wait || 2200);
@@ -303,9 +310,11 @@ function Frame(o) {
     F.ui.gain.className = 'gain miss'; F.ui.gain.textContent = (msg || '아니에요') + (c.wrong ? ' · −' + c.wrong : '');
     var st = F.ui.stage; st.classList.remove('shake'); void st.offsetWidth; st.classList.add('shake');
   };
+  F.finish = function () { F.busy = true; cancelAnimationFrame(F.raf); end(); };   // 목숨이 다 떨어졌을 때처럼 일찍 끝내기
   F.say = function (msg, bad) { F.ui.gain.className = bad ? 'gain miss' : 'gain'; F.ui.gain.textContent = msg; };
-  function advance() { F.idx++; if (F.idx < o.count) next(); else end(); }
+  function advance() { if (F.ended || F.halt) return; F.idx++; if (F.idx < o.count) next(); else end(); }
   function end() {
+    if (F.ended) return; F.ended = true;
     window.removeEventListener('resize', layout);
     var okN = F.log.filter(function (l) { return l.ok; }).length, total = Math.round(F.total);
     MLP.sendResult({ score: total, correctCount: okN, totalCount: o.count, wrongCount: F.wrongTotal });
@@ -324,7 +333,7 @@ function Frame(o) {
     F.log.forEach(function (l) {
       var tr = el('tr'); tr.appendChild(el('td', '', String(l.i + 1)));
       o.row(l).forEach(function (x) { tr.appendChild(el('td', '', x)); });
-      tr.appendChild(el('td', '', l.ok ? l.sec.toFixed(1) + '초' : '시간 초과')); tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
+      tr.appendChild(el('td', '', l.ok ? l.sec.toFixed(1) + '초' : l.timeout ? '시간 초과' : '틀림')); tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
     });
     card.appendChild(tb);
     if (MLP.isPractice() && window.parent === window) { var b = el('button', 'btn', '다시 하기'); b.type = 'button'; b.addEventListener('click', function () { location.reload(); }); card.appendChild(b); }
@@ -357,6 +366,8 @@ function Tetris(F, opt) {
   T.wrap = wrap; T.board = board;
   T.mount = function () { F.ui.stage.appendChild(wrap); };
   function blkH() { var b = board.querySelector('.tblk'); return b ? b.offsetHeight : 24; }
+  // 긴 수(예: 1 − √11)가 블록 밖으로 나가지 않게 글자를 줄여요
+  function fit(e) { e.style.fontSize = ''; var fs = parseFloat(getComputedStyle(e).fontSize), g = 0; while (e.scrollWidth > e.clientWidth + 1 && fs > 9 && g++ < 30) { fs -= 1; e.style.fontSize = fs + 'px'; } }
   function landY(c) { return board.clientHeight - T.cols[c].stack.offsetHeight - T.card.offsetHeight; }
   function place() { var e = T.cols[T.col].el; T.card.style.left = (e.offsetLeft + e.offsetWidth / 2) + 'px'; T.card.style.width = Math.max(e.offsetWidth - 4, 40) + 'px'; T.card.style.top = T.y + 'px'; }
   function move(d) {
@@ -378,7 +389,7 @@ function Tetris(F, opt) {
     var card = el('div', 'tcard'); card.innerHTML = opt.cardHtml(item); board.appendChild(card); T.card = card;
     var ans = opt.colOf(item); T.col = rint(0, T.cols.length - 1);
     if (T.col === ans) T.col = (T.col + rint(1, T.cols.length - 1)) % T.cols.length;
-    place();
+    place(); fit(card);
   };
   T.frame = function () {
     if (!T.card || F.busy) return;
@@ -389,7 +400,7 @@ function Tetris(F, opt) {
     place();
   };
   function addBlock(c, item) {
-    var b = el('div', 'tblk'); b.innerHTML = opt.blockHtml(item); T.cols[c].stack.appendChild(b); T.items[c].push(item);
+    var b = el('div', 'tblk'); b.innerHTML = opt.blockHtml(item); T.cols[c].stack.appendChild(b); T.items[c].push(item); fit(b);
     if (opt.footer) T.cols[c].foot.innerHTML = opt.footer(c, T.items[c]);
   }
   function flash(c, cls) { var e = T.cols[c].el; e.classList.add(cls); setTimeout(function () { e.classList.remove(cls); }, 1000); }
@@ -460,6 +471,40 @@ function Tetris(F, opt) {
     });
   }).observe(document.documentElement, { subtree: true, childList: true, characterData: true });
 })();
+
+
+/* ==================== 격자판 (도형 게임용) ====================
+   Grid(w, h): 0~w, 0~h 격자 (y는 위로). handles: [{x,y}], onMove(i, p), onUp() */
+function Grid(w, h, pad) {
+  pad = pad == null ? 0.8 : pad;
+  var svg = sv('svg', { class: 'full grid', viewBox: (-pad) + ' ' + (-pad) + ' ' + (w + 2 * pad) + ' ' + (h + 2 * pad), preserveAspectRatio: 'xMidYMid meet' });
+  var bg = sv('g', {}, svg);
+  for (var x = 0; x <= w; x++) sv('line', { x1: x, y1: 0, x2: x, y2: h, class: 'gl' }, bg);
+  for (var y = 0; y <= h; y++) sv('line', { x1: 0, y1: y, x2: w, y2: y, class: 'gl' }, bg);
+  var G = { svg: svg, w: w, h: h, layer: sv('g', {}, svg), top: null, handles: [], drag: null };
+  G.top = sv('g', {}, svg);
+  G.S = function (p) { return { x: p.x, y: h - p.y }; };   // 수학 좌표 → 화면
+  G.toXY = function (ev) {
+    var p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; var m = svg.getScreenCTM(); if (!m) return null;
+    var q = p.matrixTransform(m.inverse()), fx = q.x, fy = h - q.y;
+    return { fx: fx, fy: fy, x: Math.max(0, Math.min(w, Math.round(fx))), y: Math.max(0, Math.min(h, Math.round(fy))) };
+  };
+  G.bind = function (getPts, onMove, onUp, fixed) {   // 손잡이 끌기 (fixed: 못 움직이는 손잡이 번호들)
+    var which = null;
+    svg.addEventListener('pointerdown', function (e) {
+      if (G.locked) return; var p = G.toXY(e); if (!p) return; e.preventDefault();
+      var pts = getPts(), best = -1, bd = 1e9;
+      pts.forEach(function (q, i) { if (fixed && fixed.indexOf(i) >= 0) return; var d = Math.hypot(q.x - p.fx, q.y - p.fy); if (d < bd) { bd = d; best = i; } });
+      if (best < 0) return; which = best;
+      try { svg.setPointerCapture(e.pointerId); } catch (er) { }
+      onMove(which, p);
+    });
+    svg.addEventListener('pointermove', function (e) { if (which == null || G.locked) return; var p = G.toXY(e); if (p) onMove(which, p); });
+    function up() { if (which == null) return; which = null; if (onUp && !G.locked) onUp(); }
+    svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+  };
+  return G;
+}
 
 
 /* ==================== 문제 만들기 ==================== */

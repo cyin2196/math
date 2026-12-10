@@ -12,7 +12,10 @@
   button{font-family:inherit}
   .center{height:100%;display:flex;overflow:auto;padding:16px}
   .center>.card{margin:auto}   /* 화면이 작아도(관리자 미리 해보기) 시작 버튼까지 스크롤로 보여요 */
-  .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
+  .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}
+  .startbar{position:sticky;bottom:0;display:flex;flex-direction:column;gap:10px;padding:8px 0 4px;background:var(--c-surface,#fff)}
+  .startbar>.btn{box-shadow:0 4px 14px rgba(30,58,138,.3)}
+  .startbar>.levels{margin:0}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
   @media (max-height:560px){.card{gap:10px}h1{font-size:22px}.rules{font-size:15px;gap:5px}.rules li{padding:6px 10px}.levels{margin:0 0 4px}.lv{min-height:54px}.btn{min-height:48px}}
   .card{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;text-align:center}
   h1{font-size:28px;margin:0}
@@ -116,7 +119,12 @@
   .bghost{pointer-events:none;opacity:.9}
   .bpop{fill:none;stroke:#F59E0B;stroke-width:4;animation:bpop .6s forwards}
   @keyframes bpop{to{r:40px;opacity:0}}
-  .bstart{font-size:14px;font-weight:700;color:var(--c-text-2)}
+  .bstart{display:inline-flex;align-items:baseline;gap:8px;background:var(--c-primary-tint);border-radius:12px;padding:2px 14px}
+  .bstart small{font-size:14px;font-weight:800;color:var(--c-text-2)}
+  .bstart b{font-size:clamp(20px,4vh,28px);font-weight:900;color:var(--c-primary);font-family:'Times New Roman',serif}
+  .beqbg{fill:#F8FAFC;stroke:#CBD5E1;stroke-width:2}
+  .beqt{font-size:40px;font-weight:900;fill:#1E3A8A;font-family:'Times New Roman',serif}
+  .beqs{font-size:40px;font-weight:900;fill:#B45309;font-family:'Times New Roman',serif}
   .beq{font-size:clamp(18px,3.6vh,24px);font-weight:900;color:var(--c-primary);font-family:'Times New Roman',serif;white-space:pre}
   .bnote{font-size:14px;font-weight:800;color:#B45309;min-height:18px}
 
@@ -249,7 +257,8 @@ function Frame(o) {
     screen.innerHTML = '';
     var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.title));
-    var ul = el('ul', 'rules'); o.rules.forEach(function (t) { ul.appendChild(el('li', '', t)); }); card.appendChild(ul);
+    var ul = el('ul', 'rules'); o.rules.forEach(function (t) { var li = el('li', ''); li.innerHTML = t; ul.appendChild(li); }); card.appendChild(ul);   // <b> 같은 꾸밈 글자가 그대로 보이지 않게
+    var bar = el('div', 'startbar'); card.appendChild(bar);   // 난이도와 시작 버튼은 붙어 있어요
     if (o.levels) {   // 난이도 고르기: o.levels = { easy: { name: '하', total: 600 }, … }
       var keys = Object.keys(o.levels); F.level = F.level || o.defaultLevel || keys[1] || keys[0];
       var lv = el('div', 'levels'); lv.setAttribute('role', 'radiogroup'); lv.setAttribute('aria-label', '난이도');
@@ -259,10 +268,10 @@ function Frame(o) {
         b2.addEventListener('click', function () { F.level = k; Array.prototype.forEach.call(lv.children, function (x) { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); }); b2.classList.add('on'); b2.setAttribute('aria-checked', 'true'); });
         lv.appendChild(b2);
       });
-      card.insertBefore(lv, ul);   // 난이도는 설명 위에 (작은 화면에서도 바로 보여요)
+      bar.appendChild(lv);
     }
     var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
-    b.addEventListener('click', go); card.appendChild(b);
+    b.addEventListener('click', go); bar.appendChild(b);
     MLP.onStart(function () { b.disabled = false; });
   };
   function go() {
@@ -570,7 +579,7 @@ function eqText(s) {
 }
 
 /* ==================== 그리기 ==================== */
-var W = 820, H = 500, CX = 410, CY = 150, ARM = 250, GY = 440, TRASH = [CX, GY], IS = 1.3;   // IS: 물건 크기
+var W = 820, H = 560, CX = 410, CY = 214, ARM = 250, GY = 500, TRASH = [CX, GY], IS = 1.3;   // IS: 물건 크기
 var SRC = [['x', 66, '상자 x'], ['w', 160, '추 +1'], ['b', 254, '풍선 −1']];
 var V = null, S = null, Q = null, HIST = [], DRAG = null, PINNED = true;
 function cl(s) { return { L: { x: s.L.x, c: s.L.c }, R: { x: s.R.x, c: s.R.c } }; }
@@ -584,6 +593,9 @@ function icon(g, type, x, y, sc, noStr) {   // 상자·추·풍선 모양 (x, y 
 }
 function draw() {
   var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'bsvg' });
+  // 지금 저울을 식으로: 왼쪽 접시 식 ? 오른쪽 접시 식 (크게)
+  sv('rect', { x: 60, y: 8, width: W - 120, height: 64, rx: 16, class: 'beqbg' }, svg);
+  var eL = sv('text', { x: CX - 34, y: 54, 'text-anchor': 'end', class: 'beqt' }, svg), eM = sv('text', { x: CX, y: 54, 'text-anchor': 'middle', class: 'beqs' }, svg), eR = sv('text', { x: CX + 34, y: 54, 'text-anchor': 'start', class: 'beqt' }, svg);
   sv('path', { d: 'M' + (CX - 46) + ' ' + (GY - 58) + ' L' + CX + ' ' + (CY + 8) + ' L' + (CX + 46) + ' ' + (GY - 58) + ' Z', class: 'bstand' }, svg);
   sv('rect', { x: 14, y: GY - 50, width: CX + 105 - 14, height: 100, rx: 16, class: 'btray' }, svg);
   SRC.forEach(function (sr) {   // 만드는 칸: 눌러서 끌어 접시에 놓아요
@@ -598,7 +610,7 @@ function draw() {
   sv('path', { d: 'M' + (TRASH[0] - 20) + ' ' + (GY - 26) + ' h40 l-4 40 h-32 z', class: 'bbin' }, tg);
   sv('rect', { x: TRASH[0] - 25, y: GY - 35, width: 50, height: 8, rx: 4, class: 'bbin' }, tg);
   var tt = sv('text', { x: TRASH[0], y: GY + 36, 'text-anchor': 'middle', class: 'bsrct' }, tg); tt.textContent = '버리기';
-  V = { svg: svg, beam: sv('g', {}, svg), L: sv('g', {}, svg), R: sv('g', {}, svg), fx: sv('g', {}, svg), top: sv('g', {}, svg), trash: tg, ang: 0 };
+  V = { eL: eL, eM: eM, eR: eR, svg: svg, beam: sv('g', {}, svg), L: sv('g', {}, svg), R: sv('g', {}, svg), fx: sv('g', {}, svg), top: sv('g', {}, svg), trash: tg, ang: 0 };
   svg.addEventListener('pointermove', moveDrag); svg.addEventListener('pointerup', endDrag); svg.addEventListener('pointercancel', function () { if (DRAG) { DRAG.ghost.remove(); DRAG = null; render(V.ang); } });
   return svg;
 }
@@ -706,7 +718,7 @@ var F = Frame({
     Q = QS[i]; F.info = Q; S = cl(Q.s0); Q.moves = 0; BUSY = false; HIST = []; PINNED = true; DRAG = null;
     F.ui.stage.appendChild(draw()); render(0);
     var pr = F.ui.prompt; pr.innerHTML = '';
-    pr.appendChild(el('span', 'bstart', '처음 식 ' + eqText(Q.s0)));
+    var st = el('span', 'bstart'); st.appendChild(el('small', '', '처음 식')); st.appendChild(el('b', '', eqText(Q.s0))); pr.appendChild(st);
     V.eq = el('span', 'beq', ''); pr.appendChild(V.eq);
     V.note = el('span', 'bnote', ''); pr.appendChild(V.note);
     var bar = F.ui.extra;
@@ -721,7 +733,12 @@ var F = Frame({
   row: function (l) { return [eqText(l.info.s0), (l.info.moves || 0) + '번']; }
 });
 function sideText(o) { var t = o.x ? (o.x === 1 ? '' : o.x) + 'x' : ''; if (o.c) t += (t ? (o.c > 0 ? ' + ' : ' − ') : (o.c < 0 ? '−' : '')) + Math.abs(o.c); return t || '0'; }
-function refresh() { V.eq.textContent = '왼쪽 ' + sideText(S.L) + '  |  오른쪽 ' + sideText(S.R); }
+function refresh() {
+  var same0 = S.L.x === Q.s0.L.x && S.L.c === Q.s0.L.c && S.R.x === Q.s0.R.x && S.R.c === Q.s0.R.c;
+  V.eL.textContent = sideText(S.L); V.eR.textContent = sideText(S.R);
+  V.eM.textContent = same0 ? '=' : '?';   // 처음 그대로면 =, 바꾸고 나면 확인 전까지 ?
+  V.eq.textContent = '';
+}
 function undo() { if (F.busy || BUSY || !HIST.length) return; S = HIST.pop(); render(V.ang); refresh(); }
 function reset() { if (F.busy || BUSY) return; HIST.push(cl(S)); S = cl(Q.s0); render(V.ang); refresh(); }
 function solvedForm(s) { return (s.L.x === 1 && s.L.c === 0 && s.R.x === 0) || (s.R.x === 1 && s.R.c === 0 && s.L.x === 0); }
@@ -733,7 +750,7 @@ function check() {
   tiltTo(a, function () {
     if (a === 0) {
       var val = S.L.x === 1 ? S.R.c : S.L.c;
-      V.eq.textContent = 'x = ' + (val < 0 ? '−' + (-val) : val);
+      V.eM.textContent = '=';
       F.win('평형! x = ' + val, 2000);
     } else {
       F.miss('기울었어요! 양쪽에 똑같이 했는지 확인해요');

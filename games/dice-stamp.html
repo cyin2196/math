@@ -12,7 +12,10 @@
   button{font-family:inherit}
   .center{height:100%;display:flex;overflow:auto;padding:16px}
   .center>.card{margin:auto}   /* 화면이 작아도(관리자 미리 해보기) 시작 버튼까지 스크롤로 보여요 */
-  .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
+  .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}
+  .startbar{position:sticky;bottom:0;display:flex;flex-direction:column;gap:10px;padding:8px 0 4px;background:var(--c-surface,#fff)}
+  .startbar>.btn{box-shadow:0 4px 14px rgba(30,58,138,.3)}
+  .startbar>.levels{margin:0}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
   @media (max-height:560px){.card{gap:10px}h1{font-size:22px}.rules{font-size:15px;gap:5px}.rules li{padding:6px 10px}.levels{margin:0 0 4px}.lv{min-height:54px}.btn{min-height:48px}}
   .card{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;text-align:center}
   h1{font-size:28px;margin:0}
@@ -81,8 +84,11 @@
   .lv{min-width:110px;min-height:68px;border:2px solid var(--c-border-strong);border-radius:12px;background:#fff;font-size:22px;font-weight:800;color:var(--c-text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:manipulation}
   .lv small{font-size:13px;font-weight:600;color:var(--c-text-2)}
   .lv.on{border-color:var(--c-primary);background:var(--c-primary-tint);color:var(--c-primary)}
-  .dboard{display:block;margin:auto;max-width:100%;max-height:100%;touch-action:none}
-  .dfloor{fill:#EEF2F7;stroke:#D5DCE6;stroke-width:1}
+  .dboard{display:block;margin:auto;width:100%;height:100%;touch-action:none}
+  .dtable{fill:#CBD5E1}
+  .dtedge{fill:#94A3B8}
+  .dfloor{fill:#F1F5F9;stroke:#D5DCE6;stroke-width:1}
+  .dshadow{fill:#0F172A}
   .dnet{opacity:.28}
   .dsym{fill:#fff;font-weight:900;opacity:.9;pointer-events:none}
   .stamped .dnet{opacity:1}
@@ -90,8 +96,7 @@
   .no .dnet{animation:dno .45s}
   @keyframes dok{50%{transform:scale(1.06);opacity:1}}
   @keyframes dno{0%,100%{opacity:.28}50%{fill:#111827;opacity:.8}}
-  .dcube{transition:transform .16s ease-out}
-  .dface{stroke:#1E293B;stroke-width:2}
+  .dface{stroke:#1E293B;stroke-width:2;stroke-linejoin:round}
   .dside2{stroke:#1E293B;stroke-width:1.6;filter:brightness(.8)}
   .dsymw{fill:#fff;font-weight:900;pointer-events:none}
   .dside{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%}
@@ -241,7 +246,8 @@ function Frame(o) {
     screen.innerHTML = '';
     var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.title));
-    var ul = el('ul', 'rules'); o.rules.forEach(function (t) { ul.appendChild(el('li', '', t)); }); card.appendChild(ul);
+    var ul = el('ul', 'rules'); o.rules.forEach(function (t) { var li = el('li', ''); li.innerHTML = t; ul.appendChild(li); }); card.appendChild(ul);   // <b> 같은 꾸밈 글자가 그대로 보이지 않게
+    var bar = el('div', 'startbar'); card.appendChild(bar);   // 난이도와 시작 버튼은 붙어 있어요
     if (o.levels) {   // 난이도 고르기: o.levels = { easy: { name: '하', total: 600 }, … }
       var keys = Object.keys(o.levels); F.level = F.level || o.defaultLevel || keys[1] || keys[0];
       var lv = el('div', 'levels'); lv.setAttribute('role', 'radiogroup'); lv.setAttribute('aria-label', '난이도');
@@ -251,10 +257,10 @@ function Frame(o) {
         b2.addEventListener('click', function () { F.level = k; Array.prototype.forEach.call(lv.children, function (x) { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); }); b2.classList.add('on'); b2.setAttribute('aria-checked', 'true'); });
         lv.appendChild(b2);
       });
-      card.insertBefore(lv, ul);   // 난이도는 설명 위에 (작은 화면에서도 바로 보여요)
+      bar.appendChild(lv);
     }
     var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
-    b.addEventListener('click', go); card.appendChild(b);
+    b.addEventListener('click', go); bar.appendChild(b);
     MLP.onStart(function () { b.disabled = false; });
   };
   function go() {
@@ -622,19 +628,34 @@ var F = Frame({
   head: ['굴린 횟수'],
   row: function (l) { return [(l.info.moves || '-') + '번 (최소 ' + l.info.par + ')']; }
 });
-var CELL = 60;
+/* ==================== 3차원으로 그리기 ==================== */
+// 바닥 칸 (i, j)는 x∈[i, i+1], y∈[j, j+1], z는 위쪽. 판을 비스듬히 눕혀서(원근) 그려요
+var TILT = 38 * Math.PI / 180, DIST = 14, SC = 60, OX = 0, OY = 0, CX0 = 0, CY0 = 0, CS = 0.84, CM = 0.08;
+function cam(p) { var X = p[0] - CX0, Y = p[1] - CY0, Z = p[2]; return [X, Y * Math.cos(TILT) - Z * Math.sin(TILT), Y * Math.sin(TILT) + Z * Math.cos(TILT)]; }
+function proj(p) { var c = cam(p), f = DIST / (DIST - c[2]); return [OX + c[0] * f * SC, OY + c[1] * f * SC]; }
+function poly(pts, attrs, g) { attrs.d = 'M' + pts.map(function (p) { var q = proj(p); return q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' L') + ' Z'; return sv('path', attrs, g); }
 function build() {
-  var q = R.q, st = F.ui.stage, W = st.clientWidth || 600, H = st.clientHeight || 420;
-  CELL = Math.floor(Math.max(36, Math.min(90, (W - 20) / q.cols, (H - 20) / q.rows)));
-  var svg = sv('svg', { viewBox: '0 0 ' + q.cols * CELL + ' ' + q.rows * CELL, class: 'dboard', width: q.cols * CELL, height: q.rows * CELL });
-  for (var x = 0; x < q.cols; x++) for (var y = 0; y < q.rows; y++) sv('rect', { x: x * CELL + 1, y: y * CELL + 1, width: CELL - 2, height: CELL - 2, rx: 6, class: 'dfloor' }, svg);
+  var q = R.q, st = F.ui.stage;
+  CX0 = q.cols / 2; CY0 = q.rows / 2; SC = 100; OX = 0; OY = 0;
+  // 판 네 모서리(+주사위 높이)가 들어가게 화면 크기를 맞춰요
+  var cs = [[0, 0, 0], [q.cols, 0, 0], [0, q.rows, 0], [q.cols, q.rows, 0], [0, 0, 1.2], [q.cols, 0, 1.2]].map(proj);
+  var x0 = Math.min.apply(null, cs.map(function (c) { return c[0]; })), x1 = Math.max.apply(null, cs.map(function (c) { return c[0]; }));
+  var y0 = Math.min.apply(null, cs.map(function (c) { return c[1]; })), y1 = Math.max.apply(null, cs.map(function (c) { return c[1]; }));
+  var VW = x1 - x0 + 30, VH = y1 - y0 + 30; OX = -x0 + 15; OY = -y0 + 15;
+  var svg = sv('svg', { viewBox: '0 0 ' + VW.toFixed(0) + ' ' + VH.toFixed(0), class: 'dboard' });
+  var floor = sv('g', {}, svg);
+  poly([[-0.15, -0.15, 0], [q.cols + 0.15, -0.15, 0], [q.cols + 0.15, q.rows + 0.15, 0], [-0.15, q.rows + 0.15, 0]], { class: 'dtable' }, floor);
+  poly([[-0.15, q.rows + 0.15, 0], [q.cols + 0.15, q.rows + 0.15, 0], [q.cols + 0.15, q.rows + 0.15, -0.25], [-0.15, q.rows + 0.15, -0.25]], { class: 'dtedge' }, floor);
+  for (var x = 0; x < q.cols; x++) for (var y = 0; y < q.rows; y++) poly([[x + 0.03, y + 0.03, 0], [x + 0.97, y + 0.03, 0], [x + 0.97, y + 0.97, 0], [x + 0.03, y + 0.97, 0]], { class: 'dfloor' }, floor);
   R.cellEls = {};
   q.cells.forEach(function (p) {
-    var k = p[0] + ',' + p[1], c = COLORS[q.target[k]], g = sv('g', {}, svg);
-    var r = sv('rect', { x: p[0] * CELL + 3, y: p[1] * CELL + 3, width: CELL - 6, height: CELL - 6, rx: 7, fill: c[0], class: 'dnet' }, g);
-    var t = sv('text', { x: p[0] * CELL + CELL / 2, y: p[1] * CELL + CELL / 2 + CELL * 0.13, 'text-anchor': 'middle', class: 'dsym', 'font-size': CELL * 0.36 }, g); t.textContent = c[1];
+    var k = p[0] + ',' + p[1], c = COLORS[q.target[k]], g = sv('g', {}, svg), i = p[0], j = p[1];
+    var r = poly([[i + 0.06, j + 0.06, 0], [i + 0.94, j + 0.06, 0], [i + 0.94, j + 0.94, 0], [i + 0.06, j + 0.94, 0]], { fill: c[0], class: 'dnet' }, g);
+    var ctr = proj([i + 0.5, j + 0.5, 0]), sz = proj([i + 0.5, j + 0.9, 0])[1] - proj([i + 0.5, j + 0.1, 0])[1];
+    var t = sv('text', { x: ctr[0], y: ctr[1] + sz * 0.15, 'text-anchor': 'middle', class: 'dsym', 'font-size': sz * 0.45, transform: 'translate(' + ctr[0] + ' ' + ctr[1] + ') scale(1 ' + Math.cos(TILT).toFixed(3) + ') translate(' + (-ctr[0]) + ' ' + (-ctr[1]) + ')' }, g); t.textContent = c[1];
     R.cellEls[k] = { g: g, r: r };
   });
+  R.shadow = sv('g', {}, svg);
   R.cube = sv('g', { class: 'dcube' }, svg);
   R.svg = svg;
   var touch = null;
@@ -642,17 +663,45 @@ function build() {
   svg.addEventListener('pointerup', function (e) { if (!touch) return; var dx = e.clientX - touch[0], dy = e.clientY - touch[1]; touch = null; if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return; move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U')); });
   st.appendChild(svg);
 }
+// 주사위 여섯 면: 꼭짓점(0~1 정육면체)과 바깥쪽 방향
+var FACES = {
+  T: [[[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], [0, 0, 1]], B: [[[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], [0, 0, -1]],
+  N: [[[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], [0, -1, 0]], S: [[[0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1]], [0, 1, 0]],
+  E: [[[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], [1, 0, 0]], W: [[[0, 0, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1]], [-1, 0, 0]]
+};
+function turn(v, d, a, piv) {   // d 방향으로 구를 때, 바닥 모서리(piv)를 축으로 a만큼 돌려요
+  var c = Math.cos(a), s = Math.sin(a), x = v[0] - piv[0], y = v[1] - piv[1], z = v[2];
+  if (d === 'R') return [piv[0] + x * c + z * s, v[1], -x * s + z * c];
+  if (d === 'L') return [piv[0] + x * c - z * s, v[1], x * s + z * c];
+  if (d === 'D') return [v[0], piv[1] + y * c + z * s, -y * s + z * c];
+  return [v[0], piv[1] + y * c - z * s, y * s + z * c];
+}
+function drawCube(o, px, py, d, a, slide) {   // 주사위 (px, py 칸), 구르는 중이면 d 방향으로 a만큼
+  var g = R.cube, sh = R.shadow; g.innerHTML = ''; sh.innerHTML = '';
+  var bx = px + CM + (d ? DIRS[d][0] * slide : 0), by = py + CM + (d ? DIRS[d][1] * slide : 0);
+  var piv = d === 'R' ? [bx + CS, 0] : d === 'L' ? [bx, 0] : d === 'D' ? [0, by + CS] : [0, by];
+  var W3 = function (v) { var w = [bx + v[0] * CS, by + v[1] * CS, v[2] * CS]; return d ? turn(w, d, a, piv) : w; };
+  // 그림자
+  var lift = d ? Math.sin(a * 2) * 0.12 : 0;
+  poly([[bx - 0.02, by + 0.04, 0.001], [bx + CS + 0.06, by + 0.04, 0.001], [bx + CS + 0.06, by + CS + 0.1, 0.001], [bx - 0.02, by + CS + 0.1, 0.001]], { class: 'dshadow', opacity: (0.32 - lift).toFixed(2) }, sh);
+  var camPos = [0, 0, DIST];
+  Object.keys(FACES).forEach(function (k) {
+    var f = FACES[k], pts = f[0].map(W3), n = d ? turn(f[1], d, a, [0, 0]) : f[1];
+    var c0 = cam(pts[0]), nc = cam([n[0] + CX0, n[1] + CY0, n[2]]);   // 방향도 같은 방법으로 돌려요
+    var nv = [nc[0], nc[1], nc[2]], view = [camPos[0] - c0[0], camPos[1] - c0[1], camPos[2] - c0[2]];
+    if (nv[0] * view[0] + nv[1] * view[1] + nv[2] * view[2] <= 0.001) return;   // 뒤쪽 면은 안 보여요
+    var ci = o[k], light = n[2] * 0.5 + n[1] * 0.25 + 0.75;   // 위쪽·앞쪽이 밝게
+    poly(pts, { fill: COLORS[ci][0], class: 'dface', style: 'filter:brightness(' + Math.min(1.08, light).toFixed(2) + ')' }, g);
+    // 면 가운데 기호
+    var ctr = [0, 0, 0]; pts.forEach(function (p) { ctr[0] += p[0] / 4; ctr[1] += p[1] / 4; ctr[2] += p[2] / 4; });
+    var pc = proj(ctr), sp = pts.map(proj), area = Math.abs((sp[2][0] - sp[0][0]) * (sp[3][1] - sp[1][1]) - (sp[3][0] - sp[1][0]) * (sp[2][1] - sp[0][1])) / 2;
+    if (area > SC * SC * 0.06) { var fs = Math.sqrt(area) * 0.5, t = sv('text', { x: pc[0], y: pc[1] + fs * 0.35, 'text-anchor': 'middle', class: 'dsymw', 'font-size': fs.toFixed(1) }, g); t.textContent = COLORS[ci][1]; }
+  });
+}
 function faceRect(g, x, y, w, h, ci, sym) { sv('rect', { x: x, y: y, width: w, height: h, rx: 5, fill: COLORS[ci][0], class: 'dface' }, g); if (sym) { var t = sv('text', { x: x + w / 2, y: y + h / 2 + h * 0.15, 'text-anchor': 'middle', class: 'dsymw', 'font-size': h * 0.42 }, g); t.textContent = COLORS[ci][1]; } }
 function render(instant) {
-  var q = R.q, o = R.o, x = R.pos[0] * CELL, y = R.pos[1] * CELL, s = CELL * 0.78, m = (CELL - s) / 2, d = CELL * 0.12;
-  R.cube.innerHTML = '';
-  R.cube.style.transition = instant ? 'none' : 'transform .16s ease-out';
-  R.cube.style.transform = 'translate(' + x + 'px,' + y + 'px)';
-  // 옆면(아래쪽 S·오른쪽 E)을 살짝 보여 줘서 입체처럼
-  var a0 = m - d / 2, a1 = a0 + s, b1 = a1 + d;
-  sv('path', { d: 'M' + a0 + ' ' + a1 + ' L' + a1 + ' ' + a1 + ' L' + b1 + ' ' + b1 + ' L' + (a0 + d) + ' ' + b1 + ' Z', fill: COLORS[o.S][0], class: 'dside2' }, R.cube);
-  sv('path', { d: 'M' + a1 + ' ' + a0 + ' L' + b1 + ' ' + (a0 + d) + ' L' + b1 + ' ' + b1 + ' L' + a1 + ' ' + a1 + ' Z', fill: COLORS[o.E][0], class: 'dside2' }, R.cube);
-  faceRect(R.cube, a0, a0, s, s, o.T, true);
+  var q = R.q, o = R.o;
+  drawCube(o, R.pos[0], R.pos[1], null, 0, 0);
   // 펼친 그림 (가운데 윗면, 위 N, 아래 S, 왼쪽 W, 오른쪽 E, 맨 오른쪽 바닥)
   var mm = R.mini; mm.innerHTML = ''; var u = 36, ox = 20, oy = 21;
   [[1, 0, 'N'], [0, 1, 'W'], [1, 1, 'T'], [2, 1, 'E'], [3, 1, 'B'], [1, 2, 'S']].forEach(function (f) {
@@ -660,7 +709,6 @@ function render(instant) {
     if (f[2] === 'T') sv('rect', { x: ox + f[0] * u - 1, y: oy + f[1] * u - 1, width: u + 2, height: u + 2, rx: 6, class: 'dtop' }, g);
     if (f[2] === 'B') { var tb = sv('text', { x: ox + f[0] * u + u / 2, y: oy + f[1] * u + u + 13, 'text-anchor': 'middle', class: 'dbl' }, mm); tb.textContent = '바닥'; }
   });
-  // 도장
   Object.keys(R.cellEls).forEach(function (k) { R.cellEls[k].g.classList.toggle('stamped', !!R.done[k]); });
   R.info.textContent = '굴린 횟수 ' + R.moves + '번 · 가장 적게 ' + q.par + '번 · 찍은 칸 ' + Object.keys(R.done).length + '/6';
 }
@@ -668,33 +716,18 @@ function move(d) {
   if (!R || F.busy) return;
   var nx = R.pos[0] + DIRS[d][0], ny = R.pos[1] + DIRS[d][1], q = R.q;
   if (nx < 0 || ny < 0 || nx >= q.cols || ny >= q.rows) return;
-  if (R.anim) return;
+  if (R.anim) { R.queue = d; return; }   // 구르는 중에 누르면 끝나고 바로 이어서 굴러요
   R.hist.push({ pos: R.pos.slice(), o: R.o, done: Object.assign({}, R.done) });
   var o0 = R.o, p0 = R.pos.slice();
   R.pos = [nx, ny]; R.o = roll(R.o, d); R.moves++;
-  rollAnim(o0, p0, d, function () { after(nx, ny, q); });
+  rollAnim(o0, p0, d, function () { after(nx, ny, q); if (R.queue) { var nq = R.queue; R.queue = null; move(nq); } });
 }
-function rollAnim(o0, p0, d, done) {   // 위에서 본 굴러가는 모습: 윗면이 기울며 줄어들고, 옆면이 올라와요
+function rollAnim(o0, p0, d, done) {   // 바닥 모서리를 축으로 90° 넘어가요. 처음엔 천천히, 넘어갈 땐 빠르게 (무게중심이 넘어가는 느낌)
   R.anim = true;
-  var dx = DIRS[d][0], dy = DIRS[d][1], s = CELL * 0.78, m = (CELL - s) / 2, t0 = performance.now(), dur = 190;
-  var enter = d === 'R' ? o0.W : d === 'L' ? o0.E : d === 'U' ? o0.S : o0.N;
-  R.cube.style.transition = 'none';
+  var t0 = performance.now(), dur = 300, gap = 1 - CS;
   (function frame(now) {
-    var t = Math.min(1, (now - t0) / dur), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2, lift = 1 + 0.12 * Math.sin(Math.PI * t);
-    var x = (p0[0] + dx * e) * CELL, y = (p0[1] + dy * e) * CELL;
-    R.cube.style.transform = 'translate(' + x + 'px,' + y + 'px)';
-    R.cube.innerHTML = '';
-    var g = sv('g', { transform: 'translate(' + CELL / 2 + ' ' + CELL / 2 + ') scale(' + lift + ') translate(' + (-CELL / 2) + ' ' + (-CELL / 2) + ')' }, R.cube);
-    var a = s * (1 - e), b = s * e;   // 나가는 윗면 a, 들어오는 면 b (움직이는 방향 반대쪽에서)
-    if (dx) {
-      var xl = dx > 0 ? m : m + a;   // 들어오는 면 위치
-      faceRect(g, dx > 0 ? m + b : m, m, Math.max(1, a), s, o0.T, a > s * 0.35);
-      faceRect(g, xl - (dx > 0 ? 0 : 0), m, Math.max(1, b), s, enter, b > s * 0.35);
-    } else {
-      var yl = dy > 0 ? m : m + a;
-      faceRect(g, m, dy > 0 ? m + b : m, s, Math.max(1, a), o0.T, a > s * 0.35);
-      faceRect(g, m, yl, s, Math.max(1, b), enter, b > s * 0.35);
-    }
+    var t = Math.min(1, (now - t0) / dur), e = t < 0.5 ? 0.5 * Math.pow(2 * t, 1.6) : 1 - 0.5 * Math.pow(2 - 2 * t, 2.4);
+    drawCube(o0, p0[0], p0[1], d, e * Math.PI / 2, gap * e);
     if (t < 1) requestAnimationFrame(frame); else { R.anim = false; done(); }
   })(t0);
 }

@@ -12,7 +12,10 @@
   button{font-family:inherit}
   .center{height:100%;display:flex;overflow:auto;padding:16px}
   .center>.card{margin:auto}   /* 화면이 작아도(관리자 미리 해보기) 시작 버튼까지 스크롤로 보여요 */
-  .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
+  .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}
+  .startbar{position:sticky;bottom:0;display:flex;flex-direction:column;gap:10px;padding:8px 0 4px;background:var(--c-surface,#fff)}
+  .startbar>.btn{box-shadow:0 4px 14px rgba(30,58,138,.3)}
+  .startbar>.levels{margin:0}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
   @media (max-height:560px){.card{gap:10px}h1{font-size:22px}.rules{font-size:15px;gap:5px}.rules li{padding:6px 10px}.levels{margin:0 0 4px}.lv{min-height:54px}.btn{min-height:48px}}
   .card{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;text-align:center}
   h1{font-size:28px;margin:0}
@@ -90,7 +93,8 @@ var SET = 'rational';                 // 'rational' 유리수 · 'repeating' 순
 var CONF = {
   rational:  { id: 'numline-rational',  title: '수직선 착지 (유리수)',   lo: -5, hi: 5, full: 0.05, zero: 1 },
   repeating: { id: 'numline-repeating', title: '수직선 착지 (순환소수)', lo: 0,  hi: 3, full: 0.03, zero: 0.5 },
-  sqrt:      { id: 'numline-sqrt',      title: '수직선 착지 (제곱근)',   lo: -5, hi: 5, full: 0.05, zero: 1 }
+  sqrt:      { id: 'numline-sqrt',      title: '수직선 착지 (제곱근)',   lo: -5, hi: 5, full: 0.05, zero: 1 },
+  frac:      { id: 'numline-frac',      title: '분수 수직선 착지',      lo: 0,  hi: 3, full: 0.03, zero: 0.5 }
 }[SET];
 var GAME_ID = CONF.id;
 var TITLE = CONF.title;
@@ -213,7 +217,8 @@ function Frame(o) {
     screen.innerHTML = '';
     var c = el('div', 'center'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.title));
-    var ul = el('ul', 'rules'); o.rules.forEach(function (t) { ul.appendChild(el('li', '', t)); }); card.appendChild(ul);
+    var ul = el('ul', 'rules'); o.rules.forEach(function (t) { var li = el('li', ''); li.innerHTML = t; ul.appendChild(li); }); card.appendChild(ul);   // <b> 같은 꾸밈 글자가 그대로 보이지 않게
+    var bar = el('div', 'startbar'); card.appendChild(bar);   // 난이도와 시작 버튼은 붙어 있어요
     if (o.levels) {   // 난이도 고르기: o.levels = { easy: { name: '하', total: 600 }, … }
       var keys = Object.keys(o.levels); F.level = F.level || o.defaultLevel || keys[1] || keys[0];
       var lv = el('div', 'levels'); lv.setAttribute('role', 'radiogroup'); lv.setAttribute('aria-label', '난이도');
@@ -223,10 +228,10 @@ function Frame(o) {
         b2.addEventListener('click', function () { F.level = k; Array.prototype.forEach.call(lv.children, function (x) { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); }); b2.classList.add('on'); b2.setAttribute('aria-checked', 'true'); });
         lv.appendChild(b2);
       });
-      card.insertBefore(lv, ul);   // 난이도는 설명 위에 (작은 화면에서도 바로 보여요)
+      bar.appendChild(lv);
     }
     var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
-    b.addEventListener('click', go); card.appendChild(b);
+    b.addEventListener('click', go); bar.appendChild(b);
     MLP.onStart(function () { b.disabled = false; });
   };
   function go() {
@@ -279,7 +284,7 @@ function Frame(o) {
   F.timeout = function (msg) {
     if (F.busy) return;
     F.busy = true; cancelAnimationFrame(F.raf);
-    F.log.push({ i: F.idx, info: F.info, sec: F.limit(), wrong: F.wrong, score: 0, ok: false });
+    F.log.push({ i: F.idx, info: F.info, sec: F.limit(), wrong: F.wrong, score: 0, ok: false, timeout: true });
     var wait = o.timeout ? o.timeout(F.idx, F) : 0;
     F.ui.gain.className = 'gain miss'; F.ui.gain.textContent = msg || '시간이 끝났어요';
     setTimeout(advance, wait || 2200);
@@ -332,7 +337,7 @@ function Frame(o) {
     F.log.forEach(function (l) {
       var tr = el('tr'); tr.appendChild(el('td', '', String(l.i + 1)));
       o.row(l).forEach(function (x) { tr.appendChild(el('td', '', x)); });
-      tr.appendChild(el('td', '', l.ok ? l.sec.toFixed(1) + '초' : '시간 초과')); tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
+      tr.appendChild(el('td', '', l.ok ? l.sec.toFixed(1) + '초' : l.timeout ? '시간 초과' : '틀림')); tr.appendChild(el('td', l.score ? '' : 'zero', p1(l.score))); tb.appendChild(tr);
     });
     card.appendChild(tb);
     if (MLP.isPractice() && window.parent === window) { var b = el('button', 'btn', '다시 하기'); b.type = 'button'; b.addEventListener('click', function () { location.reload(); }); card.appendChild(b); }
@@ -564,13 +569,30 @@ function genSqrt() {
   });
   return out;
 }
-function makeQuestions() { return SET === 'rational' ? genRational() : SET === 'repeating' ? genRepeating() : genSqrt(); }
+function genFrac() {   // 초등: 진분수 · 가분수 · 대분수 · 소수 (0~3)
+  var kinds = ['p', 'p', 'p', 'i', 'i', 'm', 'm', 'm', 'd', 'd'], out = [], used = {}; shuffle(kinds);
+  kinds.forEach(function (k) {
+    var q = null;
+    while (!q) {
+      var d = rint(2, 8), n;
+      if (k === 'p') { n = rint(1, d - 1); if (gcd(n, d) !== 1) continue; q = { kind: 'f', p: n, q: d, v: n / d }; }
+      else if (k === 'i') { n = rint(d + 1, 3 * d - 1); if (n % d === 0 || gcd(n, d) !== 1) continue; q = { kind: 'f', p: n, q: d, v: n / d }; }
+      else if (k === 'm') { var a = rint(1, 2); n = rint(1, d - 1); if (gcd(n, d) !== 1) continue; q = { kind: 'm', a: a, p: n, q: d, v: a + n / d }; }
+      else { var t = rint(1, 29); if (t % 10 === 0) continue; q = { kind: 'd', k: t, v: t / 10 }; }
+      var key = q.v.toFixed(6); if (used[key]) { q = null; continue; } used[key] = true;
+    }
+    out.push(q);
+  });
+  return out;
+}
+function makeQuestions() { return SET === 'rational' ? genRational() : SET === 'repeating' ? genRepeating() : SET === 'frac' ? genFrac() : genSqrt(); }
 
 /* ==================== 수 보여 주기 ==================== */
 function fracEl(p, q) { var e = el('span', 'fr'); e.appendChild(el('span', '', String(p))); e.appendChild(el('span', '', String(q))); return e; }
 function qEl(q) {
   var w = el('span', 'eq numq');
   if (q.kind === 'd') w.appendChild(el('span', 'n', num(q.k / 10).replace('.', '.')));
+  else if (q.kind === 'm') { var tm = el('span', 'term'); tm.appendChild(el('span', 'n', String(q.a))); tm.appendChild(fracEl(q.p, q.q)); w.appendChild(tm); }
   else if (q.kind === 'f') { var t = el('span', 'term'); if (q.p < 0) t.appendChild(el('span', 'op', '−')); t.appendChild(fracEl(Math.abs(q.p), q.q)); w.appendChild(t); }
   else if (q.kind === 'r') {
     var s = el('span', 'n'); s.appendChild(document.createTextNode(q.n + '.' + q.pre));
@@ -590,6 +612,7 @@ function qEl(q) {
 }
 function qText(q) {
   if (q.kind === 'd') return num(q.k / 10);
+  if (q.kind === 'm') return q.a + ' ' + q.p + '/' + q.q;
   if (q.kind === 'f') return (q.p < 0 ? '−' : '') + Math.abs(q.p) + '/' + q.q;
   if (q.kind === 'r') { var r = q.rep; return q.n + '.' + q.pre + (r.length === 1 ? r + '̇' : r[0] + '̇' + r.slice(1, -1) + r[r.length - 1] + '̇'); }
   return (q.a ? num(q.a) + (q.sign < 0 ? ' − ' : ' + ') : (q.sign < 0 ? '−' : '')) + '√' + q.n;
