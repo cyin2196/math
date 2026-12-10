@@ -1920,6 +1920,24 @@ function createCore(A) {
     audit('students.update', st.studentId, before, adminStudent(st));
     return { student: adminStudent(st) };
   });
+  def('admin.students.delete', 'admin', true, function (p) {   // 학생과 그 학생의 모든 기록(게임, 포인트, 출석 등)을 지워요
+    var ids = (p.studentIds || []).map(S), set = {}, names = [];
+    ids.forEach(function (id) { var st = studentById(id); if (st) { set[id] = true; names.push(st.name + '(' + st.loginId + ')'); } });
+    if (!names.length) fail('NOT_FOUND', '학생을 찾을 수 없어요.');
+    var removed = 0;
+    Object.keys(SCHEMA).forEach(function (sh) {
+      if (sh === 'AuditLog') return;
+      var cols = SCHEMA[sh];
+      all(sh).forEach(function (r) {
+        var hit = (cols.indexOf('studentId') >= 0 && set[S(r.studentId)]) ||
+          (sh === 'Sessions' && r.role === 'student' && set[S(r.subjectId)]) ||
+          (cols.indexOf('targetType') >= 0 && r.targetType === 'student' && set[S(r.targetId)]);
+        if (hit) { remove(sh, r); removed++; }
+      });
+    });
+    audit('students.delete', ids.join(','), names.join(', '), '');
+    return { deleted: names.length, rows: removed };
+  });
   def('admin.students.resetPassword', 'admin', true, function (p) {
     var st = studentById(p.studentId); if (!st) fail('NOT_FOUND', '학생을 찾을 수 없어요.');
     var ip = makeInitialPw(); setPassword(st, ip, 1); st.initialPassword = ip; st.mustChangePassword = true; st.failedCount = 0; st.lockedUntil = ''; update('Students', st);
@@ -3047,7 +3065,7 @@ function dialog(opts) {
     var close = function (v) { document.removeEventListener('keydown', onKey, true); if (ov.parentNode) ov.parentNode.removeChild(ov); dialogStack.pop(); if (prevFocus && prevFocus.focus) try { prevFocus.focus(); } catch (e) { } resolve(v); };
     var api2 = { close: close, el: dl };
     if (opts.title) dl.appendChild(h('div.dtitle', opts.title));
-    if (opts.message) dl.appendChild(h('p.muted', { style: 'margin:0' }, opts.message));
+    if (opts.message) dl.appendChild(h('p.muted', { style: 'margin:0;white-space:pre-line' }, opts.message));
     if (opts.body) { var b = typeof opts.body === 'function' ? opts.body(api2) : opts.body; if (b) dl.appendChild(b); }
     var btns = opts.buttons || [{ label: '취소', value: null }, { label: '확인', kind: 'primary', value: true }];
     if (btns.length) {
@@ -4375,7 +4393,8 @@ route('/admin/students', function (app) {
       h('button.btn.primary', { type: 'button', onclick: function () { addStudentDialog(d); } }, icon('plus', 18), '학생 추가'),
       h('button.btn', { type: 'button', onclick: bulkDialog }, '명단 붙여넣기'),
       h('button.btn', { type: 'button', onclick: classAccessDialog }, '학급 단위 게임 허용'),
-      h('button.btn', { type: 'button', onclick: function () { var ids = Object.keys(checked).filter(function (k) { return checked[k]; }); if (!ids.length) ids = filtered().map(function (s) { return s.studentId; }); printSlips(ids); } }, icon('print', 18), '안내문 인쇄')]);
+      h('button.btn', { type: 'button', onclick: function () { var ids = Object.keys(checked).filter(function (k) { return checked[k]; }); if (!ids.length) ids = filtered().map(function (s) { return s.studentId; }); printSlips(ids); } }, icon('print', 18), '안내문 인쇄'),
+      h('button.btn.danger-outline', { type: 'button', onclick: function () { var ids = Object.keys(checked).filter(function (k) { return checked[k]; }); if (!ids.length) { toast('삭제할 학생을 먼저 체크해 주세요.', { error: true }); return; } deleteStudents(d.students.filter(function (s) { return ids.indexOf(s.studentId) >= 0; }), function () { checked = {}; render(); }); } }, '선택 삭제')]);
     var gsel = h('select.input', { 'aria-label': '학년', style: 'width:auto' }, h('option', { value: '' }, '학년 전체'), GRADES.map(function (g) { return h('option', { value: g }, gradeName(g)); }));
     var csel = h('select.input', { 'aria-label': '반', style: 'width:auto' });
     var ssel = h('select.input', { 'aria-label': '상태', style: 'width:auto' }, [['active', '재학'], ['', '전체'], ['graduated', '졸업'], ['transferred', '전출'], ['inactive', '비활성']].map(function (o) { return h('option', { value: o[0] }, o[1]); }));
@@ -4526,9 +4545,21 @@ route('/admin/students/:id', function (app, p) {
     var hist = h('div.card.mt16', h('h2.h2', { style: 'margin-bottom:8px' }, '학적 이력'), tbl(['학년도', '학년', '반', '번호', '학번'], d.enrollments.map(function (e) { return h('tr', h('td', e.year), h('td', gradeName(e.gradeCode)), h('td', e.class), h('td', e.number), h('td', e.loginId)); })));
     var dev = h('div.card.mt16', h('h2.h2', { style: 'margin-bottom:8px' }, '기기 기록 (최근 30일)'), d.devices.length ? tbl(['날짜', '기기', '같은 기기를 쓴 다른 학생'], d.devices.map(function (x) { return h('tr', h('td', fmtDate(x.date)), h('td', x.device), h('td', x.others.length ? h('span.accent-text', { style: 'font-weight:700' }, x.others.join(', ')) : '—')); })) : h('p.muted', '기록이 없어요.'));
     var gg = h('div.card.mt16', h('h2.h2', { style: 'margin-bottom:8px' }, '구글 계정'), h('div.row', h('span.grow', s.googleEmail || '연결 안 됨'), s.googleEmail ? h('button.btn.sm', { type: 'button', onclick: function () { api('admin.students.update', { studentId: s.studentId, fields: { loginId: s.loginId, name: s.name, level: s.level, grade: s.grade, class: s.class, number: s.number, status: s.status, googleEmail: '' } }).then(render).catch(errToast); } }, '연결 해제') : null));
-    append(body, h('div.grid', { style: 'grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));align-items:start' }, h('div', basic, nickCard, pwCard, accCard), h('div', ptCard, gmCard, etc, hist, dev, gg)));
+    var delCard = h('div.card.mt16', h('h2.h2', { style: 'margin-bottom:8px' }, '학생 삭제'), h('p.muted', '잘못 만든 계정을 지울 때 써요. 전학·졸업은 삭제 말고 위 기본 정보의 상태를 바꿔 주세요.'),
+      h('button.btn.sm.danger-outline.mt8', { type: 'button', onclick: function () { deleteStudents([s], function () { go('#/admin/students'); }); } }, '이 학생 삭제'));
+    append(body, h('div.grid', { style: 'grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));align-items:start' }, h('div', basic, nickCard, pwCard, accCard, delCard), h('div', ptCard, gmCard, etc, hist, dev, gg)));
   });
 }, { kind: 'admin' });
+function deleteStudents(list, after) {   // 되돌릴 수 없어서 두 번 확인해요
+  var names = list.slice(0, 5).map(function (s) { return s.name + '(' + s.loginId + ')'; }).join(', ') + (list.length > 5 ? ' 외 ' + (list.length - 5) + '명' : '');
+  confirmBox(names + '을(를) 삭제할까요?\n게임 기록, 포인트, 출석, 과제 제출 기록까지 모두 지워지고 되돌릴 수 없어요.\n전학·졸업이라면 삭제 말고 상태를 바꿔 주세요.', '삭제', 'danger').then(function (ok) {
+    if (!ok) return;
+    confirmBox('정말 ' + list.length + '명을 삭제할까요? 다시 한 번 확인해요.', '영구 삭제', 'danger').then(function (ok2) {
+      if (!ok2) return;
+      api('admin.students.delete', { studentIds: list.map(function (s) { return s.studentId; }) }).then(function (r) { toast(r.deleted + '명을 삭제했어요.'); after(); }).catch(errToast);
+    });
+  });
+}
 function deletePlay(r, after) {
   confirmBox(t('C-A4', { n: r.pointsGiven || 0 }), '삭제', 'danger').then(function (ok) { if (!ok) return; api('admin.plays.delete', { playId: r.playId }).then(function (x) { toast('판을 삭제했어요.' + (x.revoked ? ' ' + fmtP(x.revoked) + '를 회수했어요.' : '')); after(); }).catch(errToast); });
 }
