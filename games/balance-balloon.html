@@ -130,7 +130,9 @@
   .beqt{font-size:40px;font-weight:900;fill:#1E3A8A;font-family:'Times New Roman',serif}
   .beqs{font-size:40px;font-weight:900;fill:#B45309;font-family:'Times New Roman',serif}
   .beq{font-size:clamp(18px,3.6vh,24px);font-weight:900;color:var(--c-primary);font-family:'Times New Roman',serif;white-space:pre}
-  .bnote{font-size:14px;font-weight:800;color:#B45309;min-height:18px}
+  #game.fx .panel{position:relative}
+  .bnote{position:absolute;left:50%;top:calc(100% + 13vh);transform:translateX(-50%);z-index:20;max-width:92vw;white-space:normal;text-align:center;font-size:16px;font-weight:900;color:#92400E;background:#FEF3C7;border:2px solid #F59E0B;border-radius:12px;padding:6px 14px;box-shadow:0 4px 12px rgba(0,0,0,.12);pointer-events:none}
+  .bnote:empty{display:none}   /* 알림은 화면 위에 떠서, 나타나도 저울 크기가 안 바뀌어요 */
   .bnx{fill:#C4B5FD;stroke:#5B21B6;stroke-width:2}
   .bnxt{fill:#4C1D95;font-size:15px;font-weight:900;font-style:italic;font-family:'Times New Roman',serif;pointer-events:none}
   .btunbg{fill:#ECFEFF;stroke:#0891B2;stroke-width:3;stroke-dasharray:8 5}
