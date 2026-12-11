@@ -270,6 +270,28 @@ function makePlane(onPick) {
    o = { title, rules[], count, scoring(i) → {max, top, full, drop, min, wrong}, round(i, F), timeout(i, F), limit(i),
          endTitle, head[], row(l) → [칸…], board: 'square' | 'free' }
    게임은 round()에서 판을 그리고, 맞히면 F.win(info), 틀리면 F.miss(글자)를 불러요 */
+/* 수업 자료용 틀: 시작 화면·점수·시간 없이 바로 그림과 도구 칸을 보여 줘요 (Frame과 같은 F.ui 모양) */
+function ToolFrame(o) {
+  var F = { busy: false, level: o.level || 'easy', wrong: 0, wrongTotal: 0, idx: 0, tool: true };
+  screen.innerHTML = '';
+  var game = el('div', 'fx tool'); game.id = 'game'; screen.appendChild(game);
+  var stage = el('div', 'stage'), panel = el('div', 'panel');
+  var top = el('div', 'top'); top.appendChild(el('b', 'tooltitle', o.title || ''));
+  var prompt = el('div', 'fprompt'), extra = el('div', 'fextra'), gain = el('div', 'gain');
+  [top, prompt, extra, gain].forEach(function (x) { panel.appendChild(x); });
+  game.appendChild(stage); game.appendChild(panel);
+  F.ui = { game: game, stage: stage, panel: panel, prompt: prompt, extra: extra, gain: gain, top: top };
+  var lay = function () { game.classList.toggle('portrait', window.innerWidth < window.innerHeight * 1.15); };
+  lay(); window.addEventListener('resize', lay);
+  F.sec = function () { return 0; };
+  F.say = function (msg, bad) { gain.className = bad ? 'gain miss' : 'gain'; gain.textContent = msg || ''; };
+  F.win = function (text) { F.say(text || '잘했어요!'); };
+  F.winWith = function (s, text) { F.say(text || '잘했어요!'); };
+  F.miss = function (msg) { F.say(msg || '다시 해 봐요', true); };
+  F.timeout = function () { };
+  F.start = function () { };
+  return F;
+}
 function Frame(o) {
   var F = { total: 0, log: [], idx: 0, busy: true, wrong: 0, wrongTotal: 0, raf: 0, ui: null };
   function sc(i) { return o.scoring(i); }
