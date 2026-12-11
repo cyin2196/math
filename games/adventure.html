@@ -15,7 +15,11 @@
   .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}
   .startbar{position:sticky;bottom:0;display:flex;flex-direction:column;gap:10px;padding:8px 0 4px;background:var(--c-surface,#fff)}
   .startbar>.btn{box-shadow:0 4px 14px rgba(30,58,138,.3)}
-  .startbar>.levels{margin:0}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
+  .startbar>.levels{margin:0}
+  .lv.locked{opacity:.55;cursor:not-allowed}
+  .lv.locked small{font-size:11px;line-height:1.25}
+  .lvprog{margin:8px 0;padding:8px 12px;border-radius:12px;background:#F5F3FF;color:#5B21B6;font-weight:800;font-size:14px}
+  .lvprog.open{background:#DCFCE7;color:#15803D}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
   @media (max-height:560px){.card{gap:10px}h1{font-size:22px}.rules{font-size:15px;gap:5px}.rules li{padding:6px 10px}.levels{margin:0 0 4px}.lv{min-height:54px}.btn{min-height:48px}}
   .card{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;text-align:center}
   h1{font-size:28px;margin:0}

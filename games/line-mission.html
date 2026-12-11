@@ -15,7 +15,11 @@
   .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}
   .startbar{position:sticky;bottom:0;display:flex;flex-direction:column;gap:10px;padding:8px 0 4px;background:var(--c-surface,#fff)}
   .startbar>.btn{box-shadow:0 4px 14px rgba(30,58,138,.3)}
-  .startbar>.levels{margin:0}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
+  .startbar>.levels{margin:0}
+  .lv.locked{opacity:.55;cursor:not-allowed}
+  .lv.locked small{font-size:11px;line-height:1.25}
+  .lvprog{margin:8px 0;padding:8px 12px;border-radius:12px;background:#F5F3FF;color:#5B21B6;font-weight:800;font-size:14px}
+  .lvprog.open{background:#DCFCE7;color:#15803D}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
   @media (max-height:560px){.card{gap:10px}h1{font-size:22px}.rules{font-size:15px;gap:5px}.rules li{padding:6px 10px}.levels{margin:0 0 4px}.lv{min-height:54px}.btn{min-height:48px}}
   .card{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;text-align:center}
   h1{font-size:28px;margin:0}
@@ -105,6 +109,10 @@
   .lmb{min-width:48px;min-height:44px;font-size:22px;font-weight:900}
   .lmv{min-width:44px;text-align:center;font-size:24px;font-weight:900;color:#EA580C;font-family:'Times New Roman',serif}
   .lmok{width:100%;min-height:48px;font-size:18px}
+  .lmq{font-size:15px;font-weight:900;color:#5B21B6;text-align:center}
+  .lmopt{width:100%;min-height:48px;font-size:20px;font-family:'Times New Roman',serif;font-style:italic;font-weight:800;justify-content:flex-start;text-align:left}
+  .lmopt.good{background:#DCFCE7;border-color:#22C55E;color:#15803D}
+  .lmopt.bad{background:#FEE2E2;border-color:#FCA5A5;color:#B91C1C;opacity:.7}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -119,17 +127,17 @@ var TITLE = '직선 조종 미션';
 var SCORE_TYPE = 'high';
 var COUNT = 8;
 var LEVELS = {
-  // lockB: y의 계수를 1로 고정 (ax + y = c 꼴) · plan: 미션 순서
-  easy:   { name: '하', total: 600,  lockB: true,  plan: ['point', 'none', 'point', 'inf', 'point', 'none', 'point', 'inf'], max: 75,  top: 9,  full: 24 },
-  normal: { name: '중', total: 800,  lockB: false, plan: ['point', 'none', 'inf', 'point', 'xval', 'none', 'point', 'inf'], max: 100, top: 12, full: 30 },
-  hard:   { name: '상', total: 1000, lockB: false, plan: ['point', 'inf', 'none', 'xval', 'point', 'inf', 'yval', 'none'], max: 125, top: 15, full: 36 }
+  // blueY: 파란 직선을 y = … 꼴로 보여 줘요 · frac: 기울기가 분수도 나와요 (분자·분모 따로 바꿔요)
+  easy:   { name: '하', total: 600,  blueY: true,  frac: false, plan: ['point', 'none', 'point', 'inf', 'point', 'none', 'point', 'inf'], max: 75,  top: 12, full: 30 },
+  normal: { name: '중', total: 800,  blueY: false, frac: false, plan: ['point', 'none', 'inf', 'point', 'xval', 'none', 'point', 'inf'], max: 100, top: 15, full: 36 },
+  hard:   { name: '상', total: 1000, blueY: false, frac: true,  plan: ['point', 'inf', 'none', 'xval', 'point', 'inf', 'yval', 'none'], max: 125, top: 18, full: 42 }
 };
-var RANGE = 6, CMAX = 12;
+var RANGE = 6, MMAX = 6, NMAX = 9;
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
 var MLP = (function () {
   var params = new URLSearchParams(location.search), mode = params.get('mode') || null, playId = params.get('playId') || null;
-  var started = false, sent = false, startFns = [], inFrame = window.parent !== window;
+  var started = false, sent = false, startFns = [], inFrame = window.parent !== window, initData = {};
   function begin(m) {
     if (started) return; started = true; mode = m || mode || 'practice';
     if (mode === 'practice' && !inFrame) document.getElementById('practice').style.display = 'block';
@@ -139,6 +147,7 @@ var MLP = (function () {
     if (e.source !== window.parent) return;
     var d = e.data; if (!d || d.source !== 'mlp-host' || d.type !== 'init') return;
     if (d.playId) playId = d.playId;
+    initData = d;
     begin(d.mode);
   });
   if (inFrame) window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'ready', gameId: GAME_ID, tool: typeof IS_TOOL !== 'undefined' && IS_TOOL }, '*');
@@ -146,11 +155,12 @@ var MLP = (function () {
   return {
     isPractice: function () { return mode === 'practice' || !inFrame; },
     onStart: function (fn) { if (started) fn(mode); else startFns.push(fn); },
+    levelInfo: function () { return initData.levelPasses ? { passes: initData.levelPasses, rule: initData.levelRule || { rate: 0.8, count: 3 } } : null; },   // 난이도 잠금 (플랫폼에서 기록할 때만)
     sendResult: function (r) {
       if (sent) return; sent = true;
       if (!inFrame) return;
       window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'result', gameId: GAME_ID, playId: playId, completed: true,
-        score: Number(r.score) || 0, correctCount: r.correctCount | 0, totalCount: r.totalCount | 0, wrongCount: r.wrongCount | 0 }, '*');
+        score: Number(r.score) || 0, correctCount: r.correctCount | 0, totalCount: r.totalCount | 0, wrongCount: r.wrongCount | 0, level: r.level || '', levelTotal: Number(r.levelTotal) || 0 }, '*');
     }
   };
 })();
@@ -249,10 +259,21 @@ function Frame(o) {
         lv.appendChild(b2);
       });
       bar.appendChild(lv);
+      // 난이도 잠금: 바로 아래 난이도에서 만점의 80% 이상을 3판 받아야 열려요 (플랫폼에서 기록할 때만)
+      var lockLevels = function () {
+        var li = MLP.levelInfo(); if (!li) return;
+        var open = true, last = keys[0];
+        keys.forEach(function (k, i) {
+          var b2 = lv.children[i];
+          if (i > 0) { var pk = keys[i - 1], n = li.passes[pk] || 0; open = open && n >= li.rule.count; if (!open) { b2.disabled = true; b2.classList.add('locked'); b2.lastChild.textContent = '🔒 ' + o.levels[pk].name + ' ' + Math.round(li.rule.rate * 100) + '% 이상 ' + li.rule.count + '판 (' + Math.min(n, li.rule.count) + '/' + li.rule.count + ')'; } }
+          if (open) last = k;
+        });
+        if (lv.children[keys.indexOf(F.level)].disabled) lv.children[keys.indexOf(last)].click();   // 잠긴 난이도가 골라져 있으면 열린 것 중 가장 높은 것으로
+      };
     }
     var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
     b.addEventListener('click', go); bar.appendChild(b);
-    MLP.onStart(function () { b.disabled = false; });
+    MLP.onStart(function () { b.disabled = false; if (o.levels) lockLevels(); });
   };
   function go() {
     if (o.prepare) o.prepare();
@@ -341,12 +362,18 @@ function Frame(o) {
     if (F.ended) return; F.ended = true;
     window.removeEventListener('resize', layout);
     var okN = F.log.filter(function (l) { return l.ok; }).length, total = Math.round(F.total);
-    MLP.sendResult({ score: total, correctCount: okN, totalCount: o.count, wrongCount: F.wrongTotal });
+    MLP.sendResult({ score: total, correctCount: okN, totalCount: o.count, wrongCount: F.wrongTotal, level: o.levels ? F.level : '', levelTotal: o.levels ? o.levels[F.level].total : 0 });
     screen.innerHTML = '';
     var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.endTitle || '끝!'));
     card.appendChild(el('div', 'score', total + '점'));
     if (o.levels) card.appendChild(el('div', 'muted', '난이도 ' + o.levels[F.level].name + ' · 만점 ' + o.levels[F.level].total + '점'));
+    var lvi = o.levels ? MLP.levelInfo() : null, lkeys = o.levels ? Object.keys(o.levels) : [], nxt = lkeys[lkeys.indexOf(F.level) + 1];
+    if (lvi && nxt) {   // 다음 난이도까지 얼마나 남았는지
+      var need = lvi.rule.count, rate = lvi.rule.rate, have = (lvi.passes[F.level] || 0) + (total >= o.levels[F.level].total * rate ? 1 : 0);
+      var msg = have >= need ? '‘' + o.levels[nxt].name + '’ 난이도가 열렸어요!' : (total >= o.levels[F.level].total * rate ? '만점의 ' + Math.round(rate * 100) + '% 넘김! ' : '만점의 ' + Math.round(rate * 100) + '%(' + Math.ceil(o.levels[F.level].total * rate) + '점)를 넘으면 한 판으로 쳐요. ') + '‘' + o.levels[nxt].name + '’ 열기까지 ' + Math.min(have, need) + '/' + need + '판';
+      card.appendChild(el('div', 'lvprog' + (have >= need ? ' open' : ''), msg));
+    }
     var stats = el('div', 'stats');
     [['맞힌 문제', okN + ' / ' + o.count], ['틀린 횟수', F.wrongTotal + '번']].forEach(function (s) { var d = el('div', 'stat'); d.appendChild(el('div', '', s[0])); d.appendChild(el('b', '', s[1])); stats.appendChild(d); });
     card.appendChild(stats);
@@ -548,28 +575,49 @@ function eqText(e) {
   return (left || '0') + ' = ' + num(e.c);
 }
 
+function yText(m, n) {   // y = mx + n  (m = [분자, 분모])
+  var g = gcd(m[0], m[1]) || 1, a = m[0] / g, d = m[1] / g, t = 'y = ';
+  if (a !== 0) { var neg = a < 0, A = Math.abs(a); t += (neg ? '−' : '') + (d === 1 ? (A === 1 ? '' : A) : A + '/' + d) + 'x'; }
+  if (n !== 0 || a === 0) t += a === 0 ? num(n) : (n < 0 ? ' − ' : ' + ') + Math.abs(n);
+  return t;
+}
+function toStd(m, n) { return { a: -m[0], b: m[1], c: n * m[1] }; }   // y = (p/q)x + n → −px + qy = qn
+
 /* ==================== 문제 ==================== */
 function pick(a) { return a[rint(0, a.length - 1)]; }
 function makeRound(level, k) {
   var L = LEVELS[level], kind = L.plan[k];
-  for (var t = 0; t < 2000; t++) {
-    // 파란 직선 (고정): 정수 계수, 화면 안을 지나는 정수 점이 있게
-    var a = rint(-3, 3), b = L.lockB ? 1 : rint(-3, 3); if (!a && !b) continue;
-    if (L.lockB === false && b === 0 && kind !== 'none' && Math.random() < 0.7) continue;
-    var g = gcd(a, b) || 1; if (g > 1) continue;
-    var P = { x: rint(-4, 4), y: rint(-4, 4) }, c = a * P.x + b * P.y; if (Math.abs(c) > 10) continue;
-    var blue = { a: a, b: b, c: c };
-    if (level === 'hard' && kind === 'inf') { var m = pick([2, 3]); blue = { a: a * m, b: b * m, c: c * m }; }   // 상: 약분해야 같은 직선이 보여요
-    var r = { kind: kind, blue: blue, P: P };
-    if (kind === 'xval' && blue.b === 0) continue;
-    if (kind === 'yval' && blue.a === 0) continue;
-    // 주황 직선 처음 값: 미션이 이미 이뤄져 있지 않게
-    for (var s = 0; s < 200; s++) {
-      var o = { a: rint(-3, 3), b: L.lockB ? 1 : rint(-3, 3), c: rint(-6, 6) };
-      if (!valid(o) || done(r, o) || parallel(o, blue)) continue;
-      r.start = o; return r;
+  for (var t = 0; t < 4000; t++) {
+    // 파란 직선: y = mx + n 꼴로 바꿀 수 있고 y절편은 정수
+    var d = L.frac ? pick([1, 2, 3]) : 1, mn = rint(-3, 3); if (d > 1 && gcd(mn, d) !== 1) continue;
+    if (!mn && Math.random() < 0.8) continue;
+    var P = { x: rint(-4, 4), y: rint(-4, 4) };
+    if ((mn * P.x) % d !== 0) continue;
+    var n = P.y - mn * P.x / d; if (Math.abs(n) > 8) continue;
+    var bm = [mn, d], k2 = L.blueY ? 1 : pick([1, 2, 3]);
+    var blue = toStd(bm, n); blue = { a: blue.a * k2, b: blue.b * k2, c: blue.c * k2 };   // ax + by = c 꼴로 (배수로 숨겨요)
+    if (!L.blueY && blue.a > 0 === false && Math.random() < 0.5) blue = { a: -blue.a, b: -blue.b, c: -blue.c };
+    if (Math.max(Math.abs(blue.a), Math.abs(blue.b), Math.abs(blue.c)) > 12) continue;
+    var r = { kind: kind, blue: blue, bm: bm, bn: n, P: P };
+    if (kind === 'xval' && mn === 0) continue;
+    // 주황 직선 처음 식: ax + by = c (y 계수 b ≠ 0, 바꾸면 기울기 정수, y절편 정수)
+    for (var s2 = 0; s2 < 300; s2++) {
+      var om = rint(-3, 3), on = rint(-5, 5), ob = level === 'easy' ? 1 : pick([1, 2, 3]);
+      if (!om || !on) continue;   // 바꾸는 연습이 되도록 기울기·y절편 모두 0이 아니게
+      if (om === mn && d === 1) continue;
+      var o = { a: -om * ob, b: ob, c: on * ob };
+      if (done(r, o)) continue;
+      if (Math.random() < 0.5) o = { a: -o.a, b: -o.b, c: -o.c };
+      r.ostd = o; r.om = [om, 1]; r.on = on;
+      r.opts = choices(o, om, on);
+      return r;
     }
   }
+}
+function choices(o, om, on) {   // 1단계: y = … 꼴 보기 3개 (정답 1 + 자주 하는 실수 2)
+  var right = yText([om, 1], on), wrong = [yText([-om, 1], on), yText([om, 1], -on), yText([o.a, 1], o.c), yText([-o.a, 1], o.c), yText([-om, 1], -on)];
+  var list = [right]; shuffle(wrong).forEach(function (w) { if (list.length < 3 && list.indexOf(w) < 0) list.push(w); });
+  return { list: shuffle(list), right: right };
 }
 function done(r, o) {
   if (!valid(o)) return false;
@@ -580,7 +628,7 @@ function done(r, o) {
   var m = meet(B, o);
   if (r.kind === 'point') return m.x[1] === 1 && m.y[1] === 1 && m.x[0] === r.P.x && m.y[0] === r.P.y;
   if (r.kind === 'xval') return m.x[1] === 1 && m.x[0] === r.P.x;
-  return m.y[1] === 1 && m.y[0] === r.P.y;   // yval
+  return m.y[1] === 1 && m.y[0] === r.P.y;
 }
 function missionText(r) {
   if (r.kind === 'point') return '연립방정식의 해가 (' + num(r.P.x) + ', ' + num(r.P.y) + ')이 되게';
@@ -616,16 +664,18 @@ function board(q) {
   drawLine(C.blueG, q.blue, 'lmblue');
   return svg;
 }
+function cur() { return toStd([C.m[0], C.m[1]], C.n); }
 function redraw() {
-  var q = C.q, o = C.o;
+  var q = C.q;
+  if (C.step === 1) { drawLine(C.orG, q.ostd, 'lmor'); C.eq2.textContent = eqText(q.ostd); C.mk.innerHTML = ''; C.stat.textContent = ''; return; }
+  var o = cur();
   drawLine(C.orG, o, 'lmor');
-  C.eq2.textContent = eqText(o);
-  ['a', 'b', 'c'].forEach(function (k) { C.val[k].textContent = num(o[k]); });
+  C.eq2.textContent = yText(C.m, C.n);
+  C.val.m.textContent = num(C.m[0]); if (C.val.d) C.val.d.textContent = num(C.m[1]); C.val.n.textContent = num(C.n);
   C.mk.innerHTML = '';
-  var st = '';
-  if (!valid(o)) st = 'x, y의 계수가 모두 0이면 직선이 아니에요';
-  else if (same(q.blue, o)) st = '두 직선이 겹쳐요 → 해가 무수히 많아요';
-  else if (parallel(q.blue, o)) st = '두 직선이 평행해요 → 해가 없어요';
+  var st;
+  if (same(q.blue, o)) st = '두 직선이 겹쳐요 → 해가 무수히 많아요';
+  else if (parallel(q.blue, o)) st = '기울기가 같아요 → 평행, 해가 없어요';
   else {
     var m = meet(q.blue, o); st = '두 직선이 만나는 점 (' + fstr(m.x) + ', ' + fstr(m.y) + ') → 해';
     var mx = m.x[0] / m.x[1], my = m.y[0] / m.y[1];
@@ -638,58 +688,81 @@ function redraw() {
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['파란 직선은 그대로예요. 주황 직선은 <b>방정식 ax + by = c의 숫자</b>를 바꿔야만 움직여요.', '두 직선이 만나는 점이 연립방정식의 <b>해</b>예요. 미션대로 해가 (p, q)가 되게, 해가 없게(평행), 해가 무수히 많게(겹침) 만들고 <b>확인</b>을 눌러요.', '키보드: 1·2·3으로 a·b·c 고르기, ↑↓로 바꾸기, Enter 확인 · 미션 ' + COUNT + '개'],
+  rules: ['파란 직선은 그대로예요. 주황 직선은 처음에 ax + by = c 꼴로 나와요. <b>1단계</b>: 주황 식을 <b>y = (기울기)x + (y절편)</b> 꼴로 바꾼 식을 골라요.', '<b>2단계</b>: 기울기와 y절편을 + / −로 바꿔 미션을 이뤄요. 두 직선이 만나는 점이 연립방정식의 해예요. 기울기가 같으면 평행(해 없음), 기울기와 y절편이 모두 같으면 겹침(해가 무수히 많음). 다 되면 <b>확인</b>!', '키보드: 1단계는 1·2·3, 2단계는 숫자로 줄 고르고 ↑↓로 바꾸기, Enter 확인 · 미션 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () { QS = []; for (var k = 0; k < COUNT; k++) QS.push(makeRound(F.level, k)); },
-  scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.03, min: 0.3, wrong: r1(L.max * 0.2) }; },
-  limit: function () { return 90; },
+  scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.03, min: 0.3, wrong: r1(L.max * 0.15) }; },
+  limit: function () { return 100; },
   round: function (i, F) {
     var q = QS[i], L = LEVELS[F.level]; F.info = q;
-    C = { q: q, o: { a: q.start.a, b: q.start.b, c: q.start.c }, val: {}, sel: 'a' };
+    C = { q: q, step: 1, m: q.om.slice(), n: q.on, val: {}, rows: {}, sel: 'm' };
     F.ui.stage.appendChild(board(q));
     var pr = F.ui.prompt; pr.innerHTML = '';
     pr.appendChild(el('div', 'mission', missionText(q)));
     var br = el('div', 'brace');
-    br.appendChild(el('div', 'e1', eqText(q.blue))); C.eq2 = el('div', 'e2', ''); br.appendChild(C.eq2);
+    br.appendChild(el('div', 'e1', L.blueY ? yText(q.bm, q.bn) : eqText(q.blue))); C.eq2 = el('div', 'e2', ''); br.appendChild(C.eq2);
     pr.appendChild(br);
     C.stat = el('div', 'lmstat', ''); pr.appendChild(C.stat);
-    var box = el('div', 'lmctl'); C.rows = {};
-    [['a', 'x의 계수 a'], ['b', 'y의 계수 b'], ['c', '상수 c']].forEach(function (d, k) {
-      var row = el('div', 'lmrow'); C.rows[d[0]] = row;
-      row.appendChild(el('span', 'lmlab', (k + 1) + ' · ' + d[1]));
-      var mi = el('button', 'sbtn lmb', '−'), pl = el('button', 'sbtn lmb', '+'); mi.type = pl.type = 'button';
-      C.val[d[0]] = el('span', 'lmv', '');
-      var lock = d[0] === 'b' && L.lockB;
-      if (lock) { mi.disabled = pl.disabled = true; row.classList.add('lock'); }
-      mi.addEventListener('click', function () { change(d[0], -1); }); pl.addEventListener('click', function () { change(d[0], 1); });
-      row.addEventListener('pointerdown', function () { if (!lock) select(d[0]); });
-      row.appendChild(mi); row.appendChild(C.val[d[0]]); row.appendChild(pl); box.appendChild(row);
-    });
-    F.ui.extra.appendChild(box);
-    var ok = el('button', 'sbtn primary lmok', '확인'); ok.type = 'button'; ok.addEventListener('click', check); F.ui.extra.appendChild(ok);
-    select('a'); redraw();
+    C.box = el('div', 'lmctl'); F.ui.extra.appendChild(C.box);
+    step1();
   },
   timeout: function () { return 2000; },
   endTitle: '미션 끝!',
   head: ['파란 직선', '미션'],
   row: function (l) { return [eqText(l.info.blue), missionText(l.info)]; }
 });
-function select(k) { C.sel = k; ['a', 'b', 'c'].forEach(function (j) { C.rows[j].classList.toggle('sel', j === k); }); }
+function step1() {
+  var q = C.q; C.step = 1; C.box.innerHTML = '';
+  C.box.appendChild(el('div', 'lmq', '1단계 · 주황 식을 y = … 꼴로 바꾸면?'));
+  C.optBtns = q.opts.list.map(function (t, k) {
+    var b = el('button', 'sbtn lmopt', (k + 1) + '.  ' + t); b.type = 'button';
+    b.addEventListener('click', function () { pickOpt(k); }); C.box.appendChild(b); return b;
+  });
+  redraw();
+}
+function pickOpt(k) {
+  if (F.busy || C.step !== 1) return;
+  var q = C.q, t = q.opts.list[k];
+  if (t !== q.opts.right) { C.optBtns[k].classList.add('bad'); C.optBtns[k].disabled = true; F.miss('다시 봐요. 이항하면 부호가 바뀌고, 양변을 y의 계수로 나눠요'); return; }
+  C.optBtns[k].classList.add('good');
+  setTimeout(step2, 450);
+}
+function step2() {
+  var L = LEVELS[F.level]; C.step = 2; C.box.innerHTML = '';
+  C.box.appendChild(el('div', 'lmq', '2단계 · 기울기와 y절편을 바꿔요'));
+  var rows = [['m', L.frac ? '기울기 분자' : '기울기'], L.frac ? ['d', '기울기 분모'] : null, ['n', 'y절편']].filter(Boolean);
+  C.order = rows.map(function (r) { return r[0]; });
+  rows.forEach(function (d, k) {
+    var row = el('div', 'lmrow'); C.rows[d[0]] = row;
+    row.appendChild(el('span', 'lmlab', (k + 1) + ' · ' + d[1]));
+    var mi = el('button', 'sbtn lmb', '−'), pl = el('button', 'sbtn lmb', '+'); mi.type = pl.type = 'button';
+    C.val[d[0]] = el('span', 'lmv', '');
+    mi.addEventListener('click', function () { change(d[0], -1); }); pl.addEventListener('click', function () { change(d[0], 1); });
+    row.addEventListener('pointerdown', function () { select(d[0]); });
+    row.appendChild(mi); row.appendChild(C.val[d[0]]); row.appendChild(pl); C.box.appendChild(row);
+  });
+  var ok = el('button', 'sbtn primary lmok', '확인'); ok.type = 'button'; ok.addEventListener('click', check); C.box.appendChild(ok);
+  select('m'); redraw();
+}
+function select(k) { C.sel = k; Object.keys(C.rows).forEach(function (j) { C.rows[j].classList.toggle('sel', j === k); }); }
 function change(k, d) {
-  if (F.busy || !C) return;
-  if (k === 'b' && LEVELS[F.level].lockB) return;
+  if (F.busy || !C || C.step !== 2) return;
   select(k);
-  var v = C.o[k] + d; if (Math.abs(v) > CMAX) return;
-  C.o[k] = v; redraw();
+  if (k === 'm') { var v = C.m[0] + d; if (Math.abs(v) > MMAX) return; C.m[0] = v; }
+  else if (k === 'd') { var w = C.m[1] + d; if (w < 1 || w > 6) return; C.m[1] = w; }
+  else { var u = C.n + d; if (Math.abs(u) > NMAX) return; C.n = u; }
+  redraw();
 }
 function check() {
-  if (F.busy || !C) return;
-  if (done(C.q, C.o)) F.win('미션 성공! ' + eqText(C.o), 1800);
-  else F.miss(!valid(C.o) ? '직선이 아니에요' : '아직 미션과 달라요. 두 직선을 다시 봐요');
+  if (F.busy || !C || C.step !== 2) return;
+  if (done(C.q, cur())) F.win('미션 성공! ' + yText(C.m, C.n), 1800);
+  else F.miss('아직 미션과 달라요. 기울기와 y절편을 다시 봐요');
 }
 window.addEventListener('keydown', function (e) {
   if (!C || F.busy) return;
-  if (e.key === '1' || e.key === '2' || e.key === '3') { var k = 'abc'[Number(e.key) - 1]; if (!(k === 'b' && LEVELS[F.level].lockB)) select(k); e.preventDefault(); }
+  var n = Number(e.key);
+  if (C.step === 1) { if (n >= 1 && n <= 3) { pickOpt(n - 1); e.preventDefault(); } return; }
+  if (n >= 1 && n <= C.order.length) { select(C.order[n - 1]); e.preventDefault(); }
   else if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { change(C.sel, 1); e.preventDefault(); }
   else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { change(C.sel, -1); e.preventDefault(); }
   else if (e.key === 'Enter') { check(); e.preventDefault(); }

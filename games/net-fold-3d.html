@@ -15,7 +15,11 @@
   .center>.card>.btn{position:sticky;bottom:4px;box-shadow:0 4px 14px rgba(30,58,138,.3)}
   .startbar{position:sticky;bottom:0;display:flex;flex-direction:column;gap:10px;padding:8px 0 4px;background:var(--c-surface,#fff)}
   .startbar>.btn{box-shadow:0 4px 14px rgba(30,58,138,.3)}
-  .startbar>.levels{margin:0}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
+  .startbar>.levels{margin:0}
+  .lv.locked{opacity:.55;cursor:not-allowed}
+  .lv.locked small{font-size:11px;line-height:1.25}
+  .lvprog{margin:8px 0;padding:8px 12px;border-radius:12px;background:#F5F3FF;color:#5B21B6;font-weight:800;font-size:14px}
+  .lvprog.open{background:#DCFCE7;color:#15803D}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
   @media (max-height:560px){.card{gap:10px}h1{font-size:22px}.rules{font-size:15px;gap:5px}.rules li{padding:6px 10px}.levels{margin:0 0 4px}.lv{min-height:54px}.btn{min-height:48px}}
   .card{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;text-align:center}
   h1{font-size:28px;margin:0}
@@ -133,7 +137,7 @@ var COLORS = [['#EF4444', '●'], ['#3B82F6', '■'], ['#22C55E', '▲'], ['#FAC
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
 var MLP = (function () {
   var params = new URLSearchParams(location.search), mode = params.get('mode') || null, playId = params.get('playId') || null;
-  var started = false, sent = false, startFns = [], inFrame = window.parent !== window;
+  var started = false, sent = false, startFns = [], inFrame = window.parent !== window, initData = {};
   function begin(m) {
     if (started) return; started = true; mode = m || mode || 'practice';
     if (mode === 'practice' && !inFrame) document.getElementById('practice').style.display = 'block';
@@ -143,6 +147,7 @@ var MLP = (function () {
     if (e.source !== window.parent) return;
     var d = e.data; if (!d || d.source !== 'mlp-host' || d.type !== 'init') return;
     if (d.playId) playId = d.playId;
+    initData = d;
     begin(d.mode);
   });
   if (inFrame) window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'ready', gameId: GAME_ID, tool: typeof IS_TOOL !== 'undefined' && IS_TOOL }, '*');
@@ -150,11 +155,12 @@ var MLP = (function () {
   return {
     isPractice: function () { return mode === 'practice' || !inFrame; },
     onStart: function (fn) { if (started) fn(mode); else startFns.push(fn); },
+    levelInfo: function () { return initData.levelPasses ? { passes: initData.levelPasses, rule: initData.levelRule || { rate: 0.8, count: 3 } } : null; },   // 난이도 잠금 (플랫폼에서 기록할 때만)
     sendResult: function (r) {
       if (sent) return; sent = true;
       if (!inFrame) return;
       window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'result', gameId: GAME_ID, playId: playId, completed: true,
-        score: Number(r.score) || 0, correctCount: r.correctCount | 0, totalCount: r.totalCount | 0, wrongCount: r.wrongCount | 0 }, '*');
+        score: Number(r.score) || 0, correctCount: r.correctCount | 0, totalCount: r.totalCount | 0, wrongCount: r.wrongCount | 0, level: r.level || '', levelTotal: Number(r.levelTotal) || 0 }, '*');
     }
   };
 })();
@@ -253,10 +259,21 @@ function Frame(o) {
         lv.appendChild(b2);
       });
       bar.appendChild(lv);
+      // 난이도 잠금: 바로 아래 난이도에서 만점의 80% 이상을 3판 받아야 열려요 (플랫폼에서 기록할 때만)
+      var lockLevels = function () {
+        var li = MLP.levelInfo(); if (!li) return;
+        var open = true, last = keys[0];
+        keys.forEach(function (k, i) {
+          var b2 = lv.children[i];
+          if (i > 0) { var pk = keys[i - 1], n = li.passes[pk] || 0; open = open && n >= li.rule.count; if (!open) { b2.disabled = true; b2.classList.add('locked'); b2.lastChild.textContent = '🔒 ' + o.levels[pk].name + ' ' + Math.round(li.rule.rate * 100) + '% 이상 ' + li.rule.count + '판 (' + Math.min(n, li.rule.count) + '/' + li.rule.count + ')'; } }
+          if (open) last = k;
+        });
+        if (lv.children[keys.indexOf(F.level)].disabled) lv.children[keys.indexOf(last)].click();   // 잠긴 난이도가 골라져 있으면 열린 것 중 가장 높은 것으로
+      };
     }
     var b = el('button', 'btn', '시작'); b.type = 'button'; b.disabled = true;
     b.addEventListener('click', go); bar.appendChild(b);
-    MLP.onStart(function () { b.disabled = false; });
+    MLP.onStart(function () { b.disabled = false; if (o.levels) lockLevels(); });
   };
   function go() {
     if (o.prepare) o.prepare();
@@ -345,12 +362,18 @@ function Frame(o) {
     if (F.ended) return; F.ended = true;
     window.removeEventListener('resize', layout);
     var okN = F.log.filter(function (l) { return l.ok; }).length, total = Math.round(F.total);
-    MLP.sendResult({ score: total, correctCount: okN, totalCount: o.count, wrongCount: F.wrongTotal });
+    MLP.sendResult({ score: total, correctCount: okN, totalCount: o.count, wrongCount: F.wrongTotal, level: o.levels ? F.level : '', levelTotal: o.levels ? o.levels[F.level].total : 0 });
     screen.innerHTML = '';
     var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.endTitle || '끝!'));
     card.appendChild(el('div', 'score', total + '점'));
     if (o.levels) card.appendChild(el('div', 'muted', '난이도 ' + o.levels[F.level].name + ' · 만점 ' + o.levels[F.level].total + '점'));
+    var lvi = o.levels ? MLP.levelInfo() : null, lkeys = o.levels ? Object.keys(o.levels) : [], nxt = lkeys[lkeys.indexOf(F.level) + 1];
+    if (lvi && nxt) {   // 다음 난이도까지 얼마나 남았는지
+      var need = lvi.rule.count, rate = lvi.rule.rate, have = (lvi.passes[F.level] || 0) + (total >= o.levels[F.level].total * rate ? 1 : 0);
+      var msg = have >= need ? '‘' + o.levels[nxt].name + '’ 난이도가 열렸어요!' : (total >= o.levels[F.level].total * rate ? '만점의 ' + Math.round(rate * 100) + '% 넘김! ' : '만점의 ' + Math.round(rate * 100) + '%(' + Math.ceil(o.levels[F.level].total * rate) + '점)를 넘으면 한 판으로 쳐요. ') + '‘' + o.levels[nxt].name + '’ 열기까지 ' + Math.min(have, need) + '/' + need + '판';
+      card.appendChild(el('div', 'lvprog' + (have >= need ? ' open' : ''), msg));
+    }
     var stats = el('div', 'stats');
     [['맞힌 문제', okN + ' / ' + o.count], ['틀린 횟수', F.wrongTotal + '번']].forEach(function (s) { var d = el('div', 'stat'); d.appendChild(el('div', '', s[0])); d.appendChild(el('b', '', s[1])); stats.appendChild(d); });
     card.appendChild(stats);
@@ -696,17 +719,21 @@ function move(e) {
   if (!d.moved) return;
   if (!d.orbit && !d.fold) return;   // 면을 끌면 아무 일도 없어요 (눌러서 답만 골라요)
   if (d.orbit) { C.az -= dx * 0.008; C.el = Math.max(0.3, Math.min(1.45, C.el + dy * 0.006)); render(); return; }
-  // 면의 가운데가 화면에서 움직이는 방향으로 끌면 접혀요
-  var i = d.i, T = C.q.T, a0 = C.ang[i];
-  var c0 = proj(center(frames(T, C.ang)[i])), a1 = C.ang.slice(); a1[i] = Math.min(90, a0 + 3); var c1 = proj(center(frames(T, a1)[i]));
-  var vx = c1[0] - c0[0], vy = c1[1] - c0[1], l2 = vx * vx + vy * vy;
-  var da = l2 > 0.5 ? (dx * vx + dy * vy) / l2 * 3 : -dy * 0.6;
-  C.ang[i] = Math.max(0, Math.min(90, a0 + da)); render();
+  // 접히는 방향으로 끌면 접혀요: 끌기 시작할 때 '펼친 자리 → 다 접힌 자리'(화면) 방향을 정해 두고, 그쪽으로 끈 만큼 접혀요
+  var i = d.i, T = C.q.T;
+  if (!d.chord) {
+    var af = C.ang.slice(), at = C.ang.slice(); af[i] = 0; at[i] = 90;
+    var c0 = proj(center(frames(T, af)[i])), c9 = proj(center(frames(T, at)[i]));
+    d.chord = [c9[0] - c0[0], c9[1] - c0[1]]; d.a0 = C.ang[i];
+    if (d.chord[0] * d.chord[0] + d.chord[1] * d.chord[1] < 100) d.chord = [0, -C.S];   // 거의 안 움직여 보이면 위로 끌기
+  }
+  var DX = p[0] - d.sx, DY = p[1] - d.sy, L2 = d.chord[0] * d.chord[0] + d.chord[1] * d.chord[1];
+  C.ang[i] = Math.max(0, Math.min(90, d.a0 + (DX * d.chord[0] + DY * d.chord[1]) / L2 * 90 * 1.6)); render();
 }
 function up() {
   if (!C || !C.drag) return; var d = C.drag; C.drag = null; C.pick = null;
   if (!d.moved) { if (!d.orbit) tap(d.i); render(); return; }
-  if (d.fold) { var a = C.ang[d.i]; animTo(d.i, a > 55 ? 90 : a < 25 ? 0 : a); }
+  if (d.fold) { var a = C.ang[d.i]; animTo(d.i, a > 45 ? 90 : a < 20 ? 0 : a); }
   else render();
 }
 function animTo(i, target, done) {
@@ -762,7 +789,7 @@ var F = Frame({
     var tip = sv('g', { class: 'nftip' }, svg), lk = LEVELS[F.level].lock;
     sv('rect', { x: 12, y: 10, width: W - 24, height: 34, rx: 17 }, tip);
     var tt = sv('text', { x: W / 2, y: 33, 'text-anchor': 'middle' }, tip);
-    tt.textContent = lk ? '머릿속으로 접어 보고 답을 고르면 접혀요 · 빈 곳을 끌면 돌려 봐요' : '● 접는 선(점선)을 잡고 끌면 접혀요 · 빈 곳을 끌면 돌려 봐요';
+    tt.textContent = lk ? '머릿속으로 접어 보고 답을 고르면 접혀요 · 빈 곳을 끌면 돌려 봐요' : '● 접는 선을 잡고 접히는 쪽으로 끌어요 · 빈 곳을 끌면 돌려 봐요';
     svg.addEventListener('pointermove', move); svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
     F.ui.stage.appendChild(svg);
     var pr = F.ui.prompt; pr.innerHTML = '';
@@ -776,7 +803,7 @@ var F = Frame({
     C.msg = el('div', 'nfmsg', ''); pr.appendChild(C.msg);
     var bar = el('div', 'nfbar');
     if (q.kind === 'ok') {
-      var yes = el('button', 'sbtn primary nfyn', '된다 (O)'), no = el('button', 'sbtn nfyn', '안 된다 (X)'); yes.type = no.type = 'button';
+      var yes = el('button', 'sbtn nfyn', '된다 (O)'), no = el('button', 'sbtn nfyn', '안 된다 (X)'); yes.type = no.type = 'button';
       yes.addEventListener('click', function () { answer(q.cube); }); no.addEventListener('click', function () { answer(!q.cube); });
       bar.appendChild(yes); bar.appendChild(no);
     }
