@@ -118,7 +118,7 @@
   .btrash.hot .bbin{fill:#EF4444}
   .bghost{pointer-events:none;opacity:.9}
   .bpop{fill:none;stroke:#F59E0B;stroke-width:4;animation:bpop .6s forwards}
-  @keyframes bpop{to{r:40px;opacity:0}}
+  @keyframes bpop{to{r:56px;opacity:0}}
   .bstart{display:inline-flex;align-items:baseline;gap:8px;background:var(--c-primary-tint);border-radius:12px;padding:2px 14px}
   .bstart small{font-size:14px;font-weight:800;color:var(--c-text-2)}
   .bstart b{font-size:clamp(20px,4vh,28px);font-weight:900;color:var(--c-primary);font-family:'Times New Roman',serif}
@@ -140,6 +140,9 @@
   .bbtn.ok rect{fill:var(--c-primary);stroke:none}
   .bbtn.ok text{fill:#fff;font-size:24px;font-weight:900}
   .bbtn:active rect{filter:brightness(.92)}
+  .bmeet{pointer-events:none}
+  .bmeett{font-size:26px;font-weight:900;fill:#B45309;font-family:'Times New Roman',serif;paint-order:stroke;stroke:#fff;stroke-width:5px}
+  .bzero{font-size:34px;font-weight:900;fill:#0F172A;paint-order:stroke;stroke:#fff;stroke-width:5px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -615,7 +618,7 @@ function draw() {
   var tun = sv('g', { class: 'btun' }, svg);   // 이항 통로: 한쪽 접시 물건을 끌어 여기를 지나 반대쪽으로 보내면 부호가 바뀌어요
   sv('rect', { x: TUN[0] - 86, y: TUN[1] - 34, width: 172, height: 68, rx: 34, class: 'btunbg' }, tun);
   var t1 = sv('text', { x: TUN[0], y: TUN[1] - 6, 'text-anchor': 'middle', class: 'btunt' }, tun); t1.textContent = '⇄ 이항 통로';
-  var t2 = sv('text', { x: TUN[0], y: TUN[1] + 18, 'text-anchor': 'middle', class: 'btunt2' }, tun); t2.textContent = '지나가면 부호가 바뀌어요';
+  var t2 = sv('text', { x: TUN[0], y: TUN[1] + 18, 'text-anchor': 'middle', class: 'btunt2' }, tun); t2.textContent = '닿으면 부호가 바뀌어요';
   sv('rect', { x: 12, y: GY - 50, width: W - 24, height: 100, rx: 16, class: 'btray' }, svg);
   SRC.forEach(function (sr) {   // 만드는 칸: 눌러서 끌어 접시에 놓아요
     var g = sv('g', { class: 'bsrc' }, svg);
@@ -698,18 +701,30 @@ function zone(p) {
 function moveDrag(e) {
   if (!DRAG) return; var p = bpt(e);
   DRAG.ghost.setAttribute('transform', 'translate(' + p[0] + ' ' + p[1] + ') scale(' + (IS * 1.15) + ')');
-  var z = zone(p); V.trash.classList.toggle('hot', z === 'trash' && !!DRAG.from); V.tun.classList.toggle('hot', !!DRAG.from && (z === 'tun' || (z && z !== 'trash' && z !== DRAG.from)));
+  var z = zone(p); V.trash.classList.toggle('hot', z === 'trash' && !!DRAG.from); V.tun.classList.toggle('hot', !!DRAG.from && z === 'tun');
+  if (DRAG.from) {   // 이항 통로에 닿으면 바로 부호가 바뀌어요. 통로를 빠져나와 처음 쪽으로 돌아가면 다시 원래대로
+    var inT = z === 'tun', other = DRAG.from === 'L' ? p[0] > CX : p[0] < CX, want;
+    if (inT) { want = true; DRAG.wasIn = true; }
+    else if (DRAG.wasIn) { want = other; DRAG.wasIn = false; DRAG.crossed = other; }
+    else want = !!DRAG.crossed;
+    if (want !== !!DRAG.flipped) {
+      DRAG.flipped = want; DRAG.ghost.remove();
+      DRAG.ghost = icon(V.top, want ? FLIP[DRAG.type] : DRAG.type, p[0], p[1], IS * 1.15); DRAG.ghost.classList.add('bghost');
+      if (want) { V.tun.classList.add('flash'); setTimeout(function () { V.tun.classList.remove('flash'); }, 300); }
+    }
+  }
   V.L.classList.toggle('hot', z === 'L'); V.R.classList.toggle('hot', z === 'R');
 }
 function endDrag(e) {
-  if (!DRAG) return; var d = DRAG, p = bpt(e), z = zone(p); DRAG = null;
+  if (!DRAG) return; var d = DRAG, p = bpt(e), z = zone(p); DRAG = null; d.ghost.remove();
   V.trash.classList.remove('hot'); V.L.classList.remove('hot'); V.R.classList.remove('hot'); V.tun.classList.remove('hot');
-  if (d.from && z && z !== 'trash' && z !== d.from) { through(d, p); return; }   // 반대쪽으로 = 이항 통로를 지나가요
-  d.ghost.remove();
+  var other = d.from ? (d.from === 'L' ? 'R' : 'L') : null;
+  if (z === 'tun' && d.from) z = other;   // 통로 안에 놓으면 반대쪽 접시로 가요
+  if (d.from && z === other && !d.flipped) { toast('반대쪽 접시로 옮기려면 가운데 이항 통로를 지나가요'); render(V.ang); return; }
   if (!z || z === d.from || z === 'tun' || (z === 'trash' && !d.from)) { if (z === 'tun' && !d.from) toast('통로는 접시에 있는 물건을 반대쪽으로 보낼 때 써요'); render(V.ang); return; }
-  var before = cl(S);
+  var before = cl(S), type = d.from && z === other ? FLIP[d.type] : d.type;
   if (d.from) take(S[d.from], d.type);
-  if (z === 'L' || z === 'R') { if (!addTo(z, d.type, before)) return; }
+  if (z === 'L' || z === 'R') { if (!addTo(z, type, before)) return; }
   HIST.push(before); Q.moves++;
   render(V.ang); refresh();
 }
@@ -719,29 +734,29 @@ function addTo(side, type, before) {   // 접시에 하나 올려요. 상자와 
   if ((type === 'w' && o.c >= 18) || (type === 'b' && o.c <= -18)) { S = before; render(V.ang); toast('접시가 가득 찼어요'); return false; }
   var cancel = (type === 'x' && o.x < 0) || (type === 'nx' && o.x > 0) || (type === 'w' && o.c < 0) || (type === 'b' && o.c > 0);
   put(o, type);
-  if (cancel) setTimeout(function () { pop(side, (type === 'x' || type === 'nx') ? 'x와 −x가 만나 없어졌어요 (x + (−x) = 0)' : '+1과 −1이 만나 없어졌어요'); }, 0);
+  if (cancel) setTimeout(function () { meet(side, type); }, 0);
   return true;
-}
-function through(d, p) {   // 통로를 지나며 모양이 바뀌는 움직임
-  BUSY = true;
-  var to = d.from === 'L' ? 'R' : 'L', nt = FLIP[d.type], before = cl(S);
-  take(S[d.from], d.type); render(V.ang);
-  var tx = to === 'L' ? CX - ARM : CX + ARM, ty = CY + 40, g = d.ghost, sc = IS * 1.15;
-  var seg = function (a, b, dur, done) { var t0 = performance.now(); (function st(now) { var k = Math.min(1, (now - t0) / dur), e2 = k * k * (3 - 2 * k); g.setAttribute('transform', 'translate(' + (a[0] + (b[0] - a[0]) * e2) + ' ' + (a[1] + (b[1] - a[1]) * e2) + ') scale(' + sc + ')'); if (k < 1) requestAnimationFrame(st); else done(); })(t0); };
-  seg(p, TUN, 220, function () {
-    V.tun.classList.add('flash'); g.remove(); g = icon(V.top, nt, TUN[0], TUN[1], sc); g.classList.add('bghost');
-    setTimeout(function () { V.tun.classList.remove('flash'); }, 300);
-    seg(TUN, [tx, ty], 260, function () {
-      g.remove(); BUSY = false;
-      if (!addTo(to, nt, before)) return;
-      HIST.push(before); Q.moves++; render(V.ang); refresh();
-      var nm = { x: '상자 x', nx: 'x풍선 −x', w: '추 +1', b: '풍선 −1' };
-      toast(nm[d.type] + ' → 통로 → ' + nm[nt]);
-    });
-  });
 }
 function take(o, t) { if (t === 'x') o.x--; else if (t === 'nx') o.x++; else if (t === 'w') o.c--; else o.c++; }
 function put(o, t) { if (t === 'x') o.x++; else if (t === 'nx') o.x--; else if (t === 'w') o.c++; else o.c--; }
+function meet(side, type) {   // 서로 반대인 두 개가 가운데로 모여 '펑' 하고 0이 되는 모습 (천천히)
+  var px = side === 'L' ? CX - ARM : CX + ARM, py = CY + 20, g = sv('g', { class: 'bmeet' }, V.fx), opp = FLIP[type];
+  var isX = type === 'x' || type === 'nx';
+  var a = icon(g, type, px - 70, py, IS * 1.2), b = icon(g, opp, px + 70, py, IS * 1.2);
+  var txt = sv('text', { x: px, y: py - 46, 'text-anchor': 'middle', class: 'bmeett' }, g);
+  txt.textContent = isX ? 'x + (−x) = 0' : '(+1) + (−1) = 0';
+  var t0 = performance.now();
+  (function st(now) {
+    var k = Math.min(1, (now - t0) / 1500);
+    var m = Math.min(1, k / 0.45), e = m * m * (3 - 2 * m), dx = 70 * (1 - e) + 4;
+    a.setAttribute('transform', 'translate(' + (px - dx) + ' ' + py + ') scale(' + IS * 1.2 * (k < 0.5 ? 1 : 1 - (k - 0.5) * 2) + ')');
+    b.setAttribute('transform', 'translate(' + (px + dx) + ' ' + py + ') scale(' + IS * 1.2 * (k < 0.5 ? 1 : 1 - (k - 0.5) * 2) + ')');
+    if (k > 0.45 && !g.burst) { g.burst = sv('circle', { cx: px, cy: py, r: 10, class: 'bpop' }, g); var z0 = sv('text', { x: px, y: py + 12, 'text-anchor': 'middle', class: 'bzero' }, g); z0.textContent = '0'; g.zero = z0; }
+    g.setAttribute('opacity', k < 0.75 ? 1 : (1 - k) / 0.25);
+    if (k < 1) requestAnimationFrame(st); else g.remove();
+  })(t0);
+  toast(isX ? 'x와 −x가 만나 없어졌어요' : '+1과 −1이 만나 없어졌어요');
+}
 function pop(side, msg) {
   var x = side === 'L' ? CX - ARM : CX + ARM, c = sv('circle', { cx: x, cy: CY + 60, r: 10, class: 'bpop' }, V.fx);
   setTimeout(function () { c.remove(); }, 600); toast(msg);
@@ -753,7 +768,7 @@ var QS = [], BUSY = false;
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['상자(x), x풍선(−x), 추(+1), 풍선(−1)이 올라간 저울이 처음엔 평형이에요. 저울은 <b>고정 핀</b>으로 잠겨 있어서 정리하는 동안에는 기울지 않아요.', '물건을 <b>끌어서</b> 옮겨요. 아래 칸에서 꺼내 접시에 놓기, 버리기 통에 버리기 (양쪽에 똑같이 하면 평형 그대로). 접시 물건을 반대쪽 접시로 끌면 가운데 <b>이항 통로</b>를 지나며 <b>부호가 바뀌어요</b> (추 ↔ 풍선, 상자 x ↔ x풍선 −x).', '한쪽에 <b>상자 1개만</b>, 다른 쪽에 추나 풍선만 남기고 <b>확인</b>(Enter)을 누르면 핀이 빠져요. 평형이면 성공! 기울면 감점 · 문제 ' + COUNT + '개'],
+  rules: ['상자(x), x풍선(−x), 추(+1), 풍선(−1)이 올라간 저울이 처음엔 평형이에요. 저울은 <b>고정 핀</b>으로 잠겨 있어서 정리하는 동안에는 기울지 않아요.', '물건을 <b>끌어서</b> 옮겨요. 아래 칸에서 꺼내 접시에 놓기, 버리기 통에 버리기 (양쪽에 똑같이 하면 평형 그대로). 접시 물건을 끌어 가운데 <b>이항 통로</b>에 닿게 지나 반대쪽에 놓으면 <b>부호가 바뀌어요</b> (추 ↔ 풍선, 상자 x ↔ x풍선 −x).', '한쪽에 <b>상자 1개만</b>, 다른 쪽에 추나 풍선만 남기고 <b>확인</b>(Enter)을 누르면 핀이 빠져요. 평형이면 성공! 기울면 감점 · 문제 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () { QS = []; for (var k = 0; k < COUNT; k++) QS.push(makeRound(F.level, k)); },
   scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.02, min: 0.3, wrong: r1(L.max * 0.15) }; },

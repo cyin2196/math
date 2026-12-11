@@ -615,11 +615,9 @@ var F = Frame({
     var pr = F.ui.prompt; pr.innerHTML = '';
     pr.appendChild(el('span', 'askq', '전개도에 같은 색 도장 6개 찍기'));
     R.info = el('span', 'sub', ''); pr.appendChild(R.info);
-    var side = el('div', 'dside'); side.appendChild(el('div', 'dsl', '지금 주사위 (가운데 = 윗면)')); R.mini = sv('svg', { viewBox: '0 0 200 150', class: 'dmini' }); side.appendChild(R.mini);
+    var side = el('div', 'dside');   // 펼친 그림은 없어요: 굴려 보며 다른 면을 알아내요
     var pad = el('div', 'dpad');
-    [['U', '▲'], ['L', '◀'], ['D', '▼'], ['R', '▶']].forEach(function (b) { var bt = el('button', 'sbtn dk dk' + b[0]); bt.appendChild(el('span', 'dar', '➜')); bt.type = 'button'; bt.addEventListener('click', function () { move(b[0]); }); pad.appendChild(bt); R.pad = pad; });
-    var vu = dirVec('U'); R.mini.style.transform = 'rotate(' + (Math.atan2(vu[1], vu[0]) * 180 / Math.PI + 90).toFixed(0) + 'deg)';   // 펼친 그림도 판과 같은 방향으로 돌려요
-    if (R.pad) [].forEach.call(R.pad.children, function (bt, k) { var d = ['U', 'L', 'D', 'R'][k], v = dirVec(d); bt.firstChild.style.transform = 'rotate(' + (Math.atan2(v[1], v[0]) * 180 / Math.PI).toFixed(0) + 'deg)'; });   // 버튼 화살표가 판 위 실제 방향을 가리켜요
+    [['U', '▲'], ['L', '◀'], ['D', '▼'], ['R', '▶']].forEach(function (b) { var bt = el('button', 'sbtn dk dk' + b[0]); bt.appendChild(el('span', 'dar', b[1])); bt.type = 'button'; bt.addEventListener('click', function () { move(b[0]); }); pad.appendChild(bt); R.pad = pad; });
     side.appendChild(pad);
     var row = el('div', 'drow'), un = el('button', 'sbtn ghost', '한 칸 되돌리기'), rs = el('button', 'sbtn ghost', '처음부터');
     un.type = rs.type = 'button'; un.addEventListener('click', undo); rs.addEventListener('click', reset); row.appendChild(un); row.appendChild(rs); side.appendChild(row);
@@ -633,7 +631,7 @@ var F = Frame({
 });
 /* ==================== 3차원으로 그리기 ==================== */
 // 바닥 칸 (i, j)는 x∈[i, i+1], y∈[j, j+1], z는 위쪽. 판을 비스듬히 눕혀서(원근) 그려요
-var AZ = 32 * Math.PI / 180, TILT = 40 * Math.PI / 180, DIST = 14, SC = 60, OX = 0, OY = 0, CX0 = 0, CY0 = 0, CS = 0.84, CM = 0.08;
+var AZ = 16 * Math.PI / 180, TILT = 40 * Math.PI / 180, DIST = 14, SC = 60, OX = 0, OY = 0, CX0 = 0, CY0 = 0, CS = 0.84, CM = 0.08;
 function cam(p) { var X0 = p[0] - CX0, Y0 = p[1] - CY0, Z = p[2], X = X0 * Math.cos(AZ) - Y0 * Math.sin(AZ), Y = X0 * Math.sin(AZ) + Y0 * Math.cos(AZ); return [X, Y * Math.cos(TILT) - Z * Math.sin(TILT), Y * Math.sin(TILT) + Z * Math.cos(TILT)]; }
 function proj(p) { var c = cam(p), f = DIST / (DIST - c[2]); return [OX + c[0] * f * SC, OY + c[1] * f * SC]; }
 function poly(pts, attrs, g) { attrs.d = 'M' + pts.map(function (p) { var q = proj(p); return q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' L') + ' Z'; return sv('path', attrs, g); }
@@ -709,13 +707,6 @@ function faceRect(g, x, y, w, h, ci, sym) { sv('rect', { x: x, y: y, width: w, h
 function render(instant) {
   var q = R.q, o = R.o;
   drawCube(o, R.pos[0], R.pos[1], null, 0, 0);
-  // 펼친 그림 (가운데 윗면, 위 N, 아래 S, 왼쪽 W, 오른쪽 E, 맨 오른쪽 바닥)
-  var mm = R.mini; mm.innerHTML = ''; var u = 36, ox = 20, oy = 21;
-  [[1, 0, 'N'], [0, 1, 'W'], [1, 1, 'T'], [2, 1, 'E'], [3, 1, 'B'], [1, 2, 'S']].forEach(function (f) {
-    var g = sv('g', {}, mm); faceRect(g, ox + f[0] * u + 1, oy + f[1] * u + 1, u - 2, u - 2, o[f[2]], true);
-    if (f[2] === 'T') sv('rect', { x: ox + f[0] * u - 1, y: oy + f[1] * u - 1, width: u + 2, height: u + 2, rx: 6, class: 'dtop' }, g);
-    if (f[2] === 'B') { var tb = sv('text', { x: ox + f[0] * u + u / 2, y: oy + f[1] * u + u + 13, 'text-anchor': 'middle', class: 'dbl' }, mm); tb.textContent = '바닥'; }
-  });
   Object.keys(R.cellEls).forEach(function (k) { R.cellEls[k].g.classList.toggle('stamped', !!R.done[k]); });
   R.info.textContent = '굴린 횟수 ' + R.moves + '번 · 가장 적게 ' + q.par + '번 · 찍은 칸 ' + Object.keys(R.done).length + '/6';
 }
@@ -755,7 +746,7 @@ function pulse(k, cls) { var e = R.cellEls[k].g; e.classList.remove('ok', 'no');
 function undo() { if (!R || F.busy || R.anim || !R.hist.length) return; var h = R.hist.pop(); R.pos = h.pos; R.o = h.o; R.done = h.done; R.moves++; render(false); }
 function reset() { if (!R || F.busy || R.anim) return; R.pos = R.q.start.slice(); R.o = R.q.orient; R.done = {}; R.hist = []; render(true); }
 window.addEventListener('keydown', function (e) {
-  var v = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key], m = v && R ? screenDir(v[0], v[1]) : null;   // 화면에서 누른 방향과 가장 가까운 쪽으로
+  var v = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key], m = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' }[e.key];   // 방향키 그대로 (판을 조금만 돌려서 헷갈리지 않아요) 가장 가까운 쪽으로
   if (m && R) { e.preventDefault(); move(m); }
   if ((e.key === 'z' || e.key === 'Backspace') && R) { e.preventDefault(); undo(); }
 });

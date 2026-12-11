@@ -101,6 +101,14 @@
   .nfbar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;width:100%}
   .nfbar .sbtn{min-height:46px;flex:1 1 120px}
   .nfyn{font-size:18px}
+  .nfhl{stroke:#7C3AED;stroke-width:3;stroke-dasharray:6 4;stroke-linecap:round;pointer-events:none}
+  .nfhc{fill:#fff;stroke:#7C3AED;stroke-width:3;pointer-events:none}
+  .nfhit{stroke:transparent;stroke-width:30;stroke-linecap:round;cursor:grab}
+  .nfhinge.on .nfhl{stroke:#F59E0B;stroke-width:5;stroke-dasharray:none}
+  .nfhinge.on .nfhc{fill:#F59E0B;stroke:#B45309}
+  .nftip{pointer-events:none}
+  .nftip rect{fill:#F5F3FF;stroke:#C4B5FD;stroke-width:1.5}
+  .nftip text{font-size:16px;font-weight:900;fill:#5B21B6}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -649,6 +657,21 @@ function render() {
     if (fs > 9) { var t = sv('text', { x: m[0], y: m[1] + fs * 0.36, 'text-anchor': 'middle', class: 'nfsym' + (inside ? ' in' : ''), 'font-size': fs.toFixed(1) }, fg); t.textContent = COLORS[ci][1]; }
     fg.addEventListener('pointerdown', function (e) { down(e, i); });
   });
+  // 접는 선: 면마다 부모 면과 이어진 모서리. 여기를 잡고 끌어야 접혀요
+  if (canFold() && !C.answered) T.order.forEach(function (i) {
+    if (i === T.root) return;
+    var f = Fr[i], d = T.pdir[i], a, b;
+    if (d === 'R') { a = f.O; b = add(f.O, f.v); }
+    else if (d === 'L') { a = add(f.O, f.u); b = add(add(f.O, f.u), f.v); }
+    else if (d === 'D') { a = f.O; b = add(f.O, f.u); }
+    else { a = add(f.O, f.v); b = add(add(f.O, f.v), f.u); }
+    var pa = proj(a), pb = proj(b), m = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2];
+    var hg = sv('g', { class: 'nfhinge' + (C.drag && C.drag.i === i && C.drag.fold ? ' on' : '') }, g);
+    sv('line', { x1: pa[0], y1: pa[1], x2: pb[0], y2: pb[1], class: 'nfhl' }, hg);
+    sv('circle', { cx: m[0], cy: m[1], r: 11, class: 'nfhc' }, hg);
+    var hit = sv('line', { x1: pa[0], y1: pa[1], x2: pb[0], y2: pb[1], class: 'nfhit' }, hg);
+    hit.addEventListener('pointerdown', function (e) { down(e, i, true); });
+  });
   if (allDown) {
     var ok = isCube(T);
     C.msg.textContent = ok ? '정육면체 완성!' : '면이 겹쳐요! 정육면체가 안 돼요';
@@ -659,11 +682,11 @@ function render() {
 /* ==================== 조작 ==================== */
 function pt(e) { var r = C.svg.getBoundingClientRect(), s = Math.min(r.width / W, r.height / H), ox = (r.width - W * s) / 2, oy = (r.height - H * s) / 2; return [(e.clientX - r.left - ox) / s, (e.clientY - r.top - oy) / s]; }
 function canFold() { return !(LEVELS[F.level].lock && !C.answered); }
-function down(e, i) {
+function down(e, i, hinge) {
   if (F.busy || C.anim) return;
   e.preventDefault(); e.stopPropagation();
-  var p = pt(e); C.drag = { i: i, sx: p[0], sy: p[1], lx: p[0], ly: p[1], moved: false, orbit: i === C.q.T.root || !canFold() };
-  if (!C.drag.orbit) { C.pick = i; render(); }
+  var p = pt(e); C.drag = { i: i, sx: p[0], sy: p[1], lx: p[0], ly: p[1], moved: false, fold: !!hinge && canFold(), orbit: false };
+  if (C.drag.fold) { C.pick = i; render(); }
   try { C.svg.setPointerCapture(e.pointerId); } catch (er) { }
 }
 function move(e) {
@@ -671,6 +694,7 @@ function move(e) {
   if (Math.hypot(p[0] - d.sx, p[1] - d.sy) > 8) d.moved = true;
   d.lx = p[0]; d.ly = p[1];
   if (!d.moved) return;
+  if (!d.orbit && !d.fold) return;   // 면을 끌면 아무 일도 없어요 (눌러서 답만 골라요)
   if (d.orbit) { C.az -= dx * 0.008; C.el = Math.max(0.3, Math.min(1.45, C.el + dy * 0.006)); render(); return; }
   // 면의 가운데가 화면에서 움직이는 방향으로 끌면 접혀요
   var i = d.i, T = C.q.T, a0 = C.ang[i];
@@ -681,8 +705,8 @@ function move(e) {
 }
 function up() {
   if (!C || !C.drag) return; var d = C.drag; C.drag = null; C.pick = null;
-  if (!d.moved) { tap(d.i); render(); return; }
-  if (!d.orbit) { var a = C.ang[d.i]; animTo(d.i, a > 55 ? 90 : a < 25 ? 0 : a); }
+  if (!d.moved) { if (!d.orbit) tap(d.i); render(); return; }
+  if (d.fold) { var a = C.ang[d.i]; animTo(d.i, a > 55 ? 90 : a < 25 ? 0 : a); }
   else render();
 }
 function animTo(i, target, done) {
@@ -722,7 +746,7 @@ function answer(ok) {
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['가운데 바닥 면은 그대로 있고, 다른 면을 <b>끌면</b> 모서리를 따라 접혀요. 빈 곳이나 바닥 면을 끌면 전체를 돌려 볼 수 있어요.', '<b>마주 보는 면 찾기</b>: 표시된 면과 접었을 때 마주 보는 면을 눌러요. <b>정육면체가 될까?</b>: 된다 / 안 된다를 골라요.', '하·중은 마음껏 접어 보고 답해도 돼요. <b>상은 머릿속으로 접어서</b> 답한 뒤에 접혀요. 키보드: F 접기 · U 펴기 · 방향키 돌리기 · Tab으로 면 고르고 Enter · O/X · 문제 ' + COUNT + '개'],
+  rules: ['굵은 테두리 바닥 면은 그대로 있어요. 면과 면 사이 <b>접는 선(점선과 ●)을 잡고 끌면</b> 접혀요. 그림 바깥 <b>빈 곳을 끌면</b> 전체를 돌려 볼 수 있어요.', '<b>마주 보는 면 찾기</b>: 표시된 면과 접었을 때 마주 보는 면을 눌러요. <b>정육면체가 될까?</b>: 된다 / 안 된다를 골라요.', '하·중은 마음껏 접어 보고 답해도 돼요. <b>상은 머릿속으로 접어서</b> 답을 고르면 저절로 접혀요. 키보드: F 접기 · U 펴기 · 방향키 돌리기 · Tab으로 면 고르고 Enter · O/X · 문제 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () { QS = []; for (var k = 0; k < COUNT; k++) QS.push(makeRound(F.level, k)); },
   scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.025, min: 0.3, wrong: r1(L.max * 0.25) }; },
@@ -735,6 +759,10 @@ var F = Frame({
     var bg = sv('rect', { x: 0, y: 0, width: W, height: H, fill: 'transparent' }, svg);
     bg.addEventListener('pointerdown', function (e) { if (F.busy || C.anim) return; e.preventDefault(); var p = pt(e); C.drag = { i: -1, sx: p[0], sy: p[1], lx: p[0], ly: p[1], moved: false, orbit: true }; try { svg.setPointerCapture(e.pointerId); } catch (er) { } });
     C.g = sv('g', {}, svg);
+    var tip = sv('g', { class: 'nftip' }, svg), lk = LEVELS[F.level].lock;
+    sv('rect', { x: 12, y: 10, width: W - 24, height: 34, rx: 17 }, tip);
+    var tt = sv('text', { x: W / 2, y: 33, 'text-anchor': 'middle' }, tip);
+    tt.textContent = lk ? '머릿속으로 접어 보고 답을 고르면 접혀요 · 빈 곳을 끌면 돌려 봐요' : '● 접는 선(점선)을 잡고 끌면 접혀요 · 빈 곳을 끌면 돌려 봐요';
     svg.addEventListener('pointermove', move); svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
     F.ui.stage.appendChild(svg);
     var pr = F.ui.prompt; pr.innerHTML = '';
@@ -752,10 +780,12 @@ var F = Frame({
       yes.addEventListener('click', function () { answer(q.cube); }); no.addEventListener('click', function () { answer(!q.cube); });
       bar.appendChild(yes); bar.appendChild(no);
     }
+    if (!LEVELS[F.level].lock) {
     var fa = el('button', 'sbtn', '모두 접기 (F)'), un = el('button', 'sbtn', '펼치기 (U)'); fa.type = un.type = 'button';
     fa.addEventListener('click', function () { if (canFold()) foldAll(90); else C.msg.textContent = '상: 먼저 답하면 접혀요'; });
     un.addEventListener('click', function () { if (canFold()) foldAll(0); });
     bar.appendChild(fa); bar.appendChild(un);
+    }
     F.ui.extra.appendChild(bar);
     render();
     // 바닥 면 표시 (처음에만 살짝)
