@@ -853,7 +853,7 @@ function createCore(A) {
   function canAccessGrade(st, g, allow) { return gradeOrd(g) <= gradeOrd(gcode(st)) || !!(allow || allowedUpper(st))[g]; }
   function gameState(st, game, units, allow) {
     var u = units[game.unitId];
-    if (!game || game.status === 'hidden' || !u || !B(u.visible)) return 'hidden';
+    if (!game || game.status === 'hidden' || game.status === 'ready' || !u || !B(u.visible)) return 'hidden';   // ready = 완성, 공개 대기 (학생에게는 안 보여요)
     if (game.scope === 'classes') { if (S(game.scopeClasses).split(',').map(trim).indexOf(ccode(st)) < 0) return 'hidden'; }
     else if (game.scope !== 'all') { if (!canAccessGrade(st, game.gradeCode, allow)) return 'locked'; }
     if (game.status === 'preparing') return 'preparing';
@@ -882,12 +882,23 @@ function createCore(A) {
       }
     });
   }
+  /* 난이도 잠금: 한 난이도에서 그 난이도 만점의 80% 이상을 3판 받으면 다음 난이도가 열려요.
+   * 통과한 판 수는 Bests에 periodType 'lvpass', periodId = 난이도 이름 (easy·normal·hard)으로 세어 둬요 */
+  var LV_PASS_RATE = 0.8, LV_PASS_COUNT = 3;
+  function lvInfo(play) { var r = play._lv ? play._lv : jparse(play.response, {}) || {}; return r && r.lv ? { lv: S(r.lv), pass: N(r.lvRate) >= LV_PASS_RATE } : null; }
+  function touchLevel(play) {
+    var li = lvInfo(play); if (!li || !li.pass) return;
+    var row = null; all('Bests').forEach(function (b) { if (b.studentId === play.studentId && b.gameId === play.gameId && b.periodType === 'lvpass' && S(b.periodId) === li.lv) row = b; });
+    if (!row) insert('Bests', { studentId: play.studentId, gameId: play.gameId, gradeCodeAtPlay: play.gradeCodeAtPlay, classAtPlay: play.classAtPlay, periodType: 'lvpass', periodId: li.lv, bestScore: '', bestPlayId: '', bestAt: '', playCount: 1, lastPlayedAt: play.receivedAt, recent: '' });
+    else { row.playCount = N(row.playCount) + 1; update('Bests', row); }
+  }
+  function levelPasses(studentId, gameId) { var o = {}; bestsOf(studentId, gameId).forEach(function (b) { if (b.periodType === 'lvpass') o[b.periodId] = N(b.playCount); }); return o; }
   function rebuildBests(studentId, gameId) {
     var game = gameById(gameId), type = game ? game.scoreType : 'high';
     all('Bests').forEach(function (b) { if (b.studentId === studentId && b.gameId === gameId) remove('Bests', b); });
     var plays = all('Plays').filter(function (p) { return p.studentId === studentId && p.gameId === gameId && p.status === 'valid'; });
     plays.sort(function (a, b) { return S(a.receivedAt) < S(b.receivedAt) ? -1 : 1; });
-    plays.forEach(function (p) { touchBests(p, N(p.score), type); });
+    plays.forEach(function (p) { touchBests(p, N(p.score), type); touchLevel(p); });
   }
 
   /* ---------- 랭킹 (8-4) ---------- */
@@ -1186,7 +1197,7 @@ function createCore(A) {
     var st = C.student, units = unitsMap(), allow = allowedUpper(st), my = gcode(st), sid = seasonIdOf(C.today);
     var games = all('Games'), seasonIds = sid ? seasonGamesFor(sid, my) : [];
     var grades = GRADES.map(function (g) {
-      var vis = games.filter(function (x) { return x.gradeCode === g && x.status !== 'hidden' && units[x.unitId] && B(units[x.unitId].visible) && (x.scope !== 'classes' || S(x.scopeClasses).split(',').map(trim).indexOf(ccode(st)) >= 0); });
+      var vis = games.filter(function (x) { return x.gradeCode === g && x.status !== 'hidden' && x.status !== 'ready' && units[x.unitId] && B(units[x.unitId].visible) && (x.scope !== 'classes' || S(x.scopeClasses).split(',').map(trim).indexOf(ccode(st)) >= 0); });
       var state;
       if (gradeOrd(g) > gradeOrd(my) && !allow[g]) state = 'locked';
       else if (!vis.length) state = 'empty';
@@ -1355,7 +1366,8 @@ function createCore(A) {
     return {
       playId: playId, game: { gameId: game.gameId, name: game.name, url: game.url, gradeCode: game.gradeCode, unitOrder: unitOrderOf(game), scoreType: game.scoreType, rankingEnabled: B(game.rankingEnabled) },
       unitPointsEnabled: !!(u && B(u.pointsEnabled)), todayRemaining: Math.max(0, SN('points.dailyPlayCap') - sums.play),
-      mission: mi && mi.game.gameId === game.gameId ? missionView(mi, st) : null
+      mission: mi && mi.game.gameId === game.gameId ? missionView(mi, st) : null,
+      levelPasses: levelPasses(st.studentId, game.gameId), levelRule: { rate: LV_PASS_RATE, count: LV_PASS_COUNT }
     };
   });
   function median(a) { var b = a.slice().sort(function (x, y) { return x - y; }); var m = Math.floor(b.length / 2); return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; }
@@ -1408,7 +1420,9 @@ function createCore(A) {
     // 5(먼저 계산). 급상승 검사용 이전 기록
     var yrRow = null; all('Bests').forEach(function (b) { if (b.studentId === st.studentId && b.gameId === play.gameId && b.periodType === 'year' && S(b.periodId) === S(play.year)) yrRow = b; });
     var recentScores = yrRow ? jparse(yrRow.recent, []) : [];
-    touchBests(play, score, type);
+    var lvKey = S(p.level).replace(/[^a-z]/g, '').slice(0, 10), lvTot = N(p.levelTotal);
+    if (lvKey && lvTot > 0) play._lv = { lv: lvKey, lvRate: Math.round(score / lvTot * 1000) / 1000 };
+    touchBests(play, score, type); touchLevel(play);
     // 3. 미션
     var mi = missionFor(st, playDate), missionOut = null;
     if (mi && mi.game.gameId === play.gameId) {
@@ -1435,6 +1449,8 @@ function createCore(A) {
     if (sid && seasonGamesFor(sid, gcode(st)).indexOf(play.gameId) >= 0 && game && B(game.rankingEnabled)) seasonRank = myRank(st, play.gameId, 'season', sid);
     play.pointsGiven = pts.play + pts.best;
     var res = { valid: true, score: score, scoreType: type, isBest: isBest, isFirst: isFirst, points: pts, reasons: reasons, todayRemaining: Math.max(0, cap - sums.play - pts.play), mission: missionOut, seasonRank: seasonRank };
+    if (play._lv) { res.lv = play._lv.lv; res.lvRate = play._lv.lvRate; res.levelPasses = levelPasses(st.studentId, play.gameId); }
+    delete play._lv;
     play.response = JSON.stringify(res); update('Plays', play);
     return res;
   });
@@ -2226,7 +2242,7 @@ function createCore(A) {
     var scope = ['default', 'all', 'classes'].indexOf(g.scope) >= 0 ? g.scope : 'default', cls = (g.scopeClasses || []).filter(Boolean);
     if (scope === 'classes' && !cls.length) badInput('scopeClasses', 'CT-06');
     var maxScore = S(g.maxScore) === '' ? '' : N(g.maxScore), minD = Math.max(0, Math.min(600, Math.round(N(g.minDurationSec))));
-    var vals = { name: name, description: trim(g.description).slice(0, 60), category: g.category === 'puzzle' ? 'puzzle' : 'subject', gradeCode: unit.gradeCode, unitId: unit.unitId, url: url, scope: scope, scopeClasses: scope === 'classes' ? cls.join(',') : '', status: ['public', 'preparing', 'hidden'].indexOf(g.status) >= 0 ? g.status : 'hidden', rankingEnabled: g.rankingEnabled !== false, scoreType: g.scoreType === 'low' ? 'low' : 'high', maxScore: maxScore, minDurationSec: minD };
+    var vals = { name: name, description: trim(g.description).slice(0, 60), category: g.category === 'puzzle' ? 'puzzle' : 'subject', gradeCode: unit.gradeCode, unitId: unit.unitId, url: url, scope: scope, scopeClasses: scope === 'classes' ? cls.join(',') : '', status: ['public', 'preparing', 'hidden', 'ready'].indexOf(g.status) >= 0 ? g.status : 'hidden', rankingEnabled: g.rankingEnabled !== false, scoreType: g.scoreType === 'low' ? 'low' : 'high', maxScore: maxScore, minDurationSec: minD };
     if (row) { var before = {}; Object.keys(vals).forEach(function (k) { before[k] = row[k]; if (k === 'unitId' && row.unitId !== vals.unitId) { var mx = 0; all('Games').forEach(function (x) { if (x.unitId === vals.unitId) mx = Math.max(mx, N(x.order)); }); row.order = mx + 1; } row[k] = vals[k]; }); update('Games', row); audit('games.save', id, before, vals); }
     else { var mx2 = 0; all('Games').forEach(function (x) { if (x.unitId === unit.unitId) mx2 = Math.max(mx2, N(x.order)); }); vals.gameId = id; vals.order = mx2 + 1; vals.createdAt = C.nowIso; insert('Games', vals); audit('games.create', id, undefined, vals); }
     return { gameId: id };
@@ -4126,7 +4142,7 @@ route('/play/:gameId', function (app, prm) {
       if (m.type === 'ready') {
         if (info && m.gameId !== info.game.gameId) return;
         clearTimeout(ps.timer);
-        iframe.contentWindow.postMessage({ source: 'mlp-host', version: 1, type: 'init', mode: mode, playId: playId || undefined, gameId: info.game.gameId }, origin);
+        iframe.contentWindow.postMessage({ source: 'mlp-host', version: 1, type: 'init', mode: mode, playId: playId || undefined, gameId: info.game.gameId, levelPasses: mode === 'play' && info.levelPasses ? info.levelPasses : undefined, levelRule: mode === 'play' ? info.levelRule : undefined }, origin);
         startTime = performance.now(); ps.started = mode === 'play' && !m.tool; cover.style.display = 'none';   // 도구(작도·회전체 등)는 나갈 때 묻지 않아요
       } else if (m.type === 'result') {
         if (ps.resultReceived || m.gameId !== info.game.gameId || (mode === 'play' && m.playId !== playId)) return;
@@ -4134,7 +4150,7 @@ route('/play/:gameId', function (app, prm) {
         var durationSec = Math.round((performance.now() - startTime) / 100) / 10;
         if (mode === 'practice') { showResult({ practice: true, score: m.score, scoreType: info.game.scoreType }); return; }
         setCover([h('div.muted', '기록을 저장하는 중…')]);
-        var payload = { playId: playId, durationSec: durationSec, score: m.score, completed: m.completed === true, correctCount: m.correctCount, totalCount: m.totalCount, wrongCount: m.wrongCount, endedAt: new Date(nowMs()).toISOString() };
+        var payload = { playId: playId, durationSec: durationSec, score: m.score, completed: m.completed === true, correctCount: m.correctCount, totalCount: m.totalCount, wrongCount: m.wrongCount, level: m.level || '', levelTotal: m.levelTotal || 0, endedAt: new Date(nowMs()).toISOString() };
         api('play.submit', payload).then(function (r) { cover.style.display = 'none'; showResult(r); }).catch(function (e) {
           cover.style.display = 'none';
           if (e.code === 'NETWORK' || e.code === 'BUSY' || e.code === 'SERVER_ERROR') {
@@ -4623,7 +4639,7 @@ route('/admin/content', function (app, p, q) {
       var list = h('div.list');
       games.forEach(function (g, i) {
         list.appendChild(h('div.listrow', h('span.game-ico', { style: 'width:40px;height:40px;font-size:16px' }, firstChar(g.name)), h('div.grow', h('div', { style: 'font-weight:600' }, g.name), h('div.small.muted', g.gameId)),
-          g.status === 'public' ? h('span.badge.ok', '공개') : g.status === 'preparing' ? h('span.badge.accent', '준비 중') : h('span.badge', '비공개'),
+          statusBadge(g.status),
           h('button.iconbtn', { type: 'button', 'aria-label': '위로', disabled: i === 0, onclick: function () { move(games, i, -1); games.forEach(function (x, j) { x.order = j + 1; }); commitContent(grade, d); api('admin.games.reorder', { unitId: unitId, gameIds: games.map(function (x) { return x.gameId; }) }).then(drawGames).catch(errToast); } }, icon('up', 18)),
           h('button.iconbtn', { type: 'button', 'aria-label': '아래로', disabled: i === games.length - 1, onclick: function () { move(games, i, 1); games.forEach(function (x, j) { x.order = j + 1; }); commitContent(grade, d); api('admin.games.reorder', { unitId: unitId, gameIds: games.map(function (x) { return x.gameId; }) }).then(drawGames).catch(errToast); } }, icon('down', 18)),
           h('button.btn.sm', { type: 'button', onclick: function () { gameForm(g); } }, '편집')));
@@ -4649,14 +4665,15 @@ route('/admin/content', function (app, p, q) {
       F.gameId.input.addEventListener('blur', function () { if (isNew && F.gameId.value && !F.url.value) F.url.value = 'games/' + F.gameId.value + '.html'; });
       var clsBox = h('div.row.wrap'); var drawCls = function () { clear(clsBox); if (F.scope.value !== 'classes') return; clsBox.appendChild(h('div.label', { style: 'width:100%' }, '지정 학급')); (d.classes.length ? d.classes : []).forEach(function (c) { clsBox.appendChild(h('label.check', h('input', { type: 'checkbox', value: c, checked: g.scopeClasses.indexOf(c) >= 0 }), c)); }); if (!d.classes.length) clsBox.appendChild(h('span.muted', '재학 중인 학급이 없어요.')); };
       F.scope.input.addEventListener('change', drawCls); drawCls();
-      var status = h('div.row.wrap', { role: 'radiogroup', 'aria-label': '상태' }, [['public', '공개'], ['hidden', '비공개'], ['preparing', '준비 중']].map(function (o) { return h('label.check', h('input', { type: 'radio', name: 'gstatus', value: o[0], checked: g.status === o[0] }), o[1]); }));
+      var stHelp = h('div.help', GAME_STATUS_HELP[g.status] || '');
+      var status = h('div.row.wrap', { role: 'radiogroup', 'aria-label': '상태' }, GAME_STATUS.map(function (o) { var r = h('input', { type: 'radio', name: 'gstatus', value: o[0], checked: g.status === o[0] }); r.addEventListener('change', function () { stHelp.textContent = GAME_STATUS_HELP[o[0]]; }); return h('label.check', r, o[1]); }));
       var rank = h('input', { type: 'checkbox', checked: g.rankingEnabled });
       var preview = h('button.btn', { type: 'button', onclick: function () { previewGame(F.url.value, F.gameId.value); } }, '미리 해보기');
       var save = h('button.btn.primary', { type: 'button' }, '저장');
       var del = isNew ? null : h('button.btn.danger-outline', { type: 'button' }, '삭제');
       var form = h('div.col.gap16', h('div.row.between', h('h2.h2', isNew ? '게임 추가' : '게임 편집'), h('button.btn.link', { type: 'button', onclick: function () { if (state.dirty) confirmBox(t('C-A0'), '나가기').then(function (ok) { if (ok) { state.dirty = false; drawGames(); } }); else drawGames(); } }, '목록으로')),
         h('div.formgrid', F.name.el, F.gameId.el, h('div.full', F.description.el), F.category.el, F.unitId.el, h('div.full', h('div.row.top', h('div.grow', F.url.el), h('div', { style: 'padding-top:26px' }, preview))), F.scope.el, F.scoreType.el, h('div.full', clsBox), F.maxScore.el, F.minDurationSec.el),
-        h('div', h('div.label', '상태'), status), h('label.check', rank, '랭킹 사용'),
+        h('div', h('div.label', '상태'), status, stHelp), h('label.check', rank, '랭킹 사용'),
         h('div.row', del, h('div.grow'), h('button.btn', { type: 'button', onclick: function () { state.dirty = false; drawGames(); } }, '취소'), save));
       markDirty(form);
       right.appendChild(form);
@@ -4682,8 +4699,10 @@ route('/admin/content', function (app, p, q) {
   }, { cache: 'content-' + grade });
 }, { kind: 'admin' });
 /* 전체 게임 모아 보기: 학년마다 따로 불러서 한 표로 (서버는 그대로) */
-var GAME_STATUS = [['public', '공개'], ['hidden', '비공개'], ['preparing', '준비 중']];
-function statusBadge(st) { return st === 'public' ? h('span.badge.ok', '공개') : st === 'preparing' ? h('span.badge.accent', '준비 중') : h('span.badge', '비공개'); }
+// 상태: 공개 · 공개 대기(완성됐지만 아직 학생에게 안 보임) · 제작 중(비공개) · 준비 중(학생에게 '준비 중' 카드로 보임)
+var GAME_STATUS = [['public', '공개'], ['ready', '공개 대기'], ['hidden', '제작 중'], ['preparing', '준비 중']];
+var GAME_STATUS_HELP = { public: '학생에게 보이고 할 수 있어요.', ready: '완성됐지만 아직 학생에게 안 보여요. 공개할 때 공개로 바꿔요.', hidden: '아직 만드는 중이라 학생에게 안 보여요.', preparing: '학생 화면에 "준비 중" 카드로 보이고, 할 수는 없어요.' };
+function statusBadge(st) { return st === 'public' ? h('span.badge.ok', '공개') : st === 'ready' ? h('span.badge.info', '공개 대기') : st === 'preparing' ? h('span.badge.accent', '준비 중') : h('span.badge', '제작 중'); }
 function allGamesView(body, filter) {
   load(body, function () { return Promise.all(GRADES.map(function (g) { return api('admin.content.get', { gradeCode: g }); })); }, function (list) {
     var rows = [];
@@ -4691,10 +4710,10 @@ function allGamesView(body, filter) {
       var unitMap = {}; d.units.forEach(function (u) { unitMap[u.unitId] = u; });
       d.games.forEach(function (g) { var u = unitMap[g.unitId] || {}; rows.push({ g: g, d: d, unit: u, uOrder: u.order || 999 }); });
     });
-    var count = { all: rows.length, public: 0, hidden: 0, preparing: 0 };
+    var count = { all: rows.length, public: 0, ready: 0, hidden: 0, preparing: 0 };
     rows.forEach(function (r) { count[r.g.status] = (count[r.g.status] || 0) + 1; });
     var addBtn = h('button.btn.primary', { type: 'button', onclick: function () { addGameDialog(list); } }, icon('plus', 18), '게임 추가');
-    body.appendChild(h('div.row.between.wrap', { style: 'gap:8px' }, seg([['all', '전체 ' + count.all], ['public', '공개 ' + count.public], ['hidden', '비공개 ' + count.hidden], ['preparing', '준비 중 ' + count.preparing]], filter, function (v) { go('#/admin/content?grade=ALL&status=' + v); }), addBtn));
+    body.appendChild(h('div.row.between.wrap', { style: 'gap:8px' }, seg([['all', '전체 ' + count.all], ['public', '공개 ' + count.public], ['ready', '공개 대기 ' + count.ready], ['hidden', '제작 중 ' + count.hidden], ['preparing', '준비 중 ' + count.preparing]], filter, function (v) { go('#/admin/content?grade=ALL&status=' + v); }), addBtn));
     var shown = rows.filter(function (r) { return filter === 'all' || r.g.status === filter; });
     shown.sort(function (a, b) { return GRADES.indexOf(a.g.gradeCode) - GRADES.indexOf(b.g.gradeCode) || a.uOrder - b.uOrder || a.g.order - b.g.order; });
     if (!shown.length) { body.appendChild(h('div.card.mt16', emptyState(count.all ? '이 상태인 게임이 없어요.' : '아직 등록한 게임이 없어요.'))); return; }
