@@ -8,7 +8,7 @@
   :root{--c-primary:#1E3A8A;--c-primary-tint:#EEF2FB;--c-accent:#B45309;--c-accent-strong:#92400E;--c-accent-tint:#FEF3E2;--c-bg:#F5F6F8;--c-border:#E3E6EC;--c-border-strong:#D4D9E2;--c-text:#1A1F2B;--c-text-2:#566072;--c-danger:#B42318;--c-danger-tint:#FEF3F2;--c-success:#067647;--c-success-tint:#ECFDF3;--c-grid:#D9DEE7;--c-axis:#4B5565;--c-hint:#2563EB}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;overflow:hidden}
-  body{font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;color:var(--c-text);background:#fff;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;color:var(--c-text);background:#fff;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;word-break:keep-all;overflow-wrap:anywhere}
   button{font-family:inherit}
   .center{height:100%;display:flex;overflow:auto;padding:16px}
   .center>.card{margin:auto}   /* 화면이 작아도(관리자 미리 해보기) 시작 버튼까지 스크롤로 보여요 */
@@ -25,7 +25,8 @@
   h1{font-size:28px;margin:0}
   .muted{color:var(--c-text-2)}
   .rules{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:17px;line-height:1.5}
-  .rules li{background:var(--c-bg);border-radius:12px;padding:10px 14px}
+  .rules li{background:var(--c-bg);border-radius:12px;padding:10px 14px;text-wrap:balance}   /* 줄 길이를 고르게: 한 낱말만 다음 줄로 넘어가지 않게 */
+  .sub,.askq,.mission,.nfask,.kkask,.exhow,.gain,.lvprog{text-wrap:balance}
   .btn{min-height:56px;padding:0 36px;border:0;border-radius:12px;background:var(--c-primary);color:#fff;font-size:19px;font-weight:700;cursor:pointer;align-self:center;touch-action:manipulation}
   .btn:disabled{background:#E9ECF1;color:#6B7485;cursor:default}
   .btn.ghost{background:#fff;color:var(--c-primary);border:2px solid var(--c-border-strong)}
@@ -111,6 +112,7 @@
   .exk.brush{background:var(--c-primary);color:#fff;border-color:var(--c-primary);box-shadow:0 0 0 3px rgba(30,58,138,.25)}
   .exk.full{background:#F1F5F9;color:#94A3B8;text-decoration:line-through;opacity:1}
   .exk.full::after{content:' ✓';color:#16A34A;text-decoration:none;font-size:16px}
+  .exhow{white-space:pre-line;text-align:center;font-size:15px;font-weight:800;color:#1E3A8A;background:#EFF6FF;border-radius:12px;padding:6px 12px;line-height:1.5}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -670,7 +672,8 @@ function select(k) {   // 숫자를 먼저 골랐으면 누른 칸에 바로 넣
   if (C.brush != null && !C.P.given[k]) { C.g[k] = C.brush === 0 ? 0 : (C.g[k] === C.brush ? 0 : C.brush); }
   paint();
 }
-function pickBrush(v) { if (F.busy) return; C.brush = C.brush === v ? null : v; paint(); }
+function pickBrush(v) { if (F.busy) return; C.brush = C.brush === v ? null : v; C.sel = null; paint(); }   // 다른 숫자를 고르면 칸 강조는 지워요
+function clearSel() { if (!C || F.busy) return; C.sel = null; C.brush = null; paint(); }
 function put(v) { if (F.busy || C.sel == null || C.P.given[C.sel]) return; C.g[C.sel] = v; paint(); }
 
 /* ==================== 게임 ==================== */
@@ -685,10 +688,12 @@ var F = Frame({
   round: function (i, F) {
     var P = QS[i]; F.info = P;
     C = { P: P, g: P.given.map(function () { return 0; }), sel: null, brush: null, padBtns: [] };
-    F.ui.stage.appendChild(draw());
+    var svg = draw(); F.ui.stage.appendChild(svg);
+    // 네모 바깥(칸·버튼이 아닌 곳)을 누르면 강조가 사라져요
     var pr = F.ui.prompt; pr.innerHTML = '';
     pr.appendChild(el('div', 'exx', P.N + '×' + P.N + ' 스도쿠'));
     pr.appendChild(el('span', 'sub', '줄·상자마다 1~' + P.N + '을 한 번씩'));
+    pr.appendChild(el('div', 'exhow', '① 아래에서 숫자를 누르고\n② 넣을 칸을 누르면 숫자가 들어가요'));
     var pad = el('div', 'expad');
     for (var v = 1; v <= P.N; v++) { (function (v) { var b = el('button', 'sbtn exk', String(v)); b.type = 'button'; b.addEventListener('click', function () { pickBrush(v); }); pad.appendChild(b); C.padBtns.push(b); })(v); }
     var del = el('button', 'sbtn exk del', '지우개'); del.type = 'button'; del.addEventListener('click', function () { pickBrush(0); }); pad.appendChild(del); C.delBtn = del;
@@ -708,6 +713,7 @@ window.addEventListener('keydown', function (e) {
   if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') { put(0); e.preventDefault(); }
 });
 
+document.addEventListener('pointerdown', function (e) { if (C && !e.target.closest('.excell, button')) clearSel(); });
 F.start();
 </script>
 </body>
