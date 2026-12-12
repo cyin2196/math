@@ -118,12 +118,12 @@
 var GAME_ID = 'int-calc-puzzle';
 var TITLE = '정수 계산 퍼즐';
 var SCORE_TYPE = 'high';
-var COUNT = 3;
+var COUNT = 1;   // 한 판에 퍼즐 하나
 var LEVELS = {
   // vals: 쓰는 수 · ops: 묶음 계산 · sizes: 묶음 크기 (확률용 목록)
-  easy:   { name: '하', total: 600,  N: 4, vals: [-2, -1, 1, 2],          ops: ['+'],      sizes: [1, 2, 2, 2, 3, 3], max: 200, top: 45,  full: 160 },
-  normal: { name: '중', total: 800,  N: 5, vals: [-2, -1, 1, 2, 3],       ops: ['+', '×'], sizes: [1, 2, 2, 3, 3],    max: 267, top: 80,  full: 260 },
-  hard:   { name: '상', total: 1000, N: 6, vals: [-3, -2, -1, 1, 2, 3],   ops: ['+', '×'], sizes: [2, 2, 3, 3, 4],    max: 333, top: 120, full: 380 }
+  easy:   { name: '하', total: 600,  N: 4, vals: [-2, -1, 1, 2],          ops: ['+'],      sizes: [1, 2, 2, 2, 3, 3], max: 600, top: 45,  full: 160 },
+  normal: { name: '중', total: 800,  N: 5, vals: [-2, -1, 1, 2, 3],       ops: ['+', '×'], sizes: [1, 2, 2, 3, 3],    max: 800, top: 80,  full: 260 },
+  hard:   { name: '상', total: 1000, N: 6, vals: [-3, -2, -1, 1, 2, 3],   ops: ['+', '×'], sizes: [2, 2, 3, 3, 4],    max: 1000, top: 120, full: 380 }
 };
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */

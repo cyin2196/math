@@ -92,20 +92,25 @@
   .exsvg{width:100%;height:100%;display:block}
   .exbg{fill:#fff}
   .excell{cursor:pointer}
-  .excell.given .exbg{fill:#F5F3FF}
-  .excell.peer .exbg{fill:#F8FAFC}
-  .excell.given.peer .exbg{fill:#EDE9FE}
-  .excell.sel .exbg{fill:#DDD6FE}
-  .exv{font-size:34px;font-weight:900;fill:#1E3A8A;pointer-events:none}
+  .excell.given .exbg{fill:#fff}
+  .excell.peer .exbg{fill:#DBEAFE}
+  .excell.given.peer .exbg{fill:#DBEAFE}
+  .excell.sel .exbg{fill:#93C5FD}
+  .exv{font-size:34px;font-weight:800;fill:#2563EB;pointer-events:none}
   .excell.dup .exv{fill:#DC2626}
-  .exgiven{font-size:34px;font-weight:900;fill:#334155;pointer-events:none}
-  .excell.same .exbg{fill:#FEF3C7}
+  .excell.dup .exbg{fill:#FECACA}
+  .exgiven{font-size:34px;font-weight:900;fill:#0F172A;pointer-events:none}
+  .excell.same .exbg{fill:#FCD34D}
+  .excell.same .exv,.excell.same .exgiven{fill:#78350F}
   .exthin{stroke:#CBD5E1;stroke-width:1}
   .exbox{stroke:#1E293B;stroke-width:3}
   .exx{font-size:clamp(18px,4vh,24px);font-weight:900;color:#5B21B6;text-align:center;background:#F5F3FF;border-radius:14px;padding:2px 16px;align-self:center}
   .expad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;max-width:280px}
   .exk{min-height:52px;font-size:24px;font-weight:900}
   .exk.del{grid-column:span 3;font-size:16px;min-height:44px}
+  .exk.brush{background:var(--c-primary);color:#fff;border-color:var(--c-primary);box-shadow:0 0 0 3px rgba(30,58,138,.25)}
+  .exk.full{background:#F1F5F9;color:#94A3B8;text-decoration:line-through;opacity:1}
+  .exk.full::after{content:' ✓';color:#16A34A;text-decoration:none;font-size:16px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -118,12 +123,12 @@
 var GAME_ID = 'sudoku';
 var TITLE = '스도쿠';
 var SCORE_TYPE = 'high';
-var COUNT = 3;
+var COUNT = 1;   // 한 판에 퍼즐 하나
 var LEVELS = {
   // N: 크기 (bw×bh 상자) · clues: 처음에 채워 둔 칸 수
-  easy:   { name: '하', total: 600,  N: 4, bw: 2, bh: 2, clues: 6,  max: 200, top: 25,  full: 90 },
-  normal: { name: '중', total: 800,  N: 6, bw: 3, bh: 2, clues: 13, max: 267, top: 70,  full: 220 },
-  hard:   { name: '상', total: 1000, N: 9, bw: 3, bh: 3, clues: 30, max: 333, top: 240, full: 720 }
+  easy:   { name: '하', total: 600,  N: 4, bw: 2, bh: 2, clues: 6,  max: 600, top: 25,  full: 90 },
+  normal: { name: '중', total: 800,  N: 6, bw: 3, bh: 2, clues: 13, max: 800, top: 70,  full: 220 },
+  hard:   { name: '상', total: 1000, N: 9, bw: 3, bh: 3, clues: 30, max: 1000, top: 240, full: 720 }
 };
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
@@ -646,40 +651,48 @@ function paint() {
   for (k = 0; k < N * N; k++) {
     var e = C.cells[k];
     if (!P.given[k]) e.t.textContent = C.g[k] ? C.g[k] : '';
-    var sv0 = C.sel != null ? val(C.sel) : 0;
+    var sv0 = C.brush > 0 ? C.brush : (C.sel != null ? val(C.sel) : 0), sr = C.sel != null ? Math.floor(C.sel / N) : -1, sc = C.sel != null ? C.sel % N : -1;
     e.g.classList.toggle('sel', C.sel === k); e.g.classList.toggle('dup', !!dup[k]); e.g.classList.toggle('same', !!sv0 && val(k) === sv0 && C.sel !== k);
-    e.g.classList.toggle('peer', C.sel != null && C.sel !== k && (Math.floor(k / N) === Math.floor(C.sel / N) || k % N === C.sel % N));
+    e.g.classList.toggle('peer', C.sel != null && C.sel !== k && (Math.floor(k / N) === sr || k % N === sc || boxOf(L, Math.floor(k / N), k % N) === boxOf(L, sr, sc)));
   }
+  // 다 쓴 숫자(N번 모두 들어간 수)는 버튼을 끄고 ✓ 표시
+  var cnt = {}; for (k = 0; k < N * N; k++) { var vv = val(k); if (vv) cnt[vv] = (cnt[vv] || 0) + 1; }
+  (C.padBtns || []).forEach(function (b, i) { var v = i + 1, full = cnt[v] >= N && !Object.keys(dup).some(function (d) { return C.g[d] === v; }); b.disabled = full; b.classList.toggle('full', full); b.classList.toggle('brush', C.brush === v); if (full && C.brush === v) C.brush = null; });
+  if (C.delBtn) C.delBtn.classList.toggle('brush', C.brush === 0);
   if (allFull && !F.busy) {
     var ok = true; for (k = 0; k < N * N; k++) if (val(k) !== P.sol[k]) ok = false;
     if (ok) F.win('스도쿠 완성!', 2200);
     else if (!C.warned) { C.warned = true; F.say('다 채웠지만 틀린 곳이 있어요. 다시 살펴봐요', true); }
   } else C.warned = false;
 }
-function select(k) { if (F.busy) return; C.sel = k; paint(); }
+function select(k) {   // 숫자를 먼저 골랐으면 누른 칸에 바로 넣어요
+  if (F.busy) return; C.sel = k;
+  if (C.brush != null && !C.P.given[k]) { C.g[k] = C.brush === 0 ? 0 : (C.g[k] === C.brush ? 0 : C.brush); }
+  paint();
+}
+function pickBrush(v) { if (F.busy) return; C.brush = C.brush === v ? null : v; paint(); }
 function put(v) { if (F.busy || C.sel == null || C.P.given[C.sel]) return; C.g[C.sel] = v; paint(); }
 
 /* ==================== 게임 ==================== */
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['가로줄, 세로줄, 굵은 선 상자마다 1부터 끝 수까지 <b>한 번씩</b> 들어가게 빈칸을 채워요.', '같은 줄이나 상자에 같은 수가 있으면 빨간색으로 보여요. 칸을 고르면 같은 수가 함께 표시돼요.', '칸을 누르고 아래 숫자를 눌러요. 키보드: 방향키로 칸 이동, 숫자, Backspace 지우기 · 퍼즐 ' + COUNT + '개'],
+  rules: ['가로줄, 세로줄, 굵은 선 상자마다 1부터 끝 수까지 <b>한 번씩</b> 들어가게 빈칸을 채워요.', '<b>숫자를 먼저 누르고 칸을 눌러요.</b> 고른 숫자가 그대로 남아 있어서 같은 수를 여러 칸에 이어서 넣을 수 있어요. 같은 칸을 다시 누르면 지워져요.', '고른 숫자와 같은 수는 노랗게, 겹치는 수는 빨갛게 보여요. 모든 줄에 다 넣은 숫자는 버튼이 꺼져요. 키보드: 방향키로 칸 이동, 숫자로 바로 넣기, Backspace 지우기'],
   count: COUNT,
   prepare: function () { QS = []; for (var k = 0; k < COUNT; k++) QS.push(makePuzzle(F.level)); },
   scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.02, min: 0.3, wrong: 0 }; },
   limit: function () { return LEVELS[F.level].full + 120; },
   round: function (i, F) {
     var P = QS[i]; F.info = P;
-    C = { P: P, g: P.given.map(function () { return 0; }), sel: null };
+    C = { P: P, g: P.given.map(function () { return 0; }), sel: null, brush: null, padBtns: [] };
     F.ui.stage.appendChild(draw());
     var pr = F.ui.prompt; pr.innerHTML = '';
     pr.appendChild(el('div', 'exx', P.N + '×' + P.N + ' 스도쿠'));
     pr.appendChild(el('span', 'sub', '줄·상자마다 1~' + P.N + '을 한 번씩'));
     var pad = el('div', 'expad');
-    for (var v = 1; v <= P.N; v++) { (function (v) { var b = el('button', 'sbtn exk', String(v)); b.type = 'button'; b.addEventListener('click', function () { put(v); }); pad.appendChild(b); })(v); }
-    var del = el('button', 'sbtn exk del', '지우기'); del.type = 'button'; del.addEventListener('click', function () { put(0); }); pad.appendChild(del);
+    for (var v = 1; v <= P.N; v++) { (function (v) { var b = el('button', 'sbtn exk', String(v)); b.type = 'button'; b.addEventListener('click', function () { pickBrush(v); }); pad.appendChild(b); C.padBtns.push(b); })(v); }
+    var del = el('button', 'sbtn exk del', '지우개'); del.type = 'button'; del.addEventListener('click', function () { pickBrush(0); }); pad.appendChild(del); C.delBtn = del;
     F.ui.extra.appendChild(pad);
-    for (var k = 0; k < P.N * P.N; k++) if (!P.given[k]) { C.sel = k; break; }
     paint();
   },
   timeout: function () { C.g = C.P.sol.map(function (v, k) { return C.P.given[k] ? 0 : v; }); F.busy = true; paint(); return 3000; },

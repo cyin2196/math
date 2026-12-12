@@ -659,7 +659,7 @@ function eqText(s) {
 var W = 820, H = 560, CX = 410, CY = 214, ARM = 250, GY = 500, TRASH = [CX + 4, GY], IS = 1.3;   // IS: 물건 크기
 var SRC = [['x', 54, '상자 x'], ['nx', 134, 'x풍선 −x'], ['w', 214, '추 +1'], ['b', 294, '풍선 −1']];
 var FLIP = { x: 'nx', nx: 'x', w: 'b', b: 'w' }, TUN = [CX, CY + 130];   // 이항 통로를 지나면 부호가 바뀌어요
-var V = null, S = null, Q = null, HIST = [], DRAG = null, PINNED = true, TUNNEL = !TOOL;   // 수업 자료는 통로를 꺼 둔 채로 시작해요
+var V = null, S = null, Q = null, HIST = [], DRAG = null, PINNED = true, TUNNEL = !TOOL, LIVE = false;   // LIVE: (수업 자료) 고정 핀을 빼서 옮길 때마다 바로 기울어요   // 수업 자료는 통로를 꺼 둔 채로 시작해요
 function cl(s) { return { L: { x: s.L.x, c: s.L.c }, R: { x: s.R.x, c: s.R.c } }; }
 function icon(g, type, x, y, sc, noStr) {   // 상자·추·풍선 모양 (x, y = 가운데)
   var e = sv('g', { transform: 'translate(' + x + ' ' + y + ') scale(' + (sc || 1) + ')' }, g);
@@ -886,9 +886,11 @@ function refresh() {
   V.eL.textContent = sideText(S.L); V.eR.textContent = sideText(S.R);
   V.eM.textContent = same0 ? '=' : '?';   // 처음 그대로면 =, 바꾸고 나면 확인 전까지 ?
   V.eq.textContent = '';
+  if (LIVE) { var w = weight(S); V.eM.textContent = w === 0 ? '=' : w > 0 ? '>' : '<'; if (!BUSY) tiltTo(angFor(S)); }   // 핀이 없으면 실제로 기울고 부등호로 보여 줘요
 }
 function undo() { if (F.busy || BUSY || !HIST.length) return; S = HIST.pop(); render(V.ang); refresh(); }
-function reset() { if (F.busy || BUSY) return; HIST.push(cl(S)); S = cl(Q.s0); PINNED = true; render(0); refresh(); if (TOOL) F.say(''); }
+function setLive(on) { LIVE = on; PINNED = !on; if (on) { refresh(); } else { tiltTo(0, function () { render(0); refresh(); }); } }
+function reset() { if (F.busy || BUSY) return; HIST.push(cl(S)); S = cl(Q.s0); PINNED = !LIVE; render(0); refresh(); if (TOOL) F.say(''); }
 function solvedForm(s) { return (s.L.x === 1 && s.L.c === 0 && s.R.x === 0) || (s.R.x === 1 && s.R.c === 0 && s.L.x === 0); }
 function check() {
   if (F.busy || BUSY) return;
@@ -902,6 +904,7 @@ function check() {
       F.win('평형! x = ' + val, 2000); if (TOOL) BUSY = false;
     } else {
       F.miss('기울었어요! 양쪽에 똑같이 했는지 확인해요');
+      if (LIVE) { BUSY = false; return; }
       setTimeout(function () { tiltTo(0, function () { PINNED = true; render(0); BUSY = false; }); }, 900);
     }
   });
@@ -934,7 +937,7 @@ function loadEq(s0) {
   if (!dx) { F.miss('x가 양쪽에서 없어지는 식은 저울로 풀 수 없어요'); return false; }
   if (dc % dx) { F.miss('해가 정수인 식만 쓸 수 있어요'); return false; }
   if (Math.abs(s0.L.x) > 6 || Math.abs(s0.R.x) > 6 || Math.abs(s0.L.c) > 18 || Math.abs(s0.R.c) > 18) { F.miss('x는 6개, 수는 18까지 올릴 수 있어요'); return false; }
-  Q = { s0: s0, x0: dc / dx, moves: 0 }; S = cl(s0); HIST = []; PINNED = true; BUSY = false; DRAG = null;
+  Q = { s0: s0, x0: dc / dx, moves: 0 }; S = cl(s0); HIST = []; PINNED = !LIVE; BUSY = false; DRAG = null;
   var keep = V ? { eq: V.eq, note: V.note, start: V.start } : {};
   F.ui.stage.innerHTML = ''; F.ui.stage.appendChild(draw()); V.eq = keep.eq; V.note = keep.note; V.start = keep.start; V.tun.style.display = TUNNEL ? '' : 'none';
   render(0); refresh();
@@ -950,14 +953,15 @@ function toolInit() {
   V.note = el('span', 'bnote', ''); pr.appendChild(V.note);
   var bar = F.ui.extra;
   var inp = el('input', 'btin'); inp.type = 'text'; inp.placeholder = '예: 2x+3=x+7'; inp.setAttribute('aria-label', '식 입력');
-  var go = el('button', 'sbtn primary', '이 식으로'), rnd = el('button', 'sbtn', '무작위 식'), tn = el('button', 'sbtn btun0', '');
-  [go, rnd, tn].forEach(function (b) { b.type = 'button'; });
+  var go = el('button', 'sbtn primary', '이 식으로'), rnd = el('button', 'sbtn', '무작위 식'), tn = el('button', 'sbtn btun0', ''), pin = el('button', 'sbtn btun0 on', '저울 고정 켜짐');
+  [go, rnd, tn, pin].forEach(function (b) { b.type = 'button'; });
+  pin.addEventListener('click', function () { if (BUSY) return; setLive(!LIVE); pin.textContent = LIVE ? '저울 고정 꺼짐' : '저울 고정 켜짐'; pin.classList.toggle('on', !LIVE); });
   var setTun = function (on) { TUNNEL = on; tn.textContent = on ? '이항 통로 켜짐' : '이항 통로 꺼짐'; tn.classList.toggle('on', on); if (V.tun) V.tun.style.display = on ? '' : 'none'; };
   go.addEventListener('click', function () { var e = parseEq(inp.value); if (!e) { F.miss('식을 2x+3=x+7처럼 써 주세요'); return; } loadEq(e); });
   inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.stopPropagation(); e.preventDefault(); go.click(); } });
   rnd.addEventListener('click', function () { var q = makeRound(pick(['easy', 'normal', 'hard']), 0); loadEq(q.s0); inp.value = eqText(q.s0).replace(/ /g, ''); });
   tn.addEventListener('click', function () { setTun(!TUNNEL); });
-  bar.appendChild(inp); bar.appendChild(go); bar.appendChild(rnd); bar.appendChild(tn);
+  bar.appendChild(inp); bar.appendChild(go); bar.appendChild(rnd); bar.appendChild(tn); bar.appendChild(pin);
   setTun(false);
   var q0 = { L: { x: 1, c: 3 }, R: { x: 0, c: 7 } }; inp.value = 'x+3=7';
   V.start = sb; loadEq(q0); V.start = sb;
