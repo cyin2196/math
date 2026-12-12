@@ -402,8 +402,8 @@ var CONFIG = {
 var MLP_VERSION = '1.1.0';
 
 var GRADES = ['M1', 'M2', 'M3', 'H1', 'H2', 'H3'];   // 학생 학년
-var CONTENT_GRADES = GRADES.concat(['E']);   // 게임·단원 학년 (E = 기초 다지기: 초등 복습, 모든 학생에게 열려요)
-var GRADE_NAMES = { E: '기초(초등)', M1: '중1', M2: '중2', M3: '중3', H1: '고1', H2: '고2', H3: '고3' };
+var CONTENT_GRADES = ['E'].concat(GRADES);   // 게임·단원 학년 (E = 기초 다지기: 초등 복습, 모든 학생에게 열려요)
+var GRADE_NAMES = { E: '초등', M1: '중1', M2: '중2', M3: '중3', H1: '고1', H2: '고2', H3: '고3' };
 var GRADE_COLORS = { E: '#E8A87C', M1: '#7FB6A4', M2: '#6E8FD8', M3: '#D9C27A', H1: '#C79BD1', H2: '#E39A8B', H3: '#8FB8D9' };
 var STAMPS = ['참 잘했어요', '최고예요', '노력했어요'];
 
@@ -3530,7 +3530,7 @@ route('/games', function (app) {
   load(page, function () { return api('games.list', {}); }, function (d) {
     append(page, h('h1.h1', '학년을 선택하세요'), h('p.muted', TX('games.gradeHelp')));
     var hasE = d.grades.some(function (x) { return x.code === 'E' && x.state !== 'empty'; });   // 기초(초등)는 게임이 있을 때만
-    (hasE ? [['기초 다지기 (초등 복습)', ['E'], '']] : []).concat([['중학교', ['M1', 'M2', 'M3'], ''], ['고등학교', ['H1', 'H2', 'H3'], '.h']]).forEach(function (grp) {
+    (hasE ? [['초등 복습', ['E'], '']] : []).concat([['중학교', ['M1', 'M2', 'M3'], ''], ['고등학교', ['H1', 'H2', 'H3'], '.h']]).forEach(function (grp) {
       var gg = h('div.grade-grid' + grp[2]);
       grp[1].forEach(function (code) {
         var g = d.grades.filter(function (x) { return x.code === code; })[0], dashed = g.state === 'locked' || g.state === 'empty';
@@ -3580,7 +3580,7 @@ function renderGames(app, gradeCode) {
     if (wide) {
       var gl = h('nav.card.tight.gradelist', { 'aria-label': '학년' });
       var hasE2 = d.grades.some(function (x) { return x.code === 'E' && x.state !== 'empty'; });
-      (hasE2 ? [['기초 다지기', ['E']]] : []).concat([['중학교', ['M1', 'M2', 'M3']], ['고등학교', ['H1', 'H2', 'H3']]]).forEach(function (grp) {
+      (hasE2 ? [['초등 복습', ['E']]] : []).concat([['중학교', ['M1', 'M2', 'M3']], ['고등학교', ['H1', 'H2', 'H3']]]).forEach(function (grp) {
         gl.appendChild(h('div.cap.muted', { style: 'padding:8px 14px 4px' }, grp[0]));
         grp[1].forEach(function (c) { var g = d.grades.filter(function (x) { return x.code === c; })[0]; gl.appendChild(h('button', { type: 'button', class: c === code ? 'on' : '', onclick: function () { if (c !== code) gradeTap(g, d); } }, h('span', gradeName(c)), h('span.small.muted', GRADE_STATE_TEXT[g.state]))); });
       });
@@ -4663,6 +4663,7 @@ route('/admin/content', function (app, p, q) {
         description: field({ label: '한 줄 설명', max: 60, value: g.description }),
         memo: field({ label: '메모 (선생님만 보여요)', type: 'textarea', max: 300, rows: 2, value: g.memo || '', help: '왜 제작 중인지, 무엇을 고칠지 적어 두면 나중에 편해요.' }),
         category: field({ label: '분류', type: 'select', options: [['subject', '교과 게임'], ['puzzle', '퍼즐 게임']], value: g.category }),
+        gradeSel: field({ label: '학년', type: 'select', options: CONTENT_GRADES.map(function (c) { return [c, gradeName(c)]; }), value: grade, help: '학년을 바꾸면 그 학년의 단원 중에서 골라요.' }),
         unitId: field({ label: '단원', type: 'select', options: d.units.map(function (u, i) { return [u.unitId, (i + 1) + '. ' + u.name]; }), value: g.unitId }),
         url: field({ label: '게임 HTML 주소', value: g.url, counter: false, placeholder: 'games/게임ID.html' }),
         scope: field({ label: '공개 범위', type: 'select', options: [['default', '기본(대상 학년과 그 위 학년)'], ['all', '전체 학년'], ['classes', '지정 학급만']], value: g.scope }),
@@ -4670,6 +4671,13 @@ route('/admin/content', function (app, p, q) {
         maxScore: field({ label: '최대 점수 (시간 게임은 최소 시간)', type: 'number', value: g.maxScore, help: '비우면 검사하지 않아요.' }),
         minDurationSec: field({ label: '최소 플레이 시간(초)', type: 'number', min: 0, maxNum: 600, value: g.minDurationSec, help: '0이면 사용 안 함. 보기가 적어 찍기 쉬운 게임에만 쓰세요.' })
       };
+      // 학년을 바꾸면 그 학년 단원 목록으로 바꿔요 (다른 학년으로 옮기기)
+      F.gradeSel.input.addEventListener('change', function () {
+        var ng = F.gradeSel.value, fill = function (us) { clear(F.unitId.input); us.forEach(function (u, i) { F.unitId.input.appendChild(h('option', { value: u.unitId }, (i + 1) + '. ' + u.name)); }); if (!us.length) toast('그 학년에는 아직 단원이 없어요.', { error: true }); };
+        if (ng === grade) return fill(d.units);
+        var c = swrGet('content-' + ng); if (c) fill(c.units || []);
+        api('admin.content.get', { gradeCode: ng }).then(function (r) { swrSet('content-' + ng, r); if (F.gradeSel.value === ng) fill(r.units || []); }).catch(errToast);
+      });
       F.gameId.input.addEventListener('blur', function () { if (isNew && F.gameId.value && !F.url.value) F.url.value = 'games/' + F.gameId.value + '.html'; });
       var clsBox = h('div.row.wrap'); var drawCls = function () { clear(clsBox); if (F.scope.value !== 'classes') return; clsBox.appendChild(h('div.label', { style: 'width:100%' }, '지정 학급')); (d.classes.length ? d.classes : []).forEach(function (c) { clsBox.appendChild(h('label.check', h('input', { type: 'checkbox', value: c, checked: g.scopeClasses.indexOf(c) >= 0 }), c)); }); if (!d.classes.length) clsBox.appendChild(h('span.muted', '재학 중인 학급이 없어요.')); };
       F.scope.input.addEventListener('change', drawCls); drawCls();
@@ -4680,7 +4688,7 @@ route('/admin/content', function (app, p, q) {
       var save = h('button.btn.primary', { type: 'button' }, '저장');
       var del = isNew ? null : h('button.btn.danger-outline', { type: 'button' }, '삭제');
       var form = h('div.col.gap16', h('div.row.between', h('h2.h2', isNew ? '게임 추가' : '게임 편집'), h('button.btn.link', { type: 'button', onclick: function () { if (state.dirty) confirmBox(t('C-A0'), '나가기').then(function (ok) { if (ok) { state.dirty = false; drawGames(); } }); else drawGames(); } }, '목록으로')),
-        h('div.formgrid', F.name.el, F.gameId.el, h('div.full', F.description.el), h('div.full', F.memo.el), F.category.el, F.unitId.el, h('div.full', h('div.row.top', h('div.grow', F.url.el), h('div', { style: 'padding-top:26px' }, preview))), F.scope.el, F.scoreType.el, h('div.full', clsBox), F.maxScore.el, F.minDurationSec.el),
+        h('div.formgrid', F.name.el, F.gameId.el, h('div.full', F.description.el), h('div.full', F.memo.el), F.category.el, h('div'), F.gradeSel.el, F.unitId.el, h('div.full', h('div.row.top', h('div.grow', F.url.el), h('div', { style: 'padding-top:26px' }, preview))), F.scope.el, F.scoreType.el, h('div.full', clsBox), F.maxScore.el, F.minDurationSec.el),
         h('div', h('div.label', '상태'), status, stHelp), h('label.check', rank, '랭킹 사용'),
         h('div.row', del, h('div.grow'), h('button.btn', { type: 'button', onclick: function () { state.dirty = false; drawGames(); } }, '취소'), save));
       markDirty(form);
@@ -4694,6 +4702,11 @@ route('/admin/content', function (app, p, q) {
           .then(function () {
             // 다시 불러오지 않고 화면의 목록을 바로 고쳐요
             var ng = { gameId: F.gameId.value, name: F.name.value, memo: F.memo.value, description: F.description.value, category: F.category.value, gradeCode: grade, unitId: F.unitId.value, url: F.url.value, scope: F.scope.value, scopeClasses: cls, status: st, rankingEnabled: rank.checked, scoreType: F.scoreType.value, maxScore: F.maxScore.value, minDurationSec: Number(F.minDurationSec.value) || 0, order: isNew ? d.games.filter(function (x) { return x.unitId === F.unitId.value; }).length + 1 : g.order, hasPlays: !!g.hasPlays };
+            var toG = F.gradeSel.value;
+            if (toG !== grade) {   // 다른 학년으로 옮겼어요
+              d.games = d.games.filter(function (x) { return x.gameId !== ng.gameId; }); commitContent(grade, d);
+              state.dirty = false; toast(gradeName(toG) + '(으)로 옮겼어요.'); go('#/admin/content?grade=' + toG + '&unit=' + encodeURIComponent(F.unitId.value)); return;
+            }
             if (isNew) d.games.push(ng); else d.games = d.games.map(function (x) { return x.gameId === ng.gameId ? ng : x; });
             commitContent(grade, d);
             state.dirty = false; toast(t('AD-90')); unitId = F.unitId.value; drawUnits(); drawGames();
@@ -5535,9 +5548,9 @@ function lessonGrid(page, myGrade, admin, open, sessionTool) {
             .catch(function (e) { inp.checked = !v; toast(e.message); }).then(function () { inp.disabled = false; });
         }, x.name + ' 학생 공개')));
       }
-      grid.appendChild(h('div.card.tight.game-card',
+      grid.appendChild(h('div.card.tight.game-card', { style: 'display:flex;flex-direction:column' },
         h('div.row.top', h('span.game-ico.lesson-ico', x.ico), h('div.grow', h('div.h2.ellipsis', x.name), h('div.small.muted', x.unit), h('div.small.muted.mt4', x.desc))),
-        tog, foot));
+        h('div', { style: 'margin-top:auto' }, tog, foot)));   // 설명 길이가 달라도 [학생 공개]와 [열기]가 같은 높이에
     });
     page.appendChild(h('section.card.mt12', h('div.row.between', { style: 'margin-bottom:12px' }, h('h2.h2', gradeName(g)), g === myGrade ? h('span.badge.info', '내 학년') : null), grid));
   });
