@@ -5538,7 +5538,7 @@ function lessonGrid(page, myGrade, admin, open, sessionTool) {
   grades.forEach(function (g) {
     var grid = h('div.game-grid');
     tools.filter(function (x) { return x.grade === g; }).forEach(function (x) {
-      var foot = h('a.btn.primary.block', { href: '#/lesson/' + x.id }, '열기');
+      var foot = h('a.btn.primary.block', { href: '#/lesson/' + x.id, style: 'margin-top:14px' }, '열기');
       var tog = null;
       if (admin) {
         var lab = h('span.small', open[x.id] ? '학생에게 열림' : '학생에게 닫힘');
