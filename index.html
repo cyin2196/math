@@ -17,7 +17,7 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
-body{font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;font-size:15px;line-height:1.5;color:var(--c-text);background:var(--c-bg);-webkit-text-size-adjust:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;font-size:15px;line-height:1.5;color:var(--c-text);background:var(--c-bg);-webkit-text-size-adjust:100%;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty}
 button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
 a{color:var(--c-primary)}
 a:hover{color:var(--c-primary-hover)}
@@ -376,6 +376,8 @@ a.rhead{text-decoration:none;color:inherit}
 a.rhead:hover b{color:var(--c-primary)}
 
 .small.memo{color:#92400E;background:#FFFBEB;border-radius:8px;padding:2px 8px;margin-top:4px;white-space:normal;max-width:360px}
+
+.small.muted,.help,.game-card .small{text-wrap:pretty}
 
 </style>
 </head>
@@ -5537,7 +5539,8 @@ function lessonGrid(page, myGrade, admin, open, sessionTool) {
   if (!grades.length) { page.appendChild(emptyState(admin ? '아직 수업 자료가 없어요.' : '지금 열려 있는 수업 자료가 없어요. 선생님이 수업 때 열어 줄 거예요.')); return; }
   grades.forEach(function (g) {
     var grid = h('div.game-grid');
-    tools.filter(function (x) { return x.grade === g; }).forEach(function (x) {
+    var uo = function (x) { var i = (DEFAULT_UNITS[g] || []).indexOf(x.unit); return i < 0 ? 99 : i; };   // 단원 순서대로
+    tools.filter(function (x) { return x.grade === g; }).sort(function (a, b) { return uo(a) - uo(b); }).forEach(function (x) {
       var foot = h('a.btn.primary.block', { href: '#/lesson/' + x.id, style: 'margin-top:14px' }, '열기');
       var tog = null;
       if (admin) {
