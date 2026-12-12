@@ -40,8 +40,9 @@
   .prompt b{display:block;font-size:44px;font-weight:800;color:var(--c-primary);letter-spacing:.5px;white-space:nowrap}
   #game.portrait .prompt b{display:inline;font-size:34px}
   .timebar{height:10px;border-radius:5px;background:var(--c-bg);overflow:hidden}
-  .timebar i{display:block;height:100%;width:100%;background:var(--c-primary);transform-origin:left;border-radius:5px}
+  .timebar i{display:block;height:100%;width:100%;background:var(--c-primary);transform-origin:left;will-change:transform;backface-visibility:hidden}   /* 줄어드는 막대가 떨리지 않게 */
   .timebar.low i{background:var(--c-accent)}
+  .ftm{font-variant-numeric:tabular-nums;display:inline-block;min-width:4.2em;text-align:center}   /* 숫자가 바뀌어도 칸 크기가 그대로 */
   .gain{min-height:32px;font-size:24px;font-weight:800;text-align:center;color:var(--c-success)}
   .gain.miss{color:var(--c-danger);font-size:18px}
   .board{position:relative;flex:none}
@@ -294,7 +295,7 @@ function Frame(o) {
     screen.innerHTML = '';
     var game = el('div', 'fx'); game.id = 'game'; screen.appendChild(game);
     var stage = el('div', 'stage'), panel = el('div', 'panel');
-    var top = el('div', 'top'), qn = el('span'), tm = el('span'), scEl = el('span');
+    var top = el('div', 'top'), qn = el('span'), tm = el('span', 'ftm'), scEl = el('span');
     top.appendChild(qn); top.appendChild(tm); top.appendChild(scEl);
     var prompt = el('div', 'fprompt'); prompt.setAttribute('aria-live', 'polite');
     var extra = el('div', 'fextra');
@@ -329,7 +330,7 @@ function Frame(o) {
     cancelAnimationFrame(F.raf);
     if (F.busy) return;
     var t = F.sec(), L = F.limit(), left = Math.max(0, L - t);
-    F.ui.tm.textContent = t.toFixed(1) + '초';
+    var tt = t.toFixed(1) + '초'; if (F.ui.tm.textContent !== tt) F.ui.tm.textContent = tt;
     F.ui.barIn.style.transform = 'scaleX(' + (left / L) + ')';
     F.ui.bar.classList.toggle('low', left < Math.min(10, L / 4));
     if (o.frame) o.frame(F, t);
