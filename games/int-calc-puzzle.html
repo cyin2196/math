@@ -122,9 +122,10 @@ var SCORE_TYPE = 'high';
 var COUNT = 1;   // 한 판에 퍼즐 하나
 var LEVELS = {
   // vals: 쓰는 수 · ops: 묶음 계산 · sizes: 묶음 크기 (확률용 목록)
-  easy:   { name: '하', total: 600,  N: 4, vals: [-2, -1, 1, 2],          ops: ['+'],      sizes: [1, 2, 2, 2, 3, 3], max: 600, top: 45,  full: 160 },
-  normal: { name: '중', total: 800,  N: 5, vals: [-2, -1, 1, 2, 3],       ops: ['+', '×'], sizes: [1, 2, 2, 3, 3],    max: 800, top: 80,  full: 260 },
-  hard:   { name: '상', total: 1000, N: 6, vals: [-3, -2, -1, 1, 2, 3],   ops: ['+', '×'], sizes: [2, 2, 3, 3, 4],    max: 1000, top: 120, full: 380 }
+  // 12/13: 더 쉽게 (하 3×3 · 중 4×4 덧셈만 · 상 5×5)
+  easy:   { name: '하', total: 600,  N: 3, vals: [-1, 1, 2],              ops: ['+'],      sizes: [1, 2, 2, 2, 3],       max: 600, top: 25, full: 90 },
+  normal: { name: '중', total: 800,  N: 4, vals: [-2, -1, 1, 2],          ops: ['+'],      sizes: [1, 1, 2, 2, 2, 3],    max: 800, top: 45, full: 160 },
+  hard:   { name: '상', total: 1000, N: 5, vals: [-2, -1, 1, 2, 3],       ops: ['+', '×'], sizes: [1, 2, 2, 3, 3],       max: 1000, top: 80, full: 260 }
 };
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
