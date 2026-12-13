@@ -380,6 +380,9 @@ a.rhead:hover b{color:var(--c-primary)}
 .small.muted,.help,.game-card .small{text-wrap:pretty}
 
 .memocell{min-width:170px;max-width:260px}
+.agrow td{vertical-align:top}.gamecell{white-space:normal!important;min-width:200px;max-width:320px}.gamecell .memobtn{margin-top:6px}
+.relrow{display:flex;flex-direction:column;gap:2px}.relrow .input.sm{width:150px}
+.gtag{display:inline-block;color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px}
 .memobtn{all:unset;cursor:pointer;display:block;width:100%;box-sizing:border-box;padding:4px 8px;border-radius:8px;font-size:13px;color:#92400E;background:#FFFBEB;white-space:normal;word-break:keep-all}
 .memobtn.empty{color:var(--c-text-3,#94A3B8);background:transparent;border:1px dashed var(--c-border,#CBD5E1)}
 .memobtn:hover{filter:brightness(.97)}
@@ -4809,7 +4812,7 @@ function allGamesView(body, filter) {
       } }, '삭제');
       // 메모: 눌러서 바로 적고 Enter (또는 칸 밖을 누르면) 저장
       var quick = function (patch) { return api('admin.games.quick', Object.assign({ gameId: g.gameId }, patch)).then(function (res) { g.memo = res.memo; g.releaseAt = res.releaseAt; g.status = res.status; commitContent(g.gradeCode, r.d); return res; }); };
-      var memoCell = h('td.memocell');
+      var memoCell = h('div.memocell');
       var showMemo = function () { clear(memoCell); memoCell.appendChild(h('button.memobtn' + (g.memo ? '' : '.empty'), { type: 'button', title: '눌러서 메모 쓰기', onclick: editMemo }, g.memo || '＋ 메모')); };
       var editMemo = function () {
         clear(memoCell); var inp = h('input.input.sm', { value: g.memo || '', maxlength: 300, placeholder: '예: 2주차 공개 / 난이도 조정 필요' }); memoCell.appendChild(inp); inp.focus(); var done = false;
@@ -4822,22 +4825,19 @@ function allGamesView(body, filter) {
       var tmr = new Date(Date.now() + 9 * 3600e3 + 86400e3).toISOString().slice(0, 10);
       var dIn = h('input.input.sm', { type: 'date', value: g.releaseAt || '', min: tmr, 'aria-label': g.name + ' 공개 예약 날짜' });
       dIn.addEventListener('change', function () { var v = dIn.value; quick({ releaseAt: v }).then(function () { toast(v ? g.name + ' · ' + (+v.slice(5, 7)) + '월 ' + (+v.slice(8)) + '일에 저절로 공개돼요.' : g.name + ' · 공개 예약을 지웠어요.'); redraw(); }).catch(function (e) { dIn.value = g.releaseAt || ''; errToast(e); }); });
-      var relCell = h('td', g.status === 'public' ? h('span.small.muted', '공개 중') : dIn);
-      return h('tr',
-        h('td', gradeName(g.gradeCode)),
-        h('td', u.name || '-'),
-        h('td', h('div', { style: 'font-weight:600' }, g.name), h('div.small.muted', g.gameId)),
-        memoCell,
-        h('td', statusBadge(g.status), g.releaseAt ? h('div.small.relbadge', '📅 ' + (+g.releaseAt.slice(5, 7)) + '/' + (+g.releaseAt.slice(8)) + ' 공개') : null),
-        relCell,
-        h('td', sel),
-        h('td', h('div.row.small', { style: 'gap:6px;white-space:nowrap' }, ptsSw, h('span', u.pointsEnabled ? '수업 완료' : '수업 전'))),
-        h('td', h('div.row.small', { style: 'gap:6px;white-space:nowrap' }, rankSw, h('span', g.rankingEnabled ? '사용' : '안 함'))),
-        h('td', g.hasPlays ? '있음' : '-'),
-        h('td', h('div.row', { style: 'gap:6px;flex-wrap:nowrap' }, h('button.btn.sm', { type: 'button', onclick: function () { go('#/admin/content?grade=' + g.gradeCode + '&unit=' + encodeURIComponent(g.unitId) + '&edit=' + encodeURIComponent(g.gameId)); } }, '편집'), delBtn)));
+      var relBox = g.status === 'public' ? null : h('div.relrow', h('span.small.muted', '📅 공개 예약'), dIn);
+      var editBtn = h('button.btn.sm', { type: 'button', onclick: function () { go('#/admin/content?grade=' + g.gradeCode + '&unit=' + encodeURIComponent(g.unitId) + '&edit=' + encodeURIComponent(g.gameId)); } }, '편집');
+      return h('tr.agrow',
+        h('td', h('span.gtag', { style: 'background:' + (GRADE_COLORS[g.gradeCode] || '#64748B') }, gradeName(g.gradeCode)), h('div.small', { style: 'margin-top:4px;white-space:normal;max-width:150px' }, u.name || '-')),
+        h('td.gamecell', h('div', { style: 'font-weight:600' }, g.name), h('div.small.muted', g.gameId + (g.hasPlays ? ' · 기록 있음' : '')), memoCell),
+        h('td', h('div.col', { style: 'gap:6px;align-items:flex-start' }, sel, relBox, g.releaseAt ? h('div.small.relbadge', '📅 ' + (+g.releaseAt.slice(5, 7)) + '/' + (+g.releaseAt.slice(8)) + ' 공개') : null)),
+        h('td', h('div.col.small', { style: 'gap:6px' },
+          h('div.row', { style: 'gap:6px;white-space:nowrap' }, ptsSw, h('span', '포인트 ' + (u.pointsEnabled ? '켬' : '끔'))),
+          h('div.row', { style: 'gap:6px;white-space:nowrap' }, rankSw, h('span', '랭킹 ' + (g.rankingEnabled ? '켬' : '끔'))))),
+        h('td', h('div.col', { style: 'gap:6px' }, editBtn, delBtn)));
     });
-    body.appendChild(h('div.card.mt16', h('p.small.muted', { style: 'margin:0 0 8px' }, '메모 칸을 누르면 바로 적을 수 있고(Enter로 저장), 공개 예약 날짜를 고르면 그날부터 저절로 공개돼요. 상태·포인트·랭킹도 바로 바꿀 수 있어요. 포인트는 단원 단위라서 같은 단원의 게임에 모두 적용돼요. 랭킹을 켜면 랭킹 화면에 순위표가 나오고 시즌 게임으로 고를 수 있어요.'),
-      tbl(['학년', '단원', '게임', '메모', '상태', '공개 예약', '상태 바꾸기', '포인트', '랭킹', '기록', ''], trs)));
+    body.appendChild(h('div.card.mt16', h('p.small.muted', { style: 'margin:0 0 8px' }, '메모를 누르면 바로 적을 수 있고(Enter로 저장), 공개 예약 날짜를 고르면 그날부터 저절로 공개돼요. 포인트는 단원 단위라서 같은 단원의 게임에 모두 적용돼요(켬 = 수업 완료). 랭킹을 켜면 랭킹 화면에 순위표가 나와요.'),
+      tbl(['학년 · 단원', '게임 · 메모', '상태', '포인트 · 랭킹', ''], trs)));
   }, { cache: 'allgames' });
 }
 /* 전체 게임에서 게임 추가: 학년·단원을 고르면 그 단원의 게임 추가 화면으로 가요 */
@@ -5578,6 +5578,8 @@ var LESSON_TOOLS = [
   { id: 'revolve', name: '회전체 만들기', grade: 'M1', unit: '입체도형의 성질', ico: '🌀', url: 'games/revolve-tool.html', desc: '평면도형을 회전축으로 돌려 회전체를 만들고, 자른 단면도 봐요.' },
   { id: 'balance', name: '추·풍선 저울', grade: 'M1', unit: '일차방정식', ico: '⚖️', url: 'games/balance-tool.html', desc: '상자·추·풍선을 양쪽에 똑같이 더하고 빼며 방정식을 풀어요. 이항 통로를 켜면 반대쪽으로 넘길 때 부호가 바뀌어요.' },
   { id: 'netfold', name: '전개도 접기', grade: 'M1', unit: '입체도형의 성질', ico: '🧊', url: 'games/net-fold-tool.html', desc: '정육면체 전개도 11가지를 골라 직접 접어 봐요. 안 되는 전개도도 접어 볼 수 있어요.' },
+  { id: 'psplit', name: '다각형 쪼개기', grade: 'M1', unit: '평면도형의 성질', ico: '🔺', url: 'games/polygon-split-tool.html', desc: 'n각형을 삼각형으로 직접 나눠 내각의 합을 확인해요. 안쪽 점에서 나누면 내각이 아닌 각(360°)도 눈으로 봐요.' },
+  { id: 'problab', name: '주사위·동전 실험실', grade: 'M2', unit: '확률', ico: '🎲', url: 'games/prob-lab.html', desc: '동전과 주사위를 10번, 100번, 1000번 던지며 상대도수가 확률에 가까워지는 모습을 봐요.' },
   { id: 'lines', name: '두 직선과 연립방정식', grade: 'M2', unit: '일차함수와 일차방정식의 관계', ico: '📈', url: 'games/line-tool.html', desc: '두 직선의 기울기와 y절편을 바꾸며 만나는 점(해), 평행(해 없음), 겹침(해가 무수히 많음)을 보여 줘요.' },
 ];
 function lessonById(id) { return LESSON_TOOLS.filter(function (x) { return x.id === id; })[0]; }
