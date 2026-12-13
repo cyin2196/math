@@ -92,7 +92,7 @@
   .lv small{font-size:13px;font-weight:600;color:var(--c-text-2)}
   .lv.on{border-color:var(--c-primary);background:var(--c-primary-tint);color:var(--c-primary)}
   #game.tool .tooltitle{font-size:16px;font-weight:900;color:var(--c-primary)}
-  #game.tool .panel{width:330px;max-height:100%;overflow:auto;justify-content:flex-start}
+  #game.tool .panel{width:360px;max-height:100%;overflow:auto;justify-content:flex-start;gap:6px}
   #game.tool.portrait .panel{width:100%;max-width:640px;max-height:none;overflow:visible;order:0}
   #game.tool.portrait{overflow:auto;justify-content:flex-start}
   #game.tool.portrait .stage{flex:none;height:min(70vh,100vw)}
@@ -108,14 +108,14 @@
   .ptdot{stroke:#fff;stroke-width:3}
   .ptv.sel .ptdot{r:14;stroke:#7C3AED;stroke-width:4}
   .ptlab{font-size:22px;font-weight:900;font-style:italic;font-family:'Times New Roman',serif;fill:#1E293B;paint-order:stroke;stroke:#fff;stroke-width:4;pointer-events:none}
-  .pthow{font-size:15px;font-weight:800;color:var(--c-text);text-align:center;line-height:1.4;text-wrap:balance}
+  .pthow{font-size:14px;font-weight:800;color:var(--c-text);text-align:center;line-height:1.4;text-wrap:balance}
   .fextra.ptpanel{flex-direction:column;flex-wrap:nowrap;align-items:stretch}
-  .ptsec{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:var(--c-bg)}
+  .ptsec{display:flex;flex-direction:column;gap:5px;padding:6px 8px;border-radius:12px;background:var(--c-bg)}
   .ptsech{font-size:13px;font-weight:800;color:var(--c-text-2)}
   .ptrow{display:flex;flex-wrap:wrap;gap:6px}
   .ptrow.nav .ptchip{flex:1}
   .ptcol{display:flex;flex-direction:column;gap:6px}
-  .ptchip{min-height:40px;min-width:40px;padding:0 10px;font-size:15px;border-width:2px}
+  .ptchip{min-height:36px;min-width:0;padding:0 8px;font-size:14px;border-width:2px}
   .ptchip.wide{width:100%}
   .ptchip.on{border-color:var(--c-primary);background:var(--c-primary-tint);color:var(--c-primary)}
   .ptsum{display:flex;flex-direction:column;gap:6px}
@@ -131,6 +131,10 @@
   .pttg{transition:transform .6s cubic-bezier(.3,1.3,.5,1),opacity .25s}.pttg.dim{opacity:.22}
   .pttrio{fill:none;stroke:#1E3A8A;stroke-width:3;stroke-linejoin:round;transition:opacity .3s}.pttrio.hide{opacity:0}
   .ptlab.sm{font-size:17px}
+  .ptns{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px}.ptns .ptchip{padding:0}
+  .ptgrid2{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+  .ptl{font-size:13px;line-height:1.4}.ptl.big{font-size:15px;padding:4px 8px}
+  .ptsum{gap:4px}.ptstep{gap:5px;margin-top:4px}.ptvt{font-size:13px;line-height:1.4}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -693,7 +697,7 @@ function update() {
       var cx = 0, cy = 0; f.forEach(function (k) { cx += node(k).x / 3; cy += node(k).y / 3; });
       var dx = cx - gc.x, dy = cy - gc.y, dd = Math.hypot(dx, dy);
       if (dd < 1) { dx = 0; dy = -1; dd = 1; }
-      var amt = 26 + Math.min(40, S.n * 3), off = 'translate(' + (dx / dd * amt).toFixed(1) + 'px,' + (dy / dd * amt).toFixed(1) + 'px)';
+      var amt = 22 + Math.min(18, S.n * 2), off = 'translate(' + (dx / dd * amt).toFixed(1) + 'px,' + (dy / dd * amt).toFixed(1) + 'px)';
       var tg = sv('g', { class: 'pttg' + (S.view >= 0 && S.view !== ti ? ' dim' : '') }, g);
       tg.style.transform = wasSP ? off : 'translate(0px,0px)';
       later.push([tg, SP ? off : 'translate(0px,0px)']);
@@ -736,21 +740,21 @@ function info(fs) {
   var line = function (t, cls) { var d = el('div', 'ptl ' + (cls || '')); d.innerHTML = t; box.appendChild(d); return d; };
   U.stepper.style.display = S.tris ? '' : 'none';
   if (!S.tris) {
-    U.how.textContent = S.first != null ? nm(S.first) + '을(를) 골랐어요. 이을 점을 눌러요 (다시 누르면 취소)' : '꼭짓점 두 개를 차례로 눌러 선을 그어요. 다각형 안쪽이나 변을 누르면 점 P가 생겨요.';
+    U.how.textContent = S.first != null ? nm(S.first) + '을(를) 골랐어요. 이을 점을 눌러요' : '꼭짓점 두 개를 눌러 선을 그어요 · 안쪽이나 변을 누르면 점 P';
     line(n + '각형의 내각 ' + n + '개에 색을 칠해 두었어요.');
     var need = S.P ? '' : ' (한 꼭짓점에서 그으면 대각선 ' + (n - 3) + '개)';
     if (n > 3) line('삼각형으로 모두 나눠 보세요' + need + '.', 'muted');
     return;
   }
-  U.how.textContent = '삼각형으로 모두 나눴어요! [삼각형 하나씩 보기]로 각을 하나씩 확인해요.';
+  U.how.textContent = '삼각형으로 모두 나눴어요!';
   var m = S.tris.length, tot = 180 * m;
   line('삼각형 <b>' + m + '개</b> → 180° × ' + m + ' = <b>' + tot + '°</b>');
   if (!S.P) {
-    line('삼각형의 각을 모두 모으면 <b>' + n + '각형의 내각</b>과 딱 같아요. (삼각형마다 색이 꼭짓점 색과 같아요)', 'ok');
+    line('삼각형의 각을 모두 모으면 <b>' + n + '각형의 내각</b>과 딱 같아요.', 'ok');
     line(n + '각형의 내각의 합 = 180° × (' + n + ' − 2) = <b>' + 180 * (n - 2) + '°</b>', 'big');
   } else {
     var extra = S.P.edge >= 0 ? 180 : 360;
-    line('그런데 점 P에 모인 각(▨)은 <b>다각형의 내각이 아니에요</b>. ' + (S.P.edge >= 0 ? '변 위의 한 점에 모인 각은 180°(평각)' : '한 점에 모인 각은 한 바퀴, 360°') + '예요.', 'warn');
+    line('점 P에 모인 각(▨)은 <b>내각이 아니에요</b> → ' + (S.P.edge >= 0 ? '평각 180°' : '한 바퀴 360°'), 'warn');
     line(n + '각형의 내각의 합 = ' + tot + '° − ' + extra + '° = <b>' + (tot - extra) + '°</b> = 180° × (' + n + ' − 2)', 'big');
   }
   U.vtxt.innerHTML = S.view < 0 ? '전체 보기' : triText(S.view);
@@ -823,7 +827,7 @@ function autoEdge() {
 
 /* ==================== 화면 ==================== */
 function init() {
-  var svg = sv('svg', { viewBox: '-20 -20 ' + (W + 40) + ' ' + (H + 40), class: 'ptsvg', role: 'img', 'aria-label': '다각형' });
+  var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'ptsvg', role: 'img', 'aria-label': '다각형' });
   var defs = sv('defs', {}, svg), pat = sv('pattern', { id: 'pthatch', width: 7, height: 7, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
   sv('rect', { width: 7, height: 7, fill: '#E2E8F0' }, pat); sv('line', { x1: 0, y1: 0, x2: 0, y2: 7, stroke: '#475569', 'stroke-width': 3 }, pat);
   U.g = sv('g', {}, svg);
@@ -837,21 +841,20 @@ function init() {
   var pr = F.ui.prompt; U.how = el('div', 'pthow', ''); pr.appendChild(U.how);
   var x = F.ui.extra; x.classList.add('ptpanel');
   var sec = function (t) { var d = el('div', 'ptsec'); if (t) d.appendChild(el('div', 'ptsech', t)); x.appendChild(d); return d; };
-  var s1 = sec('몇 각형?'), nr = el('div', 'ptrow'); s1.appendChild(nr);
+  var s1 = sec('몇 각형?'), nr = el('div', 'ptns'); s1.appendChild(nr);
   U.nb = NS.map(function (n) { var b = el('button', 'sbtn ptchip', String(n)); b.type = 'button'; b.addEventListener('click', function () { S.n = n; markN(); newShape(); }); nr.appendChild(b); return b; });
-  var sr = el('div', 'ptrow'); s1.appendChild(sr);
+  var sr = el('div', 'ptgrid2'); s1.appendChild(sr);
   var b1 = el('button', 'sbtn ptchip', '정다각형'), b2 = el('button', 'sbtn ptchip', '모양 바꾸기'); b1.type = b2.type = 'button';
   b1.addEventListener('click', function () { S.regular = true; newShape(); }); b2.addEventListener('click', function () { S.regular = false; newShape(); });
   sr.appendChild(b1); sr.appendChild(b2);
-  var s2 = sec('자동으로 나누기'), ar = el('div', 'ptcol'); s2.appendChild(ar);
-  [['한 꼭짓점에서 대각선 긋기', autoVertex], ['안쪽 점 P에서 잇기', autoInside], ['변 위의 점 P에서 잇기', autoEdge], ['지우기', clearAll]].forEach(function (o) { var b = el('button', 'sbtn ptchip wide', o[0]); b.type = 'button'; b.addEventListener('click', o[1]); ar.appendChild(b); });
+  var s2 = sec('자동으로 나누기'), ar = el('div', 'ptgrid2'); s2.appendChild(ar);
+  [['한 꼭짓점에서', autoVertex], ['안쪽 점 P에서', autoInside], ['변 위의 점 P에서', autoEdge], ['지우기', clearAll]].forEach(function (o) { var b = el('button', 'sbtn ptchip', o[0]); b.type = 'button'; b.addEventListener('click', o[1]); ar.appendChild(b); });
   var s3 = sec(''); U.sum = el('div', 'ptsum'); s3.appendChild(U.sum);
   U.stepper = el('div', 'ptstep'); s3.appendChild(U.stepper);
   U.splitBtn = el('button', 'sbtn primary ptchip wide', '삼각형 떼어 보기'); U.splitBtn.type = 'button';
   U.splitBtn.addEventListener('click', function () { if (!S.tris) return; S.split = !S.split; update(); });
   U.stepper.appendChild(U.splitBtn);
-  U.stepper.appendChild(el('div', 'ptsech', '삼각형 하나씩 보기'));
-  var row = el('div', 'ptrow nav'), pv = el('button', 'sbtn ptchip', '◀'), nx = el('button', 'sbtn ptchip', '▶'), all = el('button', 'sbtn ptchip', '전체'); pv.type = nx.type = all.type = 'button';
+  var row = el('div', 'ptrow nav'), pv = el('button', 'sbtn ptchip', '◀'), nx = el('button', 'sbtn ptchip', '▶'), all = el('button', 'sbtn ptchip', '삼각형 전체'); pv.type = nx.type = all.type = 'button';
   var mv = function (d) { if (!S.tris) return; var m = S.tris.length; S.view = S.view < 0 ? (d > 0 ? 0 : m - 1) : (S.view + d + m) % m; update(); };
   pv.addEventListener('click', function () { mv(-1); }); nx.addEventListener('click', function () { mv(1); }); all.addEventListener('click', function () { S.view = -1; update(); });
   row.appendChild(pv); row.appendChild(all); row.appendChild(nx); U.stepper.appendChild(row);

@@ -138,9 +138,9 @@ var SCORE_TYPE = 'high';
 var COUNT = 6;
 var LEVELS = {
   // plan: [out 외심 | in 내심, 삼각형 모양] · tol: 이 거리 안이면 정확도 만점
-  // 하: 세 거리가 숫자로 보여요 · 중: 숫자 대신 원으로 확인 · 상: 선만 보여요 (도움선을 켜면 점수가 줄어요)
-  easy:   { name: '하', total: 600,  plan: [['out', 'acute'], ['out', 'acute'], ['out', 'acute'], ['in', 'acute'], ['in', 'acute'], ['in', 'acute']], tol: 0.3, show: 'num', limit: 60 },
-  normal: { name: '중', total: 800,  plan: [['out', 'acute'], ['in', 'acute'], ['out', 'right'], ['in', 'right'], ['out', 'acute'], ['in', 'obtuse']], tol: 0.2, show: 'circle', limit: 60 },
+  // 하: 원 하나로 확인 (가장 쉬움) · 중: 세 거리를 숫자로 비교 · 상: 선만 보여요 (도움선을 켜면 점수가 줄어요)
+  easy:   { name: '하', total: 600,  plan: [['out', 'acute'], ['out', 'acute'], ['out', 'acute'], ['in', 'acute'], ['in', 'acute'], ['in', 'acute']], tol: 0.3, show: 'circle', limit: 60 },
+  normal: { name: '중', total: 800,  plan: [['out', 'acute'], ['in', 'acute'], ['out', 'right'], ['in', 'right'], ['out', 'acute'], ['in', 'obtuse']], tol: 0.2, show: 'num', limit: 60 },
   hard:   { name: '상', total: 1000, plan: [['out', 'obtuse'], ['in', 'any'], ['out', 'right'], ['in', 'obtuse'], ['out', 'obtuse'], ['in', 'any']], tol: 0.15, show: 'none', limit: 50 }
 };
 var TOL_MAX = 1.2;   // 이보다 멀면 "아직 멀어요"
@@ -642,7 +642,7 @@ var QS = [], C = null;
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['⛺ 텐트 세 개에서 거리가 같은 곳(<b>외심</b>), 또는 울타리 세 개에서 거리가 같은 곳(<b>내심</b>)에 🔥 모닥불을 피워요. 화면을 누르거나 끌어서 옮겨요.', '<b>하</b>: 세 거리가 숫자로 보여요 · <b>중</b>: 숫자 없이 원으로 확인해요 (원이 세 텐트를 지나거나 세 울타리에 닿으면 정답) · <b>상</b>: 선만 보여요, 둔각삼각형도 나와요 ([도움선]을 켜면 점수가 줄어요)', '방향키로 조금씩(Shift를 누르면 크게) 옮기고 Enter로 정해도 돼요 · 정확하고 빠를수록 점수가 높아요 · 문제 ' + COUNT + '개'],
+  rules: ['⛺ 텐트 세 개에서 거리가 같은 곳(<b>외심</b>), 또는 울타리 세 개에서 거리가 같은 곳(<b>내심</b>)에 🔥 모닥불을 피워요. 화면을 누르거나 끌어서 옮겨요.', '<b>하</b>: 보라색 원이 세 텐트를 모두 지나거나 세 울타리에 모두 닿으면 정답 · <b>중</b>: 세 거리가 숫자로 보여요, 같게 맞춰요 · <b>상</b>: 선만 보여요, 둔각삼각형도 나와요 ([도움선]을 켜면 점수가 줄어요)', '방향키로 조금씩(Shift를 누르면 크게) 옮기고 Enter로 정해도 돼요 · 정확하고 빠를수록 점수가 높아요 · 문제 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () { QS = LEVELS[F.level].plan.map(function (p) { var T = makeTri(p[1]); T.mode = p[0]; T.ans = p[0] === 'out' ? circum(T.P) : incenter(T); return T; }); },
   scoring: function () { var L = LEVELS[F.level]; return { max: r1(L.total / COUNT), top: 8, full: 18, drop: 0.02, min: 0.5, wrong: r1(L.total / COUNT * 0.1) }; },

@@ -95,15 +95,15 @@
   #game.tool .panel{width:330px;max-height:100%;overflow:auto;justify-content:flex-start}
   #game.tool.portrait .panel{width:100%;max-width:640px;max-height:none;overflow:visible;order:0}
   #game.tool.portrait{overflow:auto;justify-content:flex-start}
-  #game.tool.portrait .stage{flex:none;height:auto}
-  .plwrap{width:100%;height:100%;max-width:720px;display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto;padding:4px}
-  .plres-svg{width:100%;max-height:19vh;flex:none}
+  #game.tool.portrait .stage{flex:none;height:min(78vh,130vw)}
+  .plwrap{width:100%;height:100%;max-width:760px;display:flex;flex-direction:column;gap:6px;min-height:0;overflow:hidden;padding:2px}
+  .plres-svg{width:100%;flex:.75 1 0;min-height:0}
   .plres-svg g.pop{animation:plpop .35s}
   @keyframes plpop{0%{transform:translateY(-10px) rotate(-6deg);opacity:.3}100%{transform:none;opacity:1}}
   .plres-svg g{transform-origin:150px 60px}
-  .plcard{background:#fff;border:1px solid var(--c-border);border-radius:14px;padding:6px 8px;flex:none}
+  .plcard{background:#fff;border:1px solid var(--c-border);border-radius:14px;padding:4px 8px;flex:1 1 0;min-height:0;display:flex;flex-direction:column}
   .plct2{font-size:13px;font-weight:800;color:var(--c-text-2);margin:0 0 2px 4px}
-  .plbars,.plline{width:100%;display:block}
+  .plbars,.plline{width:100%;flex:1;min-height:0;display:block}
   .pldie{fill:#fff;stroke:#334155;stroke-width:3}.pldie.hot{fill:#FFF7ED;stroke:#EA580C}
   .plpip{fill:#1E293B}.plpip.red{fill:#DC2626}
   .plplus{font-size:34px;font-weight:900;fill:#64748B}
@@ -124,18 +124,20 @@
   .plguesst{font-size:12px;font-weight:900;fill:#16A34A}
   .plpath{fill:none;stroke:#EA580C;stroke-width:2.5;stroke-linejoin:round}
   .plstat{display:flex;flex-direction:column;gap:2px}
-  .plevname{font-size:18px;font-weight:900;color:#C2410C}
+  .plevname{font-size:16px;font-weight:900;color:#C2410C}
   .plrel{font-size:15px;font-weight:800;color:var(--c-text);font-variant-numeric:tabular-nums}
   .fextra.plpanel{flex-direction:column;flex-wrap:nowrap;align-items:stretch}
-  .plsec{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:var(--c-bg)}
+  .plsec{display:flex;flex-direction:column;gap:5px;padding:6px 8px;border-radius:12px;background:var(--c-bg)}
   .plsech{font-size:13px;font-weight:800;color:var(--c-text-2)}
   .plrow{display:flex;flex-wrap:wrap;gap:6px}
-  .plchip{min-height:40px;min-width:0;padding:0 10px;font-size:14px;border-width:2px}
+  .plchip{min-height:34px;min-width:0;padding:0 9px;font-size:14px;border-width:2px}
   .plchip.sm{min-width:52px;font-family:'Times New Roman',serif;font-size:17px}
   .plchip.on{border-color:var(--c-primary);background:var(--c-primary-tint);color:var(--c-primary)}
-  .plrow.throw .plthrow{flex:1;min-width:0;min-height:48px;padding:0 6px;font-size:16px}
+  .plrow.throw .plthrow{flex:1;min-width:0;min-height:44px;padding:0 6px;font-size:16px}
   .pltinfo{font-size:14px;font-weight:900;color:#7C3AED;min-height:0}
   .pltinfo:empty{display:none}
+  .plrow.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.plrow.four .plchip{padding:0 2px;font-size:13px}
+  #game.tool .panel{gap:6px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -604,7 +606,7 @@ var EXPS = {
     events: [['둘 다 앞면', function (o) { return o === 0; }, 1, 4], ['하나만 앞면', function (o) { return o === 1 || o === 2; }, 2, 4], ['적어도 하나는 앞면', function (o) { return o !== 3; }, 3, 4]] },
   die1: { name: '주사위 1개', outs: ['1', '2', '3', '4', '5', '6'], roll: function () { return rint(0, 5); },
     events: [['6의 눈', function (o) { return o === 5; }, 1, 6], ['짝수의 눈', function (o) { return o % 2 === 1; }, 3, 6], ['3의 배수의 눈', function (o) { return o === 2 || o === 5; }, 2, 6], ['5 이상의 눈', function (o) { return o >= 4; }, 2, 6], ['7의 눈', function () { return false; }, 0, 6], ['6 이하의 눈', function () { return true; }, 6, 6]] },
-  die2: { name: '주사위 2개 (합)', outs: ['2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'], roll: function () { var a = rint(1, 6), b = rint(1, 6); LAST2 = [a, b]; return a + b - 2; }, ways: [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1],
+  die2: { name: '주사위 2개', outs: ['2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'], roll: function () { var a = rint(1, 6), b = rint(1, 6); LAST2 = [a, b]; return a + b - 2; }, ways: [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1],
     events: [['합이 7', function (o) { return o === 5; }, 6, 36], ['합이 2', function (o) { return o === 0; }, 1, 36], ['합이 10 이상', function (o) { return o >= 8; }, 6, 36], ['합이 짝수', function (o) { return o % 2 === 0; }, 18, 36]] }
 };
 var LAST2 = [1, 1];
@@ -741,10 +743,10 @@ function init() {
   var pr = F.ui.prompt; U.stat = el('div', 'plstat'); pr.appendChild(U.stat);
   var x = F.ui.extra; x.classList.add('plpanel');
   var sec = function (t) { var d = el('div', 'plsec'); d.appendChild(el('div', 'plsech', t)); x.appendChild(d); return d; };
-  var s1 = sec('① 실험'); U.expRow = el('div', 'plrow'); s1.appendChild(U.expRow);
+  var s1 = sec('① 실험'); U.expRow = el('div', 'plrow four'); s1.appendChild(U.expRow);
   Object.keys(EXPS).forEach(function (k) { var b = el('button', 'sbtn plchip', EXPS[k].name); b.type = 'button'; b.dataset.k = k; b.addEventListener('click', function () { S.exp = k; S.ev = 0; S.guess = null; buildEvents(); reset(); }); U.expRow.appendChild(b); });
   var s2 = sec('② 사건'); U.evRow = el('div', 'plrow'); s2.appendChild(U.evRow);
-  var s3 = sec('③ 확률 예측하기 (골라 두면 그래프에 선이 생겨요)'); U.guessRow = el('div', 'plrow'); s3.appendChild(U.guessRow);
+  var s3 = sec('③ 확률 예측 (고르면 그래프에 초록 선)'); U.guessRow = el('div', 'plrow'); s3.appendChild(U.guessRow);
   var s4 = sec('④ 던지기'); var tr = el('div', 'plrow throw');
   U.throws = [1, 10, 100, 1000].map(function (n) { var b = el('button', 'sbtn primary plthrow', n === 1 ? '1번' : n + '번'); b.type = 'button'; b.addEventListener('click', function () { throwN(n); }); tr.appendChild(b); return b; });
   s4.appendChild(tr);
