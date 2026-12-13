@@ -77,7 +77,8 @@
   #game.fx .panel{width:280px;justify-content:center;gap:10px}
   #game.fx.portrait .panel{width:100%;max-width:640px;align-self:center}
   #game.fx.portrait .stage{width:100%}
-  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35}
+  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35;text-wrap:balance}
+  .fprompt *{text-wrap:balance}.nw{white-space:nowrap}
   .fprompt .big{display:block;font-size:clamp(26px,7vh,40px);font-weight:900;color:var(--c-primary)}
   .fprompt .sub{display:block;font-size:14px;font-weight:600;color:var(--c-text-2);margin-top:2px}
   .fextra{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
@@ -107,7 +108,7 @@
   .flflip.go{animation:flflip 1.6s forwards}
   @keyframes flflip{0%{opacity:0;transform:scale(.6)}15%{opacity:1;transform:scale(1.1)}30%{transform:none}80%{opacity:1}100%{opacity:0}}
   .flflip{transform-origin:235px 16px}
-  .flhist{display:flex;flex-direction:column;align-items:center;gap:2px;max-height:30%;overflow:auto;font-family:'Times New Roman',serif;font-style:italic;font-weight:700;font-size:clamp(16px,3vh,21px);color:#334155}
+  .flhist{display:flex;flex-direction:column;align-items:center;gap:0;max-height:34%;overflow:auto;font-family:'Times New Roman',serif;font-style:italic;font-weight:700;font-size:clamp(22px,4.6vh,32px);color:#334155}
   .flh.first{color:#1E3A8A}.flh.hot{color:#EA580C}
   .flop{font-family:'Times New Roman',serif;font-style:italic;color:#7C3AED!important}
   .flbtns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%}
@@ -124,6 +125,8 @@
   .flnldot{fill:#2563EB;stroke:#2563EB;stroke-width:2}.flnlopen{fill:#fff;stroke:#2563EB;stroke-width:3}
   .sbtn.no{border-color:var(--c-danger);background:var(--c-danger-tint)}
   .sbtn.yes{border-color:var(--c-success);background:var(--c-success-tint)}
+  .flgo{grid-column:1/-1;min-height:56px;font-size:20px}
+  .flh{line-height:1.25}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -727,10 +730,14 @@ var F = Frame({
     C.S.set(q.start.L, q.start.R, q.start.s, q.start.cf); C.S.th = C.S.target; C.S.place();
     addHist(q.text, true);
     var pr = F.ui.prompt; pr.innerHTML = '';
-    C.op = el('span', 'big flop', ''); C.ask = el('span', 'sub', '');
-    C.opsub = el('span', 'sub', '양변에 똑같이'); pr.appendChild(C.opsub); pr.appendChild(C.op); pr.appendChild(C.ask);
+    C.op = el('span', 'big flop', ''); C.ask = el('span', 'sub', ''); C.opsub = el('span', 'sub', '');
+    pr.appendChild(C.opsub); pr.appendChild(C.op); pr.appendChild(C.ask);
     C.box = el('div', 'flbtns'); F.ui.extra.appendChild(C.box);
-    setTimeout(function () { if (C && C.q === q && !F.busy) showStep(); }, 450);
+    // 처음 식을 충분히 보고 [풀기 시작]을 눌러요 (Enter도 돼요)
+    C.opsub.textContent = '처음 식'; C.op.textContent = q.text; C.ask.textContent = '저울이 어느 쪽으로 기울었는지 보고 시작해요';
+    var go = el('button', 'sbtn primary flgo', '풀기 시작 ▶'); go.type = 'button';
+    go.addEventListener('click', function () { if (C && C.q === q && !F.busy && C.phase === 'wait') showStep(); });
+    C.box.appendChild(go); C.btns = null; C.goBtn = go;
   },
   timeout: function () { var q = C.q; C.ask.textContent = '해: x ' + q.final + ' ' + num(q.m); return 2600; },
   endTitle: '저울 끝!',
@@ -739,7 +746,7 @@ var F = Frame({
 });
 function addHist(t, first) { var d = el('div', 'flh' + (first ? ' first' : ''), t); C.hist.appendChild(d); C.hist.scrollTop = 1e6; return d; }
 function showStep() {
-  var st = C.q.steps[C.k], S = C.S;
+  var st = C.q.steps[C.k], S = C.S; C.goBtn = null;
   C.phase = 'step';
   C.opsub.textContent = '양변에 똑같이'; C.op.textContent = st.op.replace('양변 ', ''); C.ask.textContent = '부등호는 어떻게 될까요?';
   S.set(st.L, st.R, null); animScale(S); S.chips(st.op.replace('양변 ', ''));
@@ -763,7 +770,7 @@ function pickSign(s, b) {
   C.cur.textContent = lin(st.L.a, st.L.b) + ' ' + st.s + ' ' + lin(st.R.a, st.R.b);
   if (st.flip) { C.S.flip(); C.cur.classList.add('hot'); F.say('뒤집혔어요! ' + prev + ' → ' + st.s); } else F.say('방향 그대로 ' + st.s);
   C.k++;
-  setTimeout(function () { if (F.busy) return; if (C.k < C.q.steps.length) showStep(); else showLine(); }, st.flip ? 1300 : 800);
+  setTimeout(function () { if (F.busy) return; if (C.k < C.q.steps.length) showStep(); else showLine(); }, st.flip ? 1800 : 1100);
 }
 function showLine() {
   var q = C.q; C.phase = 'line';
@@ -782,7 +789,9 @@ function showLine() {
   });
 }
 document.addEventListener('keydown', function (e) {
-  if (!C || F.busy || !C.btns) return;
+  if (!C || F.busy) return;
+  if (C.goBtn && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); C.goBtn.click(); return; }
+  if (!C.btns) return;
   var n = +e.key; if (n >= 1 && n <= 4 && C.btns[n - 1]) { e.preventDefault(); C.btns[n - 1].click(); }
 });
 

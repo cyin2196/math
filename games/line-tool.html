@@ -77,7 +77,8 @@
   #game.fx .panel{width:280px;justify-content:center;gap:10px}
   #game.fx.portrait .panel{width:100%;max-width:640px;align-self:center}
   #game.fx.portrait .stage{width:100%}
-  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35}
+  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35;text-wrap:balance}
+  .fprompt *{text-wrap:balance}.nw{white-space:nowrap}
   .fprompt .big{display:block;font-size:clamp(26px,7vh,40px);font-weight:900;color:var(--c-primary)}
   .fprompt .sub{display:block;font-size:14px;font-weight:600;color:var(--c-text-2);margin-top:2px}
   .fextra{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
@@ -122,6 +123,8 @@
   .lmgb .lmgt{color:#2563EB}.lmgo .lmgt{color:#EA580C}
   .lmgb .lmv{color:#2563EB}
   #game.tool .tooltitle{font-size:16px;font-weight:900;color:var(--c-primary)}
+  .lmstat small{font-size:13px;font-weight:600;color:var(--c-text-2)}
+  #game.fx.tool .panel{width:320px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -811,10 +814,10 @@ function toolDraw() {
   TL.e1.textContent = show(TL.b); TL.e2.textContent = show(TL.o);
   ['b', 'o'].forEach(function (w) { TL.v[w].m.textContent = num(TL[w].m[0]); TL.v[w].d.textContent = num(TL[w].m[1]); TL.v[w].n.textContent = num(TL[w].n); });
   C.mk.innerHTML = ''; var st;
-  if (same(B, O)) st = '두 직선이 겹쳐요 → 해가 무수히 많아요 (기울기와 y절편이 모두 같아요)';
-  else if (parallel(B, O)) st = '두 직선이 평행해요 → 해가 없어요 (기울기는 같고 y절편이 달라요)';
-  else { var m = meet(B, O); st = '두 직선이 만나는 점 (' + fstr(m.x) + ', ' + fstr(m.y) + ') → 연립방정식의 해'; var mx = m.x[0] / m.x[1], my = m.y[0] / m.y[1]; if (Math.abs(mx) <= RANGE + 0.5 && Math.abs(my) <= RANGE + 0.5) sv('circle', { cx: X(mx), cy: Y(my), r: 7, class: 'lmmeet' }, C.mk); }
-  TL.stat.textContent = st;
+  if (same(B, O)) st = '두 직선이 겹쳐요 → 해가 무수히 많아요<br><small>(기울기와 y절편이 모두 같아요)</small>';
+  else if (parallel(B, O)) st = '두 직선이 평행해요 → 해가 없어요<br><small>(기울기는 같고 y절편이 달라요)</small>';
+  else { var m = meet(B, O); st = '두 직선이 만나는 점 <span class="nw">(' + fstr(m.x) + ', ' + fstr(m.y) + ')</span><br>→ 연립방정식의 해'; var mx = m.x[0] / m.x[1], my = m.y[0] / m.y[1]; if (Math.abs(mx) <= RANGE + 0.5 && Math.abs(my) <= RANGE + 0.5) sv('circle', { cx: X(mx), cy: Y(my), r: 7, class: 'lmmeet' }, C.mk); }
+  TL.stat.innerHTML = st;
 }
 function toolInit() {
   TL = { b: { m: [1, 1], n: 1 }, o: { m: [-1, 1], n: 3 }, std: false, v: { b: {}, o: {} } };

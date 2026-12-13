@@ -77,7 +77,8 @@
   #game.fx .panel{width:280px;justify-content:center;gap:10px}
   #game.fx.portrait .panel{width:100%;max-width:640px;align-self:center}
   #game.fx.portrait .stage{width:100%}
-  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35}
+  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35;text-wrap:balance}
+  .fprompt *{text-wrap:balance}.nw{white-space:nowrap}
   .fprompt .big{display:block;font-size:clamp(26px,7vh,40px);font-weight:900;color:var(--c-primary)}
   .fprompt .sub{display:block;font-size:14px;font-weight:600;color:var(--c-text-2);margin-top:2px}
   .fextra{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
@@ -97,8 +98,8 @@
   #game.tool.portrait .stage{flex:none;height:min(70vh,100vw)}
   .ptsvg{width:100%;height:100%;display:block;touch-action:none}
   .ptpoly{fill:#F8FAFC}
-  .pttri{stroke:none;transition:opacity .25s}.pttri.dim{opacity:.25}
-  .ptwedge{stroke-width:2;opacity:.9;transition:opacity .25s}.ptwedge.dim{opacity:.15}.ptwedge.big{opacity:1;stroke-width:3}
+  .pttri{stroke:none}
+  .ptwedge{stroke-width:2;opacity:.9}.ptwedge.big{opacity:1;stroke-width:3}
   .ptedge{fill:none;stroke:#1E3A8A;stroke-width:4;stroke-linejoin:round}
   .ptseg{stroke:#7C3AED;stroke-width:3.5;stroke-linecap:round;animation:ptin .25s}
   @keyframes ptin{from{opacity:0}}
@@ -126,6 +127,10 @@
   .ptstep{display:flex;flex-direction:column;gap:6px;margin-top:6px}
   .ptvt{font-size:14px;font-weight:800;line-height:1.5}
   .ptpart{white-space:nowrap}.ptpart.pp{color:#475569;background:#E2E8F0;border-radius:6px;padding:0 4px}
+  .ptpoly.ghost{fill:none;stroke:#CBD5E1;stroke-width:2;stroke-dasharray:6 5}
+  .pttg{transition:transform .6s cubic-bezier(.3,1.3,.5,1),opacity .25s}.pttg.dim{opacity:.22}
+  .pttrio{fill:none;stroke:#1E3A8A;stroke-width:3;stroke-linejoin:round;transition:opacity .3s}.pttrio.hide{opacity:0}
+  .ptlab.sm{font-size:17px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -605,7 +610,7 @@ function newShape() {
   }
   S.pts = pts; clearAll();
 }
-function clearAll() { clearTimeout(S.anim); S.P = null; S.segs = []; S.first = null; S.view = -1; update(); }
+function clearAll() { clearTimeout(S.anim); S.split = false; S.P = null; S.segs = []; S.first = null; S.view = -1; update(); }
 
 /* ==================== 기하 ==================== */
 function orient(a, b, c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); }
@@ -674,32 +679,50 @@ function update() {
   var g = U.g; while (g.firstChild) g.removeChild(g.firstChild);
   var poly = S.pts.map(function (p) { return p.x + ',' + p.y; }).join(' ');
   var TF = ['#FEF3C7', '#DBEAFE', '#DCFCE7', '#FCE7F3', '#EDE9FE', '#FFEDD5', '#CFFAFE', '#FEE2E2', '#E0E7FF', '#F3E8FF', '#ECFCCB', '#FAE8FF'];
-  sv('polygon', { points: poly, class: 'ptpoly' }, g);
-  if (S.tris) S.tris.forEach(function (f, i) {
-    sv('polygon', { points: f.map(function (k) { return node(k).x + ',' + node(k).y; }).join(' '), fill: TF[i % TF.length], class: 'pttri' + (S.view >= 0 && S.view !== i ? ' dim' : '') }, g);
-  });
-  // 각 표시
-  var wg = sv('g', {}, g);
+  if (!S.tris) S.split = false;
+  var SP = !!S.split, wasSP = !!S.shownSplit; S.shownSplit = SP;
+  sv('polygon', { points: poly, class: 'ptpoly' + (SP ? ' ghost' : '') }, g);
   if (!S.tris) {
+    var wg = sv('g', {}, g);
     for (var i = 0; i < S.n; i++) sv('path', { d: wedge(i, (i - 1 + S.n) % S.n, (i + 1) % S.n, rOf(i)), fill: vfill(i), stroke: vcol(i), class: 'ptwedge' }, wg);
   } else {
+    // 삼각형마다 따로 묶어서, [떼어 보기]를 누르면 바깥쪽으로 조금씩 떨어져요
+    var gc = { x: 0, y: 0 }; S.pts.forEach(function (p) { gc.x += p.x / S.n; gc.y += p.y / S.n; });
+    var later = [];
     S.tris.forEach(function (f, ti) {
+      var cx = 0, cy = 0; f.forEach(function (k) { cx += node(k).x / 3; cy += node(k).y / 3; });
+      var dx = cx - gc.x, dy = cy - gc.y, dd = Math.hypot(dx, dy);
+      if (dd < 1) { dx = 0; dy = -1; dd = 1; }
+      var amt = 26 + Math.min(40, S.n * 3), off = 'translate(' + (dx / dd * amt).toFixed(1) + 'px,' + (dy / dd * amt).toFixed(1) + 'px)';
+      var tg = sv('g', { class: 'pttg' + (S.view >= 0 && S.view !== ti ? ' dim' : '') }, g);
+      tg.style.transform = wasSP ? off : 'translate(0px,0px)';
+      later.push([tg, SP ? off : 'translate(0px,0px)']);
+      var pts = f.map(function (k) { return node(k).x + ',' + node(k).y; }).join(' ');
+      sv('polygon', { points: pts, fill: TF[ti % TF.length], class: 'pttri' }, tg);
       for (var c = 0; c < 3; c++) {
-        var k = f[c], a = f[(c + 2) % 3], b = f[(c + 1) % 3], isP = k === S.n;
-        var on = S.view < 0 || S.view === ti;
-        sv('path', { d: wedge(k, a, b, rOf(k) * (isP ? 0.9 : 1)), fill: isP ? 'url(#pthatch)' : vfill(k), stroke: isP ? '#475569' : vcol(k), class: 'ptwedge' + (on ? '' : ' dim') + (S.view === ti ? ' big' : '') }, wg);
+        var k = f[c], a = f[(c + 2) % 3], b2 = f[(c + 1) % 3], isP = k === S.n;
+        sv('path', { d: wedge(k, a, b2, rOf(k) * (isP ? 0.9 : 1)), fill: isP ? 'url(#pthatch)' : vfill(k), stroke: isP ? '#475569' : vcol(k), class: 'ptwedge' + (S.view === ti ? ' big' : '') }, tg);
       }
+      sv('polygon', { points: pts, class: 'pttrio' + (SP ? '' : ' hide') }, tg);
+      if (SP) for (var c2 = 0; c2 < 3; c2++) {   // 떼어 놓으면 꼭짓점 이름을 삼각형 안쪽에
+        var k2 = f[c2], q = node(k2), lx = q.x + (cx - q.x) * 0.3, ly = q.y + (cy - q.y) * 0.3 + 6;
+        var lt = sv('text', { x: lx, y: ly, 'text-anchor': 'middle', class: 'ptlab sm' }, tg); lt.textContent = nm(k2);
+      }
+      var nc = sv('g', { class: 'ptnum' }, tg); sv('circle', { cx: cx, cy: cy, r: 13 }, nc); var t = sv('text', { x: cx, y: cy + 5, 'text-anchor': 'middle' }, nc); t.textContent = ti + 1;
+    });
+    requestAnimationFrame(function () { requestAnimationFrame(function () { later.forEach(function (o) { o[0].style.transform = o[1]; }); }); });
+  }
+  if (!SP) {
+    sv('polygon', { points: poly, class: 'ptedge' }, g);
+    S.segs.forEach(function (e) { var a = node(e[0]), b = node(e[1]); sv('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: 'ptseg' }, g); });
+    if (S.tris) S.tris.forEach(function (f, i) {   // 번호는 선 위에 다시
+      var cx = 0, cy = 0; f.forEach(function (k) { cx += node(k).x / 3; cy += node(k).y / 3; });
+      var c = sv('g', { class: 'ptnum' + (S.view >= 0 && S.view !== i ? ' dim' : '') }, g); sv('circle', { cx: cx, cy: cy, r: 13 }, c); var t = sv('text', { x: cx, y: cy + 5, 'text-anchor': 'middle' }, c); t.textContent = i + 1;
     });
   }
-  sv('polygon', { points: poly, class: 'ptedge' }, g);
-  S.segs.forEach(function (e) { var a = node(e[0]), b = node(e[1]); sv('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: 'ptseg' }, g); });
-  if (S.tris) S.tris.forEach(function (f, i) {   // 삼각형 번호
-    var cx = 0, cy = 0; f.forEach(function (k) { cx += node(k).x / 3; cy += node(k).y / 3; });
-    var c = sv('g', { class: 'ptnum' + (S.view >= 0 && S.view !== i ? ' dim' : '') }, g); sv('circle', { cx: cx, cy: cy, r: 13 }, c); var t = sv('text', { x: cx, y: cy + 5, 'text-anchor': 'middle' }, c); t.textContent = i + 1;
-  });
   // 점
   for (var k = 0; k <= S.n; k++) {
-    var p = node(k); if (!p) continue;
+    var p = node(k); if (!p || SP) continue;
     var vg = sv('g', { class: 'ptv' + (S.first === k ? ' sel' : '') }, g);
     sv('circle', { cx: p.x, cy: p.y, r: 9, class: k === S.n ? 'ptdot pp' : 'ptdot', fill: k === S.n ? '#334155' : vcol(k) }, vg);
     var dx = p.x - CX, dy = p.y - CY, dd = Math.hypot(dx, dy) || 1, off = k === S.n ? 22 : 24;
@@ -731,6 +754,7 @@ function info(fs) {
     line(n + '각형의 내각의 합 = ' + tot + '° − ' + extra + '° = <b>' + (tot - extra) + '°</b> = 180° × (' + n + ' − 2)', 'big');
   }
   U.vtxt.innerHTML = S.view < 0 ? '전체 보기' : triText(S.view);
+  U.splitBtn.textContent = S.split ? '다시 붙이기' : '삼각형 떼어 보기';
 }
 function triText(i) {
   var f = S.tris[i], parts = [];
@@ -748,6 +772,7 @@ function triText(i) {
 /* ==================== 손가락·자동 ==================== */
 function tapNode(k) {
   if (S.anim) return;
+  if (S.split) { F.say('[다시 붙이기]를 누른 뒤에 선을 그어요', true); return; }
   if (S.first == null) { S.first = k; F.say(''); update(); return; }
   if (S.first === k) { S.first = null; update(); return; }
   var why = canSeg(S.first, k);
@@ -755,7 +780,7 @@ function tapNode(k) {
   S.segs.push([S.first, k]); S.first = null; F.say(''); update();
 }
 function tapEmpty(x, y) {
-  if (S.anim) return;
+  if (S.anim || S.split) return;
   if (S.first != null) { S.first = null; update(); return; }
   // 변 가까이면 변 위의 점, 안쪽이면 안쪽 점
   var best = -1, bd = 1e9, bt = 0;
@@ -779,18 +804,18 @@ function autoRun(list) {   // 선을 하나씩 그어요
 }
 function autoVertex() {
   var v = S.first != null && S.first < S.n ? S.first : 0;
-  S.P = null; S.segs = []; S.view = -1; F.say(''); update();
+  S.split = false; S.P = null; S.segs = []; S.view = -1; F.say(''); update();
   var L = []; for (var k = 2; k < S.n - 1; k++) L.push([v, (v + k) % S.n]); autoRun(L);
 }
 function autoInside() {
   var cx = 0, cy = 0; S.pts.forEach(function (p) { cx += p.x / S.n; cy += p.y / S.n; });
   var keep = S.P && S.P.edge < 0 ? S.P : null;
-  S.segs = []; S.view = -1; S.P = keep || { x: cx + 18, y: cy + 12, edge: -1 }; F.say(''); update();
+  S.split = false; S.segs = []; S.view = -1; S.P = keep || { x: cx + 18, y: cy + 12, edge: -1 }; F.say(''); update();
   var L = []; for (var k = 0; k < S.n; k++) L.push([S.n, k]); autoRun(L);
 }
 function autoEdge() {
   var keep = S.P && S.P.edge >= 0 ? S.P : null;
-  S.segs = []; S.view = -1;
+  S.split = false; S.segs = []; S.view = -1;
   if (!keep) { var a = S.pts[S.n - 1], b = S.pts[0]; keep = { x: a.x + (b.x - a.x) * 0.45, y: a.y + (b.y - a.y) * 0.45, edge: S.n - 1 }; }
   S.P = keep; F.say(''); update();
   var L = []; for (var k = 0; k < S.n; k++) if (k !== S.P.edge && k !== (S.P.edge + 1) % S.n) L.push([S.n, k]); autoRun(L);
@@ -822,6 +847,9 @@ function init() {
   [['한 꼭짓점에서 대각선 긋기', autoVertex], ['안쪽 점 P에서 잇기', autoInside], ['변 위의 점 P에서 잇기', autoEdge], ['지우기', clearAll]].forEach(function (o) { var b = el('button', 'sbtn ptchip wide', o[0]); b.type = 'button'; b.addEventListener('click', o[1]); ar.appendChild(b); });
   var s3 = sec(''); U.sum = el('div', 'ptsum'); s3.appendChild(U.sum);
   U.stepper = el('div', 'ptstep'); s3.appendChild(U.stepper);
+  U.splitBtn = el('button', 'sbtn primary ptchip wide', '삼각형 떼어 보기'); U.splitBtn.type = 'button';
+  U.splitBtn.addEventListener('click', function () { if (!S.tris) return; S.split = !S.split; update(); });
+  U.stepper.appendChild(U.splitBtn);
   U.stepper.appendChild(el('div', 'ptsech', '삼각형 하나씩 보기'));
   var row = el('div', 'ptrow nav'), pv = el('button', 'sbtn ptchip', '◀'), nx = el('button', 'sbtn ptchip', '▶'), all = el('button', 'sbtn ptchip', '전체'); pv.type = nx.type = all.type = 'button';
   var mv = function (d) { if (!S.tris) return; var m = S.tris.length; S.view = S.view < 0 ? (d > 0 ? 0 : m - 1) : (S.view + d + m) % m; update(); };

@@ -77,7 +77,8 @@
   #game.fx .panel{width:280px;justify-content:center;gap:10px}
   #game.fx.portrait .panel{width:100%;max-width:640px;align-self:center}
   #game.fx.portrait .stage{width:100%}
-  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35}
+  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35;text-wrap:balance}
+  .fprompt *{text-wrap:balance}.nw{white-space:nowrap}
   .fprompt .big{display:block;font-size:clamp(26px,7vh,40px);font-weight:900;color:var(--c-primary)}
   .fprompt .sub{display:block;font-size:14px;font-weight:600;color:var(--c-text-2);margin-top:2px}
   .fextra{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
@@ -90,7 +91,7 @@
   .lv{min-width:110px;min-height:68px;border:2px solid var(--c-border-strong);border-radius:12px;background:#fff;font-size:22px;font-weight:800;color:var(--c-text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:manipulation}
   .lv small{font-size:13px;font-weight:600;color:var(--c-text-2)}
   .lv.on{border-color:var(--c-primary);background:var(--c-primary-tint);color:var(--c-primary)}
-  .cpsvg{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  .cpsvg{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;overflow:hidden}
   .cpgrass{fill:#DCFCE7}
   .cptri{fill:rgba(255,255,255,.45);stroke:#86A88F;stroke-width:.06;stroke-dasharray:.2 .15}
   .cparea{fill:rgba(255,255,255,.5)}
@@ -117,6 +118,11 @@
   #game.portrait .cpdist{flex-direction:row;justify-content:space-around}
   #game.portrait .cpd{gap:8px}
   .cpgo{width:100%}
+  .cpdist.nonum{display:block;font-size:14px;font-weight:800;color:#6D28D9;text-align:center;text-wrap:balance}
+  .cpguide{fill:none;stroke:#7C3AED;stroke-width:.07;stroke-dasharray:.25 .14}
+  .cpok{fill:none;stroke:#16A34A;stroke-width:.12}
+  .cphelp{width:100%;min-height:44px;font-size:15px}
+  .cphelpl{stroke-width:.06;stroke-dasharray:.3 .2;opacity:.75}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -131,10 +137,11 @@ var TITLE = '캠프파이어 자리 찾기';
 var SCORE_TYPE = 'high';
 var COUNT = 6;
 var LEVELS = {
-  // plan: [out 외심 | in 내심, 삼각형 모양 acute 예각 · right 직각 · obtuse 둔각 · any] · tol: 이 거리 안이면 정확도 만점
-  easy:   { name: '하', total: 600,  plan: [['out', 'acute'], ['out', 'acute'], ['out', 'acute'], ['in', 'acute'], ['in', 'acute'], ['in', 'acute']], tol: 0.25 },
-  normal: { name: '중', total: 800,  plan: [['out', 'acute'], ['in', 'acute'], ['out', 'right'], ['in', 'right'], ['out', 'acute'], ['in', 'obtuse']], tol: 0.18 },
-  hard:   { name: '상', total: 1000, plan: [['out', 'obtuse'], ['in', 'any'], ['out', 'right'], ['in', 'obtuse'], ['out', 'obtuse'], ['in', 'any']], tol: 0.12 }
+  // plan: [out 외심 | in 내심, 삼각형 모양] · tol: 이 거리 안이면 정확도 만점
+  // 하: 세 거리가 숫자로 보여요 · 중: 숫자 대신 원으로 확인 · 상: 선만 보여요 (도움선을 켜면 점수가 줄어요)
+  easy:   { name: '하', total: 600,  plan: [['out', 'acute'], ['out', 'acute'], ['out', 'acute'], ['in', 'acute'], ['in', 'acute'], ['in', 'acute']], tol: 0.3, show: 'num', limit: 60 },
+  normal: { name: '중', total: 800,  plan: [['out', 'acute'], ['in', 'acute'], ['out', 'right'], ['in', 'right'], ['out', 'acute'], ['in', 'obtuse']], tol: 0.2, show: 'circle', limit: 60 },
+  hard:   { name: '상', total: 1000, plan: [['out', 'obtuse'], ['in', 'any'], ['out', 'right'], ['in', 'obtuse'], ['out', 'obtuse'], ['in', 'any']], tol: 0.15, show: 'none', limit: 50 }
 };
 var TOL_MAX = 1.2;   // 이보다 멀면 "아직 멀어요"
 var NAMES = 'ABC', TC = ['#DC2626', '#2563EB', '#059669'];
@@ -635,11 +642,11 @@ var QS = [], C = null;
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['⛺ 텐트 세 개에서 거리가 같은 곳(<b>외심</b>), 또는 울타리 세 개에서 거리가 같은 곳(<b>내심</b>)에 🔥 모닥불을 피워요.', '화면을 누르거나 끌어서 모닥불을 옮기면 세 거리가 바로 보여요. 세 거리가 같아지면 [여기에 불 피우기!]를 눌러요.', '방향키로 조금씩(Shift를 누르면 크게) 옮기고 Enter로 정해도 돼요 · 정확하고 빠를수록 점수가 높아요 · 문제 ' + COUNT + '개'],
+  rules: ['⛺ 텐트 세 개에서 거리가 같은 곳(<b>외심</b>), 또는 울타리 세 개에서 거리가 같은 곳(<b>내심</b>)에 🔥 모닥불을 피워요. 화면을 누르거나 끌어서 옮겨요.', '<b>하</b>: 세 거리가 숫자로 보여요 · <b>중</b>: 숫자 없이 원으로 확인해요 (원이 세 텐트를 지나거나 세 울타리에 닿으면 정답) · <b>상</b>: 선만 보여요, 둔각삼각형도 나와요 ([도움선]을 켜면 점수가 줄어요)', '방향키로 조금씩(Shift를 누르면 크게) 옮기고 Enter로 정해도 돼요 · 정확하고 빠를수록 점수가 높아요 · 문제 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () { QS = LEVELS[F.level].plan.map(function (p) { var T = makeTri(p[1]); T.mode = p[0]; T.ans = p[0] === 'out' ? circum(T.P) : incenter(T); return T; }); },
   scoring: function () { var L = LEVELS[F.level]; return { max: r1(L.total / COUNT), top: 8, full: 18, drop: 0.02, min: 0.5, wrong: r1(L.total / COUNT * 0.1) }; },
-  limit: function () { return 60; },
+  limit: function () { return LEVELS[F.level].limit; },
   round: function (i, F) {
     var T = QS[i]; F.info = T; C = { T: T };
     // 보이는 범위: 삼각형(외심이면 외심까지)을 담는 정사각형
@@ -685,7 +692,10 @@ var F = Frame({
     pr.appendChild(el('span', 'sub', T.mode === 'out' ? '⛺ 세 텐트에서 거리가 같은 곳' : '세 울타리에서 거리가 같은 곳'));
     pr.appendChild(el('span', 'big', T.mode === 'out' ? '외심' : '내심'));
     C.dl = el('div', 'cpdist'); pr.appendChild(C.dl);
-    C.dv = [0, 1, 2].map(function (k) { var r = el('div', 'cpd'); r.style.color = TC[k]; var v = el('b', '', ''); r.appendChild(el('span', '', T.mode === 'out' ? '텐트 ' + NAMES[k] : '울타리 ' + (k + 1))); r.appendChild(v); C.dl.appendChild(r); return v; });
+    var SH = LEVELS[F.level].show; C.show = SH; C.helped = false;
+    if (SH !== 'num') { C.dl.classList.add('nonum'); C.dl.textContent = SH === 'circle' ? (T.mode === 'out' ? '보라색 원이 텐트 세 개를 모두 지나게!' : '보라색 원이 울타리 세 개에 모두 닿게!') : (T.mode === 'out' ? '힌트: 세 변의 수직이등분선이 만나는 점' : '힌트: 세 내각의 이등분선이 만나는 점'); }
+    if (SH === 'none') { var hb = el('button', 'sbtn cphelp', '도움선 보기 (점수 −40%)'); hb.type = 'button'; hb.addEventListener('click', function () { if (F.busy || C.helped) return; C.helped = true; hb.disabled = true; helpLines(); }); F.ui.extra.appendChild(hb); }
+    C.dv = SH !== 'num' ? [{}, {}, {}] : [0, 1, 2].map(function (k) { var r = el('div', 'cpd'); r.style.color = TC[k]; var v = el('b', '', ''); r.appendChild(el('span', '', T.mode === 'out' ? '텐트 ' + NAMES[k] : '울타리 ' + (k + 1))); r.appendChild(v); C.dl.appendChild(r); return v; });
     var go = el('button', 'sbtn primary cpgo', '여기에 불 피우기!'); go.type = 'button'; go.addEventListener('click', submit); F.ui.extra.appendChild(go);
     draw();
   },
@@ -712,12 +722,16 @@ function draw() {
       if (d > 0.4) sv('path', { d: 'M' + (q.x + ux * s) + ' ' + -(q.y + uy * s) + ' L' + (q.x + ux * s + vx * s) + ' ' + -(q.y + uy * s + vy * s) + ' L' + (q.x + vx * s) + ' ' + -(q.y + vy * s), class: 'cpright', stroke: TC[k] }, g);
     }
     sv('line', { x1: p.x, y1: -p.y, x2: q.x, y2: -q.y, class: 'cpseg', stroke: TC[k] }, g);
-    var mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, t = sv('text', { x: mx, y: -my + 0.18, 'text-anchor': 'middle', class: 'cpdl', fill: TC[k] }, g); t.textContent = f1(d);
+    if (C.show === 'num') { var mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, t = sv('text', { x: mx, y: -my + 0.18, 'text-anchor': 'middle', class: 'cpdl', fill: TC[k] }, g); t.textContent = f1(d); }
     ds.push(d); C.dv[k].textContent = f1(d);
+  }
+  if (C.show === 'circle') {   // 중: 원 하나로 확인 (외심: 텐트 A를 지나는 원 · 내심: 울타리 1에 닿는 원)
+    var rr = ds[0]; sv('circle', { cx: p.x, cy: -p.y, r: rr, class: 'cpguide' }, g);
+    ds.forEach(function (d, k) { if (k && Math.abs(d - rr) < 0.12) { var q = T.mode === 'out' ? T.P[k] : lineDist(p, T.P[k], T.P[(k + 1) % 3]).f; sv('circle', { cx: q.x, cy: -q.y, r: 0.32, class: 'cpok' }, g); } });
   }
   C.fg.setAttribute('transform', 'translate(' + p.x + ' ' + -p.y + ')');
   var spread = Math.max.apply(null, ds) - Math.min.apply(null, ds);
-  C.dl.classList.toggle('close', spread < 0.15);
+  if (C.show === 'num') C.dl.classList.toggle('close', spread < 0.15);
 }
 function showAns() {
   var T = C.T, a = T.ans, g = C.ans;
@@ -726,13 +740,23 @@ function showAns() {
   if (T.mode === 'out') T.P.forEach(function (p, k) { var A = T.P[k], B = T.P[(k + 1) % 3], M = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 }; sv('line', { x1: M.x, y1: -M.y, x2: a.c.x, y2: -a.c.y, class: 'cpbis' }, g); });
   else T.P.forEach(function (p) { sv('line', { x1: p.x, y1: -p.y, x2: a.c.x, y2: -a.c.y, class: 'cpbis' }, g); });
 }
+function helpLines() {   // 상: 수직이등분선(외심) 또는 각의 이등분선(내심)
+  var T = C.T, g = C.ans, big = C.vb.s * 2;
+  for (var k = 0; k < 3; k++) {
+    var A = T.P[k], B = T.P[(k + 1) % 3], Cc = T.P[(k + 2) % 3], o, d;
+    if (T.mode === 'out') { o = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 }; d = { x: -(B.y - A.y), y: B.x - A.x }; }
+    else { o = A; var u = { x: B.x - A.x, y: B.y - A.y }, v = { x: Cc.x - A.x, y: Cc.y - A.y }, lu = Math.hypot(u.x, u.y), lv = Math.hypot(v.x, v.y); d = { x: u.x / lu + v.x / lv, y: u.y / lu + v.y / lv }; }
+    var L = Math.hypot(d.x, d.y); d = { x: d.x / L * big, y: d.y / L * big };
+    sv('line', { x1: o.x - (T.mode === 'out' ? d.x : 0), y1: -(o.y - (T.mode === 'out' ? d.y : 0)), x2: o.x + d.x, y2: -(o.y + d.y), class: 'cphelpl', stroke: TC[k] }, g);
+  }
+}
 function submit() {
   if (F.busy) return;
   var T = C.T, err = dist(C.fire, T.ans.c), L = LEVELS[F.level];
   if (err > TOL_MAX) { F.miss('아직 멀어요 · 세 거리가 같아지게 옮겨 봐요'); return; }
   T.err = err;
   var max = L.total / COUNT, acc = err <= L.tol ? 1 : 1 - 0.6 * (err - L.tol) / (TOL_MAX - L.tol);
-  var s = max * acc * timeRate(F.sec(), 8, 18, 0.02, 0.5) - F.wrong * max * 0.1;
+  var s = max * acc * timeRate(F.sec(), 8, 18, 0.02, 0.5) * (C.helped ? 0.6 : 1) - F.wrong * max * 0.1;
   showAns();
   var tip = T.mode === 'out' ? (T.type === 'obtuse' ? '둔각삼각형의 외심은 삼각형 밖에 있어요!' : T.type === 'right' ? '직각삼각형의 외심은 빗변의 중점이에요!' : '세 변의 수직이등분선이 만나는 점') : '세 내각의 이등분선이 만나는 점';
   F.winWith(s, (err <= L.tol ? '딱 맞아요! ' : '오차 ' + f1(err) + '칸 · ') + tip, 2600, true);

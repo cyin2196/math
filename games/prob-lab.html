@@ -77,7 +77,8 @@
   #game.fx .panel{width:280px;justify-content:center;gap:10px}
   #game.fx.portrait .panel{width:100%;max-width:640px;align-self:center}
   #game.fx.portrait .stage{width:100%}
-  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35}
+  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35;text-wrap:balance}
+  .fprompt *{text-wrap:balance}.nw{white-space:nowrap}
   .fprompt .big{display:block;font-size:clamp(26px,7vh,40px);font-weight:900;color:var(--c-primary)}
   .fprompt .sub{display:block;font-size:14px;font-weight:600;color:var(--c-text-2);margin-top:2px}
   .fextra{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
@@ -615,7 +616,7 @@ var S = { exp: 'coin1', ev: 0, n: 0, hit: 0, counts: [], hist: [], last: null, g
 var F = ToolFrame({ title: '주사위·동전 실험실 (수업 자료)' });
 var U = {};
 function reset() {
-  var E = EXPS[S.exp]; cancelAnimationFrame(S.raf); S.raf = 0; S.queue = 0;
+  var E = EXPS[S.exp]; cancelAnimationFrame(S.raf); S.raf = 0; S.queue = 0; lock(false);
   S.n = 0; S.hit = 0; S.counts = E.outs.map(function () { return 0; }); S.hist = []; S.last = null;
   draw();
 }
@@ -626,15 +627,19 @@ function roll(k) {
     S.hist.push(S.hit / S.n);
   }
 }
-function throwN(n) {   // 여러 번은 조금씩 나눠서 보여 줘요 (그래프가 그려지는 모습)
-  if (S.n + S.queue + n > 100000) { F.say('10만 번까지만 던질 수 있어요. [처음부터]를 눌러요', true); return; }
-  if (n === 1) { roll(1); draw(true); return; }
-  S.queue += n; F.say('');
+var MAXN = 10000;   // 장난으로 계속 누르지 않게: 던지는 중에는 버튼이 잠기고, 모두 합쳐 1만 번까지
+function lock(on) { (U.throws || []).forEach(function (b) { b.disabled = on; }); }
+function throwN(n) {
   if (S.raf) return;
-  var per = Math.max(1, Math.ceil(n / 45));
+  if (S.n >= MAXN) { F.say('1만 번을 다 던졌어요! 다시 하려면 [처음부터]를 눌러요', true); return; }
+  n = Math.min(n, MAXN - S.n);
+  if (n === 1) { roll(1); draw(true); if (S.n >= MAXN) F.say('1만 번을 다 던졌어요!'); return; }
+  S.queue = n; F.say(''); lock(true);
+  var per = Math.max(1, Math.ceil(n / 60));   // 약 1초 동안 그려져요
   var step = function () {
     var k = Math.min(per, S.queue); roll(k); S.queue -= k; draw(false);
-    S.raf = S.queue > 0 ? requestAnimationFrame(step) : 0;
+    if (S.queue > 0) S.raf = requestAnimationFrame(step);
+    else { S.raf = 0; setTimeout(function () { lock(false); if (S.n >= MAXN) F.say('1만 번을 다 던졌어요! 상대도수가 확률에 아주 가까워졌나요?'); }, 250); }
   };
   S.raf = requestAnimationFrame(step);
 }
@@ -741,7 +746,7 @@ function init() {
   var s2 = sec('② 사건'); U.evRow = el('div', 'plrow'); s2.appendChild(U.evRow);
   var s3 = sec('③ 확률 예측하기 (골라 두면 그래프에 선이 생겨요)'); U.guessRow = el('div', 'plrow'); s3.appendChild(U.guessRow);
   var s4 = sec('④ 던지기'); var tr = el('div', 'plrow throw');
-  [1, 10, 100, 1000].forEach(function (n) { var b = el('button', 'sbtn primary plthrow', n === 1 ? '1번' : n + '번'); b.type = 'button'; b.addEventListener('click', function () { throwN(n); }); tr.appendChild(b); });
+  U.throws = [1, 10, 100, 1000].map(function (n) { var b = el('button', 'sbtn primary plthrow', n === 1 ? '1번' : n + '번'); b.type = 'button'; b.addEventListener('click', function () { throwN(n); }); tr.appendChild(b); return b; });
   s4.appendChild(tr);
   var tr2 = el('div', 'plrow');
   U.truthBtn = el('button', 'sbtn plchip', ''); U.truthBtn.type = 'button'; U.truthBtn.addEventListener('click', function () { S.truth = !S.truth; draw(); });

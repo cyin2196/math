@@ -77,7 +77,8 @@
   #game.fx .panel{width:280px;justify-content:center;gap:10px}
   #game.fx.portrait .panel{width:100%;max-width:640px;align-self:center}
   #game.fx.portrait .stage{width:100%}
-  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35}
+  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35;text-wrap:balance}
+  .fprompt *{text-wrap:balance}.nw{white-space:nowrap}
   .fprompt .big{display:block;font-size:clamp(26px,7vh,40px);font-weight:900;color:var(--c-primary)}
   .fprompt .sub{display:block;font-size:14px;font-weight:600;color:var(--c-text-2);margin-top:2px}
   .fextra{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
@@ -101,6 +102,10 @@
   .fprompt .big.cond{font-size:clamp(20px,5vh,30px);color:#B45309}
   .fr2{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;font-size:.78em;line-height:1.02;margin:0 .06em}
   .fr2>span:first-child{border-bottom:.09em solid currentColor;padding:0 .12em}
+  .cbsol{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92%,460px);background:rgba(255,255,255,.96);border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:10px 14px;text-align:center;animation:cbsol .3s}
+  .cbsol b{font-size:22px;color:#1E3A8A;font-family:'Times New Roman',serif;font-style:italic}
+  .cbnl{width:100%;display:block}
+  @keyframes cbsol{from{opacity:0;transform:translate(-50%,-40%)}}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -115,7 +120,8 @@ var SET = 'quad';
 var SETS = {
   prime:   { id: 'balloon-prime',    title: '조건 풍선 (소수·약수)' },
   compare: { id: 'balloon-compare',  title: '조건 풍선 (수의 대소)' },
-  quad:    { id: 'balloon-quadrant', title: '조건 풍선 (사분면)' }
+  quad:    { id: 'balloon-quadrant', title: '조건 풍선 (사분면)' },
+  ineq:    { id: 'balloon-ineq',     title: '부등식 풍선 (일차부등식)' }
 };
 var GAME_ID = SETS[SET].id;
 var TITLE = SETS[SET].title;
@@ -622,6 +628,45 @@ var MAKE = {
     var c = conds[level === 'easy' ? rint(0, 2) : rint(0, 4)], a = level === 'easy' ? rint(2, 3) : rint(1, 3);
     return fill(c[0](a), function () { var x = rnd(); return x && c[1](a, x.v) ? x : null; }, function () { var x = rnd(); return x && !c[1](a, x.v) ? x : null; }, nGood);
   },
+  ineq: function (level, k) {
+    var FL = { '<': '>', '>': '<', '≤': '≥', '≥': '≤' }, SG = ['<', '>', '≤', '≥'];
+    var cmp = function (v, s, m) { return s === '<' ? v < m : s === '>' ? v > m : s === '≤' ? v <= m : v >= m; };
+    var lin = function (a, b, cf) {   // ax + b (cf: 수를 앞에)
+      var xs = a === 1 ? 'x' : a === -1 ? '−x' : num(a) + 'x';
+      if (cf && b) return num(b) + (a > 0 ? ' + ' : ' − ') + (Math.abs(a) === 1 ? '' : Math.abs(a)) + 'x';
+      return b ? xs + (b > 0 ? ' + ' : ' − ') + Math.abs(b) : xs;
+    };
+    var types = level === 'easy' ? ['x', 'x', 'range', 'x', 'range'] : level === 'normal' ? ['lin', 'nlin', 'lin', 'nlin', 'range'] : ['nlin', 'both', 'nlin', 'both', 'range'];
+    var t = types[k % types.length], m = rint(-4, 4), s = SG[rint(0, 3)], cond, test, sol;
+    if (t === 'x') { cond = 'x ' + s + ' ' + num(m); test = function (v) { return cmp(v, s, m); }; sol = { s: s, m: m }; }
+    else if (t === 'range') {
+      var lo = m - rint(2, 4), hi = m + rint(0, 2), s1 = SG[rint(0, 1) * 2], s2 = SG[rint(0, 1) * 2];   // < 또는 ≤
+      if (level === 'hard') { var a0 = rint(2, 3), b0 = nz(4); cond = num(a0 * lo + b0) + ' ' + s1 + ' ' + lin(a0, b0) + ' ' + s2 + ' ' + num(a0 * hi + b0); }
+      else cond = num(lo) + ' ' + s1 + ' x ' + s2 + ' ' + num(hi);
+      test = function (v) { return cmp(lo, s1, v) && cmp(v, s2, hi); }; sol = { lo: lo, hi: hi, s1: s1, s2: s2 };
+    } else if (t === 'lin' || t === 'nlin') {
+      var a = t === 'lin' ? rint(2, 5) : -rint(2, 5), b = nz(7);
+      cond = lin(a, b, t === 'nlin' && Math.random() < 0.4) + ' ' + (a > 0 ? s : FL[s]) + ' ' + num(a * m + b);
+      test = function (v) { return cmp(v, s, m); }; sol = { s: s, m: m };
+    } else {
+      var d = rint(2, 3) * (Math.random() < 0.6 ? -1 : 1), a2 = nz(3), a1 = d + a2, b1 = nz(6);
+      if (a1 === 0) { a2++; a1 = d + a2; }
+      cond = lin(a1, b1) + ' ' + (d > 0 ? s : FL[s]) + ' ' + lin(a2, d * m + b1);
+      test = function (v) { return cmp(v, s, m); }; sol = { s: s, m: m };
+    }
+    // 풍선 수: 경계의 수는 꼭 넣어요 (등호가 있는지 보려고)
+    var bnd = sol.lo != null ? [sol.lo, sol.hi] : [sol.m], c = sol.lo != null ? (sol.lo + sol.hi) / 2 : sol.m;
+    for (var g = 0; g < 300; g++) {
+      var vals = bnd.slice(), pool = [];
+      for (var v = Math.floor(c) - 7; v <= Math.ceil(c) + 7; v++) if (vals.indexOf(v) < 0) pool.push(v);
+      if (level !== 'easy') bnd.forEach(function (bb) { pool.push(bb + 0.5); pool.push(bb - 0.5); });
+      shuffle(pool); while (vals.length < PER_ROUND) vals.push(pool.pop());
+      var good = vals.filter(test).length;
+      if (good >= 3 && good <= 5) break;
+    }
+    var items = shuffle(vals.map(function (v) { return { key: 'v' + v, html: num(v), text: num(v), v: v, ok: test(v) }; }));
+    return { cond: cond, sub: '의 해만 터뜨려요', items: items, sol: sol };
+  },
   quad: function (level, k) {
     var nGood = rint(3, 4), names = ['제1사분면', '제2사분면', '제3사분면', '제4사분면'];
     function q(x, y) { return x > 0 && y > 0 ? 0 : x < 0 && y > 0 ? 1 : x < 0 && y < 0 ? 2 : x > 0 && y < 0 ? 3 : -1; }
@@ -649,7 +694,7 @@ var F = Frame({
     var nGood = R.items.filter(function (x) { return x.ok; }).length;
     B = { R: R, share: L.max / nGood, got: 0, gotN: 0, nGood: nGood, missed: 0, list: [], t0: performance.now() };
     var pr = F.ui.prompt; pr.innerHTML = '';
-    pr.appendChild(el('span', 'big cond', R.cond));
+    pr.appendChild(el('span', 'big cond', R.cond)); if (R.sub) pr.appendChild(el('span', 'sub', R.sub));
     B.prog = el('span', 'sub', '0 / ' + nGood); pr.appendChild(B.prog);
     var field = el('div', 'bfield'); B.field = field; F.ui.stage.appendChild(field);
     var cols = shuffle([0, 1, 2, 3, 4, 5, 6, 7]);
@@ -700,9 +745,24 @@ function hit(o) {
 function done() {
   var c = LEVELS[F.level], s = Math.max(0, B.got - F.wrong * r1(c.max * 0.15));
   B.R.gotN = B.gotN;
-  F.winWith(s, B.gotN + ' / ' + B.nGood + '개', 1300, B.gotN === B.nGood);
+  if (B.R.sol) solLine(B.R.sol);
+  F.winWith(s, B.gotN + ' / ' + B.nGood + '개', B.R.sol ? 2300 : 1300, B.gotN === B.nGood);
 }
 window.addEventListener('resize', function () { if (B && !F.busy) size(); });
+/* 해를 수직선에 (부등식 풍선) */
+function solLine(o) {
+  var lo = o.lo != null ? o.lo : o.m, hi = o.hi != null ? o.hi : o.m, c = Math.round((lo + hi) / 2), a = c - 6, b = c + 6;
+  var svg = sv('svg', { viewBox: '0 0 300 66', class: 'cbnl' }), X = function (v) { return 18 + (v - a) / (b - a) * 264; };
+  sv('line', { x1: 6, y1: 34, x2: 294, y2: 34, stroke: '#475569', 'stroke-width': 2 }, svg);
+  for (var v = a; v <= b; v++) { sv('line', { x1: X(v), y1: 29, x2: X(v), y2: 39, stroke: '#475569', 'stroke-width': 1.5 }, svg); var t = sv('text', { x: X(v), y: 56, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: v === lo || v === hi ? '#B45309' : '#64748B' }, svg); t.textContent = num(v); }
+  var ray = function (x1, x2) { sv('line', { x1: x1, y1: 18, x2: x2, y2: 18, stroke: '#2563EB', 'stroke-width': 5 }, svg); };
+  var dot = function (v, closed) { sv('line', { x1: X(v), y1: 18, x2: X(v), y2: 34, stroke: '#2563EB', 'stroke-width': 1.5 }, svg); sv('circle', { cx: X(v), cy: 18, r: 6, fill: closed ? '#2563EB' : '#fff', stroke: '#2563EB', 'stroke-width': 3 }, svg); };
+  var txt;
+  if (o.lo != null) { ray(X(o.lo), X(o.hi)); dot(o.lo, o.s1 === '≤'); dot(o.hi, o.s2 === '≤'); txt = num(o.lo) + ' ' + o.s1 + ' x ' + o.s2 + ' ' + num(o.hi); }
+  else { var r = o.s === '>' || o.s === '≥'; ray(X(o.m), r ? 296 : 4); sv('path', { d: r ? 'M298 18 L288 12 L288 24 Z' : 'M2 18 L12 12 L12 24 Z', fill: '#2563EB' }, svg); dot(o.m, o.s === '≥' || o.s === '≤'); txt = 'x ' + o.s + ' ' + num(o.m); }
+  var box = el('div', 'cbsol'); box.appendChild(el('b', '', '해: ' + txt)); box.appendChild(svg);
+  B.field.appendChild(box);
+}
 
 F.start();
 </script>

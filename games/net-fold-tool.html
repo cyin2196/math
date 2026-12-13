@@ -77,7 +77,8 @@
   #game.fx .panel{width:280px;justify-content:center;gap:10px}
   #game.fx.portrait .panel{width:100%;max-width:640px;align-self:center}
   #game.fx.portrait .stage{width:100%}
-  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35}
+  .fprompt{font-size:clamp(17px,4.2vh,22px);font-weight:800;text-align:center;line-height:1.35;text-wrap:balance}
+  .fprompt *{text-wrap:balance}.nw{white-space:nowrap}
   .fprompt .big{display:block;font-size:clamp(26px,7vh,40px);font-weight:900;color:var(--c-primary)}
   .fprompt .sub{display:block;font-size:14px;font-weight:600;color:var(--c-text-2);margin-top:2px}
   .fextra{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
@@ -115,12 +116,13 @@
   .nftip{pointer-events:none}
   .nftip rect{fill:#F5F3FF;stroke:#C4B5FD;stroke-width:1.5}
   .nftip text{font-size:16px;font-weight:900;fill:#5B21B6}
-  .nfpick{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;width:100%}
-  .nfpb{padding:3px;min-height:46px}
+  .nfpick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;width:100%}
+  .nfpb{padding:3px;min-height:48px;min-width:0}
   .nfpb.on{border-color:#7C3AED;background:#F5F3FF}
   .nfmini{width:100%;height:38px}
   .nfmc{fill:#C4B5FD;stroke:#5B21B6;stroke-width:.08}
   #game.tool .tooltitle{font-size:16px;font-weight:900;color:var(--c-primary)}
+  #game.fx.tool .panel{width:320px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
