@@ -189,6 +189,30 @@
   .ajob{font-size:15px;color:#334155}
   .ajob .asmall{font-size:.8em;line-height:1.35}
   .ajpv{width:8.5em;height:8.1em}
+  /* 퀘스트 · 도감 · 카운터 (12/18) */
+  .atool.ready{background:#FACC15;color:#422006;animation:aready 1s infinite alternate}
+  @keyframes aready{to{box-shadow:0 0 0 .3em rgba(250,204,21,.45)}}
+  .acard.quest{width:min(96%,32em)}
+  .aqlist{display:flex;flex-direction:column;gap:.5em;margin-top:.5em}
+  .aqrow{display:flex;align-items:center;gap:.7em;background:#F8FAFC;border-radius:.8em;padding:.55em .8em;border:2px solid transparent}
+  .aqrow.ready{border-color:#FACC15;background:#FEFCE8}
+  .aqrow.done{opacity:.6}
+  .aqrow.bonus{background:#F5F3FF}
+  .aqbar{display:block;height:.45em;border-radius:1em;background:#E2E8F0;overflow:hidden;margin:.3em 0}
+  .aqbar i{display:block;height:100%;background:linear-gradient(90deg,#34D399,#10B981)}
+  .acard.dex{width:min(98%,54em)}
+  .adexsec{margin-top:.8em}
+  .adexh{display:flex;align-items:center;gap:.7em;margin-bottom:.4em}
+  .adexh b{font-family:Jua,sans-serif;font-weight:400;font-size:1.15em;color:#1E1B4B}
+  .adexdone{margin-left:auto;font-weight:900;color:#B45309}
+  .adexgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.5em}
+  .adexcell{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.1em;background:#F8FAFC;border:2px solid #E2E8F0;border-radius:.8em;padding:.4em .2em}
+  .adexcell canvas{width:100%;max-width:5em;aspect-ratio:1}
+  .adexcell b{font-size:.8em;color:#1E293B;word-break:keep-all}
+  .adexcell .asmall{font-size:.68em}
+  .adexcell.unknown b{color:#94A3B8}
+  .adexcell.card{border-color:#FACC15;background:linear-gradient(160deg,#FEF9C3,#FCE7F3 55%,#DBEAFE);box-shadow:0 0 .6em rgba(250,204,21,.6)}
+  .abattle.counter{border:.2em solid #FACC15;box-shadow:0 0 0 .3em rgba(250,204,21,.35),0 .6em 2em rgba(0,0,0,.35)}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -733,6 +757,8 @@ var DEFAULT_COUNT = { M1: 10, M2: 11, M3: 9 };
 var DAY_CAP = 40, TIRED_MULT = 0.3, MAX_HEARTS = 10;
 var KEYMAP = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D', ' ': 'J', Control: 'A', z: 'A', Z: 'A', x: 'A', X: 'A', Enter: 'A' };
 var SPEED = 230, JUMP_V = -540, GRAV = 1650, CLIMB = 170;
+var BOSS_HP = 12;                         // 보스 체력 (문제 1개 = 1칸, 빨리 맞히면 2칸, 카운터 3칸)
+var CARD_RATE = 0.015, BOSS_CARD_RATE = 0.08;   // 몬스터 도감 희귀 카드: 아주 낮은 확률
 
 /* ---------- 지역 정보 (내용이 있는 곳만 ready) ---------- */
 var CONTENT = {
@@ -913,7 +939,8 @@ function enter(gi, area, fromSide) {
     w.W = 960; w.H = 540; w.G = 470; w.plats = []; w.ropes = []; w.art = c.bossArt; w.name = reg.r + '지역 · 보스방';
     w.hero = heroObj(140, 470);
     var bl = lvBase(gi) + 10;
-    w.mobs.push({ boss: true, kind: c.boss.kind, name: c.boss.name, lv: bl, x: 700, y: 470, x1: 560, x2: 860, dir: -1, sp: 30, size: 170, hits: 6, hp: 6, t: 0 });
+    w.mobs.push({ boss: true, kind: c.boss.kind, name: c.boss.name, lv: bl, x: 700, y: 470, x1: 160, x2: 800, dir: -1, sp: 40, size: 170, hp: BOSS_HP, maxHp: BOSS_HP, phase: 1, cool: 2.4, pat: null, stun: 0, counter: null, t: 0 });
+    w.hz = [];
   } else {
     var fi = +area.slice(1) - 1, f = c.fields[fi];
     w.W = 2880; w.H = 810; w.G = 740; w.fi = fi; w.art = f.art; w.name = reg.r + '지역 · 사냥터 ' + (fi + 1) + ' · ' + f.name;
@@ -962,7 +989,7 @@ function loop(now) {
     var H = W.hero;
     H.inv = Math.max(0, H.inv - dt); H.cast = Math.max(0, H.cast - dt); H.hit = Math.max(0, H.hit - dt);
     if (B) battleTick(dt);
-    else if (!overlayOpen()) { moveHero(dt); moveMobs(dt); checkTouch(); }
+    else if (!overlayOpen()) { moveHero(dt); moveMobs(dt); if (W.area === 'boss') bossTick(dt); checkTouch(); }
     W.mobs.forEach(function (m) { m.t += dt; m.hurt = Math.max(0, (m.hurt || 0) - dt); if (m.dead) m.dead += dt; });
     W.mobs = W.mobs.filter(function (m) { return !m.dead || m.dead < 0.7; });
     W.shots.forEach(function (s) { s.t += dt; }); W.shots = W.shots.filter(function (s) { return s.t < s.life; });
@@ -1032,7 +1059,7 @@ function goPortal(side) {
 }
 function moveMobs(dt) {
   W.mobs.forEach(function (m) {
-    if (m.dead) return;
+    if (m.dead || m.boss) return;   // 보스는 bossTick에서 움직여요
     m.x += m.dir * m.sp * dt;
     if (m.x < m.x1) { m.x = m.x1; m.dir = 1; } if (m.x > m.x2) { m.x = m.x2; m.dir = -1; }
     if (Math.random() < dt * 0.25) m.dir *= -1;
@@ -1041,7 +1068,7 @@ function moveMobs(dt) {
 function checkTouch() {   // 몬스터와 부딪히면 하트 −1
   var H = W.hero; if (H.inv > 0) return;
   W.mobs.forEach(function (m) {
-    if (m.dead || H.inv > 0) return; var b = mobBox(m);
+    if (m.dead || H.inv > 0 || (m.boss && m.stun > 0)) return; var b = mobBox(m);
     if (Math.abs(b.x - H.x) < b.w + 10 && H.y > b.y - b.h - 4 && H.y - 56 < b.y) hurt(b.x, false);
   });
 }
@@ -1068,6 +1095,9 @@ function action() {
     fx({ kind: 'swing', x: H.x + H.face * 40, y: H.y - 34, face: H.face, t: 0, life: 0.25 }); return;
   }
   if (W.area === 'f3' && H.x > W.W - 260 && H.ground && H.y === W.G) { tryBossDoor(); return; }
+  var bm = W.area === 'boss' ? bossMob() : null;
+  if (bm && bm.counter && Math.abs(bm.x - H.x) < 360) { startBattle(bm, true); return; }   // ❗ 카운터 찬스
+  if (bm && bm.pat === 'dash' && bm.dashing) return;
   var best = null, bd = 1e9;
   W.mobs.forEach(function (m) {
     if (m.dead) return; var b = mobBox(m), dx = b.x - H.x, dy = (b.y - b.h / 2) - (H.y - 34);
@@ -1086,7 +1116,7 @@ function useObj(o) {
   else if (o.kind === 'portal') goPortal('R');
   else if (o.kind === 'forge') openWardrobe('weapon');
   else if (o.kind === 'potion') openPotionShop();
-  else if (o.kind === 'board') showDialog('퀘스트 게시판', '마을 사람들의 부탁을 들어주는 곳이에요. 곧 열려요!', [['알겠어요']]);
+  else if (o.kind === 'board') openQuests();
   else if (o.kind === 'elder') {
     var hi = c.town + '에 온 걸 환영한단다! 오른쪽 문으로 나가면 사냥터 1이야. 사냥터 3 끝에는 보스방이 있지. Lv ' + capLv() + '이 되면 문이 열린단다.';
     if (!S.job && S.lv >= 10) showDialog('촌장님', hi + ' 그리고… 이제 Lv 10이 넘었구나! 직업을 고를 때가 됐어.', [['직업 고르기', function () { setTimeout(function () { openJobs(); }, 0); }], ['나중에']]);
@@ -1094,31 +1124,33 @@ function useObj(o) {
     else showDialog('촌장님', hi + ' 지금 직업은 ' + jobName() + '이구나. 300골드를 내면 다른 직업으로 바꿀 수도 있단다.', [['고마워요'], ['직업 바꾸기', function () { setTimeout(function () { openJobs(); }, 0); }]]);
   }
 }
+function bossMob() { for (var i = 0; i < W.mobs.length; i++) if (W.mobs[i].boss && !W.mobs[i].dead) return W.mobs[i]; return null; }
 function tryBossDoor() {
   var key = W.reg.key;
   if (S.bosses[key]) { showDialog('보스방', '이미 물리친 보스예요. 다시 도전할까요? (보상은 없어요)', [['들어가기', function () { enter(W.gi, 'boss'); }], ['그만두기']]); return; }
   if (S.lv < lvBase(W.gi) + 10) { showDialog('보스방 · ' + W.reg.c.boss.name, 'Lv ' + (lvBase(W.gi) + 10) + '이 되어야 문이 열려요. (지금 Lv ' + S.lv + ')', [['알겠어요']]); return; }
-  showDialog('보스방 · ' + W.reg.c.boss.name, '문제 6개를 차례로 풀어야 해요. 하트가 0이 되면 실패예요. 들어갈까요?', [['들어가기', function () { enter(W.gi, 'boss'); }], ['다음에']]);
+  showDialog('보스방 · ' + W.reg.c.boss.name, '바닥에 빨간 경고가 뜨면 피하고, 보스 가까이에서 ⚔를 눌러 문제를 맞히면 체력이 깎여요. 보스 머리 위에 ❗가 뜨면 바로 ⚔! 카운터에 성공하면 보스가 기절하고 큰 피해를 줘요. 들어갈까요?', [['들어가기', function () { enter(W.gi, 'boss'); }], ['다음에']]);
 }
 
 /* ==================== 전투 ==================== */
 var B = null;
 function tierFor(m) { if (m.dummy) return 0; if (m.boss) return 3; var off = m.lv - lvBase(W.gi); return off <= 3 ? 1 : off <= 6 ? 2 : 3; }
-function startBattle(m) {
+function startBattle(m, counter) {
   var hits = m.dummy ? 1 : mobHits(m);
   if (!m.dummy && !m.hp) m.hp = hits;
-  if (m.boss) { m.hp = 6; m.bossStep = 0; }
-  B = { m: m, hits: m.dummy ? 1 : (m.boss ? 6 : hits), hp: m.dummy ? 1 : m.hp, wrong: 0 };
+  if (m.boss) { m.counter = null; keys = {}; }
+  B = { m: m, hits: m.dummy ? 1 : (m.boss ? m.maxHp : hits), hp: m.dummy ? 1 : m.hp, wrong: 0, counter: !!counter };
   W.hero.face = m.x >= W.hero.x ? 1 : -1; W.hero.vx = 0;
   ui.battle.style.display = ''; ui.tut.style.display = 'none';
   nextQuestion();
 }
 function nextQuestion() {
   var m = B.m, tier = tierFor(m);
-  if (m.boss) tier = [2, 2, 3, 3, 3, 3][6 - B.hp] || 3;
-  B.q = Q.make(W.reg.key, tier); B.tier = tier; B.t0 = performance.now(); B.lim = [20, 30, 40, 50][tier]; B.crit = m.boss || m.dummy ? 0 : [0, 6, 10, 14][tier] + (S.job === 'mage' && tier > 0 ? 3 : 0); B.done = false; B.gone = {};
+  if (m.boss) tier = B.counter ? 1 : m.phase >= 2 ? 3 : 2;   // 카운터는 짧은 문제로
+  B.q = Q.make(W.reg.key, tier); B.tier = tier; B.t0 = performance.now(); B.lim = m.boss && B.counter ? 10 : [20, 30, 40, 50][tier]; B.crit = m.dummy || B.counter ? 0 : m.boss ? 10 + (S.job === 'mage' ? 3 : 0) : [0, 6, 10, 14][tier] + (S.job === 'mage' && tier > 0 ? 3 : 0); B.done = false; B.gone = {};
   var b = ui.battle;
-  b.who.textContent = (m.boss ? '👑 ' : '') + m.name + ' Lv ' + m.lv;
+  b.who.textContent = (m.boss ? (B.counter ? '❗ 카운터 · ' : '👑 ') : '') + m.name + ' Lv ' + m.lv;
+  ui.battle.classList.toggle('counter', !!B.counter);
   b.hp.textContent = '';
   for (var i = 0; i < B.hits; i++) b.hp.appendChild(el('span', i < B.hp ? 'on' : ''));
   b.q.innerHTML = B.q.html;
@@ -1128,7 +1160,7 @@ function nextQuestion() {
     bt.addEventListener('pointerdown', function (e) { e.preventDefault(); answer(k); });
     b.opts.appendChild(bt);
   });
-  b.info.textContent = m.boss ? '보스 문제 ' + (7 - B.hp) + ' / 6 · 틀리면 하트 −1' : (B.hp > 1 ? B.hp + '번 더 맞혀야 해요' : '한 번만 더!') + (B.crit ? ' · ' + B.crit + '초 안에 맞히면 치명타 (2칸)' : '');
+  b.info.textContent = m.boss ? (B.counter ? '10초 안에 맞히면 패링 성공! 보스가 기절하고 3칸 · 틀리면 하트 −2' : '맞히면 1칸 · ' + B.crit + '초 안에 맞히면 2칸 · 틀리면 하트 −1') : (B.hp > 1 ? B.hp + '번 더 맞혀야 해요' : '한 번만 더!') + (B.crit ? ' · ' + B.crit + '초 안에 맞히면 치명타 (2칸)' : '');
   b.msg.textContent = '';
 }
 function battleTick() {
@@ -1136,14 +1168,17 @@ function battleTick() {
   var left = Math.max(0, B.lim - (performance.now() - B.t0) / 1000);
   ui.battle.bar.style.transform = 'scaleX(' + (left / B.lim) + ')';
   ui.battle.barBox.classList.toggle('low', left < 6);
-  if (left <= 0) { B.done = true; ui.battle.msg.textContent = '시간이 지나 공격당했어요!'; hurt(B.m.x, true); if (B) setTimeout(function () { if (B) nextQuestion(); }, 900); }
+  if (left <= 0) { B.done = true; ui.battle.msg.textContent = '시간이 지나 공격당했어요!'; var bm0 = B.m, ctr = B.counter; hurt(bm0.x, true); if (ctr && S.hp > 0) hurt(bm0.x, true); if (B) setTimeout(function () { if (!B) return; if (bm0.boss) { closeBattle(); bossAfterMiss(bm0, ctr); } else nextQuestion(); }, 900); }
 }
 function answer(k) {
   if (!B || B.done || B.gone[k]) return;
   var btn = ui.battle.opts.children[k], m = B.m, reg = REGS[W.gi];
   if (k === B.q.ans) {
     B.done = true; btn.classList.add('ok');
-    var sec = (performance.now() - B.t0) / 1000, crit = B.crit && sec <= B.crit, dmg = crit ? 2 : 1;
+    var sec = (performance.now() - B.t0) / 1000, crit = B.crit && sec <= B.crit, dmg = B.counter ? 3 : crit ? 2 : 1, wasCounter = B.counter;
+    if (crit) questEvt('crit', 1);
+    if (!m.dummy) questEvt('correct', 1);
+    if (wasCounter) questEvt('counter', 1);
     if (!m.dummy) {
       S.totalCorrect++; dayRoll(); if (!isPastGrade(reg)) S.dayCorrect++;
       var us = S.unitStats[reg.key] || (S.unitStats[reg.key] = { c: 0, w: 0 }); us.c++;
@@ -1153,16 +1188,26 @@ function answer(k) {
     W.shots.push({ x: H.x + H.face * 20, y: H.y - 44, tx: mb.x, ty: mb.y - mb.h / 2, t: 0, life: 0.3, kind: S.job ? JOB_INFO[S.job].shot : 'orb' });
     if (crit) fx({ kind: 'crit', x: mb.x, y: mb.y - mb.h - 20, t: 0, life: 1 });
     B.hp = Math.max(0, B.hp - dmg); m.hp = B.hp;
-    ui.battle.msg.textContent = crit ? '치명타! 2칸' : '맞았어요!';
+    ui.battle.msg.textContent = wasCounter ? '패링 성공! 보스가 기절했어요' : crit ? '치명타! 2칸' : '맞았어요!';
+    if (wasCounter) fx({ kind: 'crit', s: 'COUNTER!', x: mb.x, y: mb.y - mb.h - 20, t: 0, life: 1.2 });
     setTimeout(function () {
-      m.hurt = 0.4; burst(mb.x, mb.y - mb.h / 2, '#FDE047', 14);
+      m.hurt = 0.4; burst(mb.x, mb.y - mb.h / 2, wasCounter ? '#A78BFA' : '#FDE047', wasCounter ? 30 : 14);
       if (B && B.hp <= 0) { var mm = m; closeBattle(); defeat(mm); }
+      else if (B && m.boss) { closeBattle(); bossAfterHit(m, wasCounter); }
       else if (B) nextQuestion();
     }, 380);
   } else {
     B.gone[k] = true; btn.classList.add('no'); btn.disabled = true; B.wrong++;
     if (!m.dummy) { var us2 = S.unitStats[reg.key] || (S.unitStats[reg.key] = { c: 0, w: 0 }); us2.w++; }
-    ui.battle.msg.textContent = '틀렸어요 · 반격! 하트 −1';
+    ui.battle.msg.textContent = B.counter ? '패링 실패! 하트 −2' : '틀렸어요 · 반격! 하트 −1';
+    m.wrongHere = true;
+    if (m.boss) {   // 보스는 한 번 틀리면 창이 닫히고 다시 피하기
+      B.done = true; var ctr2 = B.counter;
+      if (S.bag.charm > 0) { S.bag.charm--; ui.battle.msg.textContent = '틀렸어요 · 수호 부적이 막아 줬어요!'; updateHud(); queueSave(); }
+      else { hurt(m.x, true); if (ctr2 && S.hp > 0) hurt(m.x, true); }
+      setTimeout(function () { if (B && B.m === m) { closeBattle(); bossAfterMiss(m, ctr2); } }, 900);
+      return;
+    }
     if (!m.dummy && S.bag.charm > 0) { S.bag.charm--; ui.battle.msg.textContent = '틀렸어요 · 수호 부적이 막아 줬어요! (남은 부적 ' + S.bag.charm + ')'; updateHud(); queueSave(); }
     else if (!m.dummy) hurt(m.x, true); else ui.battle.msg.textContent = '아니에요. 다시 골라 보세요!';
   }
@@ -1170,7 +1215,7 @@ function answer(k) {
 function flee() {
   if (!B) return;
   var m = B.m; closeBattle();
-  if (m.boss) { showDialog('보스방', '도망쳤어요. 보스 체력이 다시 차요.', [['알겠어요']]); m.hp = 6; }
+  if (m.boss) { m.cool = Math.max(m.cool, 1.2); }
   W.hero.inv = 1.5;
 }
 function closeBattle() { var had = !!B; B = null; if (ui.battle) ui.battle.style.display = 'none'; if (had) tutorialCheck(); }
@@ -1182,6 +1227,9 @@ function defeat(m) {
     return;
   }
   m.dead = 0.01; W.shake = m.boss ? 0.8 : 0.4;
+  if (W.hz) W.hz = [];
+  questEvt('kill', 1); if (W.area === 'f3') questEvt('field3', 1); if (B === null && !m.wrongHere) questEvt('clean', 1);
+  dexAdd(m);
   burst(b.x, b.y - b.h / 2, '#FDE047', m.boss ? 30 : 18);
   var gold = m.boss ? 50 : 2 + Math.max(1, Math.round(m.lv / 3));
   if (S.job === 'thief') gold = Math.round(gold * 1.25);
@@ -1207,6 +1255,213 @@ function defeat(m) {
   updateHud(); queueSave();
 }
 
+
+/* ==================== 보스 패턴 (회피 · 카운터) ====================
+ * 보스는 쉬는 시간마다 공격 하나를 골라요. 바닥에 빨간 경고가 먼저 뜨니 피하면 돼요.
+ *  - 강타: 보스 주변 바닥 전체에 충격파 → 점프해서 피해요
+ *  - 낙하: 떨어질 자리에 빨간 원 → 옆으로 비켜요
+ *  - 돌진: 머리 위에 ❗(카운터 찬스) → ⚔로 카운터! 놓치면 돌진해 와요 → 점프해서 넘어요
+ * 체력이 절반 아래가 되면 2페이즈: 경고가 짧아지고 공격이 잦아져요
+ */
+function bossTick(dt) {
+  var m = bossMob(), H = W.hero; if (!m) return;
+  var ph2 = m.phase >= 2;
+  W.hz.forEach(function (z) {
+    z.t += dt;
+    if (!z.fired && z.t >= z.warn) {
+      z.fired = true;
+      var hit = false;
+      if (z.kind === 'shock') { hit = H.x > z.x - z.w / 2 && H.x < z.x + z.w / 2 && H.y > W.G - 34; W.shake = 0.7; dust(z.x - z.w / 3, W.G, 8); dust(z.x + z.w / 3, W.G, 8); }
+      else if (z.kind === 'rock') { hit = Math.abs(H.x - z.x) < 56 && H.y > W.G - 120; dust(z.x, W.G, 10); W.shake = Math.max(W.shake || 0, 0.35); }
+      if (hit && H.inv <= 0) hurt(z.x, false);
+    }
+  });
+  W.hz = W.hz.filter(function (z) { return z.t < z.warn + (z.kind === 'shock' ? 0.45 : 0.35); });
+  if (m.stun > 0) { m.stun = Math.max(0, m.stun - dt); return; }   // 기절: 아무것도 못 해요
+  if (m.counter) {   // ❗ 카운터 찬스: 시간이 지나면 돌진해 와요
+    m.counter.t -= dt; m.dir = H.x > m.x ? 1 : -1;
+    if (m.counter.t <= 0) { m.counter = null; startDash(m, 0.35); }
+    return;
+  }
+  if (m.pat === 'dash') {
+    if (m.tele > 0) { m.tele -= dt; return; }
+    m.dashing = true; m.x += m.dashDir * (ph2 ? 980 : 820) * dt;
+    if (H.inv <= 0 && Math.abs(H.x - m.x) < 70 && H.y > W.G - 92) hurt(m.x, false);   // 점프하면 넘을 수 있어요
+    if ((m.dashDir > 0 && m.x >= 820) || (m.dashDir < 0 && m.x <= 140)) { m.x = clamp(m.x, 140, 820); m.pat = null; m.dashing = false; m.cool = ph2 ? 1.3 : 2; W.shake = 0.5; dust(m.x, W.G, 12); }
+    return;
+  }
+  if (m.pat) { m.patT -= dt; if (m.patT <= 0) { m.pat = null; m.cool = ph2 ? 1.2 : 2; } return; }
+  // 쉬는 동안 천천히 다가와요
+  m.dir = H.x > m.x ? 1 : -1;
+  if (Math.abs(H.x - m.x) > 170) m.x = clamp(m.x + m.dir * m.sp * dt, 140, 820);
+  m.cool -= dt;
+  if (m.cool > 0) return;
+  var r = Math.random(), warn = ph2 ? 0.85 : 1.25;
+  if (r < 0.34) {   // 강타
+    m.pat = 'slam'; m.patT = warn + 0.5;
+    W.hz.push({ kind: 'shock', x: m.x, w: ph2 ? 640 : 520, warn: warn, t: 0 });
+  } else if (r < 0.68) {   // 낙하
+    m.pat = 'rain'; m.patT = warn + 0.6;
+    var n = ph2 ? 5 : 3, xs = [clamp(H.x, 60, 900)];
+    for (var g = 0; xs.length < n && g < 40; g++) { var x = ri(60, 900); if (xs.every(function (v) { return Math.abs(v - x) > 130; })) xs.push(x); }
+    xs.forEach(function (x, i) { W.hz.push({ kind: 'rock', x: x, warn: warn + i * 0.12, t: 0 }); });
+  } else {   // 돌진 (카운터 찬스)
+    m.counter = { t: ph2 ? 1.3 : 1.7, max: ph2 ? 1.3 : 1.7 };
+  }
+}
+function startDash(m, tele) { m.pat = 'dash'; m.tele = tele; m.dashDir = W.hero.x > m.x ? 1 : -1; m.dir = m.dashDir; }
+function bossAfterHit(m, counter) {
+  W.hero.inv = Math.max(W.hero.inv, 1.2);
+  if (counter) { m.stun = 4.5; m.pat = null; m.counter = null; m.dashing = false; W.hz = []; fx({ kind: 'banner', s: '💫 패링 성공! 보스가 기절했어요', t: 0, life: 2 }); }
+  else m.stun = Math.max(m.stun, 0.7);
+  if (m.phase < 2 && m.hp <= m.maxHp / 2) { m.phase = 2; m.cool = 1.5; fx({ kind: 'banner', s: '🔥 ' + m.name + '이(가) 화났어요! 공격이 빨라져요', t: 0, life: 2.6 }); }
+}
+function bossAfterMiss(m, counter) {
+  W.hero.inv = Math.max(W.hero.inv, 0.8);
+  if (counter && S.hp > 0) startDash(m, 0.5);   // 패링 실패: 곧바로 돌진
+  else m.cool = Math.max(m.cool, 1);
+}
+function drawHazards() {
+  if (!W.hz) return;
+  W.hz.forEach(function (z) {
+    var k = Math.min(1, z.t / z.warn);
+    if (!z.fired) {
+      var pulse = 0.28 + 0.22 * Math.abs(Math.sin(z.t * 10));
+      ctx.fillStyle = 'rgba(239,68,68,' + pulse + ')';
+      if (z.kind === 'shock') { ctx.fillRect(z.x - z.w / 2, W.G - 14, z.w, 16); ctx.fillStyle = 'rgba(220,38,38,.85)'; ctx.fillRect(z.x - z.w / 2, W.G - 14, z.w * k, 4); hintSm(z.x, W.G - 44, '점프!'); }
+      else { ctx.beginPath(); ctx.ellipse(z.x, W.G - 4, 58, 13, 0, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(220,38,38,.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(z.x, W.G - 4, 58 * k, 13 * k, 0, 0, 7); ctx.stroke();
+        if (k > 0.55) { var fy = W.G - 420 + (k - 0.55) / 0.45 * 380; drawRock(z.x, fy); } }
+    } else {
+      var a = 1 - (z.t - z.warn) / 0.45;
+      if (z.kind === 'shock') { ctx.fillStyle = 'rgba(253,224,71,' + Math.max(0, a) + ')'; ctx.fillRect(z.x - z.w / 2, W.G - 46 * a, z.w, 46 * a); }
+      else { ctx.globalAlpha = Math.max(0, a); drawRock(z.x, W.G - 26); ctx.globalAlpha = 1; }
+    }
+  });
+}
+function drawRock(x, y) { ctx.fillStyle = '#B45309'; ctx.strokeStyle = '#431407'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 30, y + 18); ctx.lineTo(x - 26, y - 14); ctx.lineTo(x - 4, y - 28); ctx.lineTo(x + 24, y - 18); ctx.lineTo(x + 32, y + 12); ctx.lineTo(x + 8, y + 26); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+function hintSm(x, y, t) { ctx.font = '900 16px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#FFFFFF'; ctx.strokeText(t, x, y); ctx.fillStyle = '#DC2626'; ctx.fillText(t, x, y); }
+function drawBossUi() {   // 화면 위쪽 보스 체력 줄 · ❗ · 기절 별
+  var m = bossMob(); if (!m) return;
+  var bw = 420, bx = (VW - bw) / 2, by = VH - 40;   // 아래쪽 가운데 (위는 장소 이름·안내가 있어요)
+  ctx.fillStyle = 'rgba(15,23,42,.75)'; rr(bx - 8, by - 6, bw + 16, 40, 10); ctx.fill();
+  ctx.font = '900 14px "Noto Sans KR", sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#FDE68A'; ctx.fillText('👑 ' + m.name + (m.phase >= 2 ? ' · 2페이즈' : ''), bx, by + 10);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#E2E8F0'; ctx.fillText(m.hp + ' / ' + m.maxHp, bx + bw, by + 10);
+  ctx.fillStyle = '#334155'; rr(bx, by + 16, bw, 12, 6); ctx.fill();
+  ctx.fillStyle = m.phase >= 2 ? '#F97316' : '#A855F7'; rr(bx, by + 16, Math.max(6, bw * m.hp / m.maxHp), 12, 6); ctx.fill();
+}
+function drawBossMarks(m) {   // 월드 좌표: 보스 머리 위
+  var b = mobBox(m), top = b.y - m.size * 0.97 - 40;
+  if (m.counter) {
+    var k = m.counter.t / m.counter.max, sc2 = 1 + 0.15 * Math.abs(Math.sin(T * 12));
+    ctx.save(); ctx.translate(b.x, top - 10); ctx.scale(sc2, sc2);
+    ctx.fillStyle = '#FACC15'; ctx.strokeStyle = '#7C2D12'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, 24, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.font = '900 30px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#7C2D12'; ctx.fillText('!', 0, 11); ctx.restore();
+    ctx.strokeStyle = '#FACC15'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(b.x, top - 10, 31, -Math.PI / 2, -Math.PI / 2 + 6.283 * k); ctx.stroke();
+    hint(b.x, top - 74, '⚔ 카운터 찬스!');
+  }
+  if (m.stun > 0) {
+    for (var i = 0; i < 3; i++) { var a = T * 4 + i * 2.09; ctx.font = '22px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('⭐', b.x + Math.cos(a) * 46, top + 8 + Math.sin(a) * 12); }
+  }
+  if (m.pat === 'dash' && m.tele > 0) { ctx.fillStyle = 'rgba(239,68,68,.35)'; var x0 = m.dashDir > 0 ? m.x : 120, x1 = m.dashDir > 0 ? 840 : m.x; ctx.fillRect(x0, W.G - 90, x1 - x0, 90); hintSm((x0 + x1) / 2, W.G - 100, '돌진! 점프로 넘어요'); }
+}
+
+/* ==================== 일일 퀘스트 ==================== */
+var QUESTS = {
+  kill: ['몬스터 {n}마리 물리치기', 15], correct: ['문제 {n}개 맞히기', 25], crit: ['치명타 {n}번 내기', 6],
+  clean: ['틀리지 않고 몬스터 {n}마리 물리치기', 6], field3: ['사냥터 3에서 몬스터 {n}마리', 8], counter: ['보스 카운터 {n}번 성공', 1]
+};
+function questRoll() {   // 날마다 3개 (날짜로 정해져서 하루 동안 같아요)
+  var t = todayKST();
+  if (S.quest && S.quest.day === t) return S.quest;
+  var pool = ['kill', 'correct', 'crit', 'clean', 'field3'];
+  if (S.lv >= capLv() && !S.bosses[REGS[S.reach].key]) pool.push('counter');
+  var h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) % 9973;
+  var ids = []; while (ids.length < 3) { h = (h * 7 + 13) % 9973; var id = pool[h % pool.length]; if (ids.indexOf(id) < 0) ids.push(id); }
+  S.quest = { day: t, ids: ids, p: {}, got: {}, bonus: false };
+  return S.quest;
+}
+function questEvt(kind, n) {
+  if (!S) return;
+  var q = questRoll(); if (q.ids.indexOf(kind) < 0 || q.got[kind]) return;
+  var goal = QUESTS[kind][1], before = q.p[kind] || 0; q.p[kind] = Math.min(goal, before + n);
+  if (before < goal && q.p[kind] >= goal) { toast('📜 퀘스트 완료: ' + QUESTS[kind][0].replace('{n}', goal) + ' · 📜 퀘스트에서 보상을 받아요'); if (ui.questB) ui.questB.classList.add('ready'); }
+}
+function questReward() { return { gold: 40 + S.lv * 2, exp: E(S.lv) * 4 }; }
+function openQuests() {
+  if (B) return;
+  hideOverlay(); var o = ui.overlay; o.style.display = '';
+  var q = questRoll(), card = el('div', 'acard quest'); o.appendChild(card);
+  card.appendChild(el('h2', '', '📜 오늘의 퀘스트'));
+  card.appendChild(el('p', 'asmall', '날마다 새로운 퀘스트 3개가 나와요. 모두 끝내면 보너스 상자도 받아요!'));
+  var list = el('div', 'aqlist'); card.appendChild(list);
+  function render() {
+    list.textContent = '';
+    var rw = questReward();
+    q.ids.forEach(function (id) {
+      var goal = QUESTS[id][1], cur = q.p[id] || 0, r = el('div', 'aqrow' + (q.got[id] ? ' done' : cur >= goal ? ' ready' : ''));
+      var t = el('div', 'agrow'); t.appendChild(el('b', '', QUESTS[id][0].replace('{n}', goal)));
+      var bar = el('span', 'aqbar'); var fill = el('i'); fill.style.width = (cur / goal * 100) + '%'; bar.appendChild(fill); t.appendChild(bar);
+      t.appendChild(el('span', 'asmall', cur + ' / ' + goal + ' · 보상 💰' + rw.gold + ' · EXP ' + rw.exp)); r.appendChild(t);
+      var bt = el('button', 'abuy', q.got[id] ? '받았어요' : '보상 받기'); bt.type = 'button'; bt.disabled = q.got[id] || cur < goal;
+      bt.addEventListener('click', function () { if (q.got[id] || (q.p[id] || 0) < goal) return; q.got[id] = true; S.gold += rw.gold; var g = gainExp(rw.exp); toast('보상: 💰' + rw.gold + ' · EXP +' + g.got); updateHud(); queueSave(true); render(); });
+      r.appendChild(bt); list.appendChild(r);
+    });
+    var all3 = q.ids.every(function (id) { return q.got[id]; });
+    var br = el('div', 'aqrow bonus' + (q.bonus ? ' done' : all3 ? ' ready' : ''));
+    var bt2 = el('div', 'agrow'); bt2.appendChild(el('b', '', '🎁 보너스 상자')); bt2.appendChild(el('span', 'asmall', '퀘스트 3개를 모두 끝내면 · 큰 물약 1개 + 💰100')); br.appendChild(bt2);
+    var bb = el('button', 'abuy', q.bonus ? '받았어요' : '열기'); bb.type = 'button'; bb.disabled = q.bonus || !all3;
+    bb.addEventListener('click', function () { if (q.bonus || !all3) return; q.bonus = true; S.gold += 100; S.bag.potL = Math.min(20, S.bag.potL + 1); toast('🎁 큰 물약 1개 + 💰100'); updateHud(); queueSave(true); render(); });
+    br.appendChild(bb); list.appendChild(br);
+    if (ui.questB) ui.questB.classList.toggle('ready', q.ids.some(function (id) { return !q.got[id] && (q.p[id] || 0) >= QUESTS[id][1]; }) || (all3 && !q.bonus));
+  }
+  render();
+  var bt = el('div', 'abtns'); card.appendChild(bt);
+  var ok = el('button', 'aghost', '닫기'); ok.type = 'button'; ok.addEventListener('click', hideOverlay); bt.appendChild(ok);
+}
+
+/* ==================== 몬스터 도감 ==================== */
+function dexAdd(m) {   // 처치 수를 세고, 아주 낮은 확률로 희귀 카드
+  if (m.dummy) return;
+  var d = S.dex[m.kind] || (S.dex[m.kind] = { k: 0, c: 0 }); d.k++;
+  if (Math.random() < (m.boss ? BOSS_CARD_RATE : CARD_RATE)) {
+    d.c++;
+    var b = mobBox(m);
+    fx({ kind: 'banner', s: '✨ 희귀 카드 발견! ' + m.name + ' 카드' + (d.c > 1 ? ' (' + d.c + '장째)' : ''), t: 0, life: 3.4 });
+    ['#F472B6', '#FACC15', '#60A5FA', '#34D399'].forEach(function (c) { burst(b.x, b.y - b.h / 2, c, 10); });
+    queueSave(true);
+  }
+}
+function openDex() {
+  if (B) return;
+  hideOverlay(); var o = ui.overlay; o.style.display = '';
+  var card = el('div', 'acard dex'); o.appendChild(card);
+  var head = el('div', 'amaphead'); head.appendChild(el('h2', '', '📖 몬스터 도감')); card.appendChild(head);
+  var x = el('button', 'aghost', '닫기'); x.type = 'button'; x.addEventListener('click', hideOverlay); head.appendChild(x);
+  card.appendChild(el('p', 'asmall', '몬스터를 물리치면 도감에 올라가요. 아주 드물게 ✨희귀 카드가 나와요. 한 지역 카드를 모두 모으면 💰300!'));
+  var regs = REGS.filter(function (r) { return r.c && r.gi <= S.reach; });
+  regs.forEach(function (r) {
+    var kinds = []; r.c.fields.forEach(function (f) { f.mons.forEach(function (k) { kinds.push(k); }); }); kinds.push(r.c.boss.kind);
+    var names = {}; names[r.c.boss.kind] = r.c.boss.name;
+    var got = kinds.filter(function (k) { return S.dex[k] && S.dex[k].c; }).length;
+    var sec = el('div', 'adexsec'); card.appendChild(sec);
+    var sh = el('div', 'adexh'); sh.appendChild(el('b', '', r.r + '지역 · ' + r.c.name)); sh.appendChild(el('span', 'asmall', '카드 ' + got + ' / ' + kinds.length)); sec.appendChild(sh);
+    var grid = el('div', 'adexgrid'); sec.appendChild(grid);
+    kinds.forEach(function (k) {
+      var d = S.dex[k] || { k: 0, c: 0 }, cell = el('div', 'adexcell' + (d.c ? ' card' : '') + (d.k ? '' : ' unknown'));
+      var cvs = el('canvas'); cvs.width = 120; cvs.height = 120; cell.appendChild(cvs);
+      loadMon(k).then(function (im) { var c2 = cvs.getContext('2d'); if (!d.k) c2.filter = 'brightness(0) opacity(.35)'; c2.drawImage(im, 0, 0, 120, 120); });
+      cell.appendChild(el('b', '', d.k ? (names[k] || MON_NAME[k]) : '???'));
+      cell.appendChild(el('span', 'asmall', d.k ? '처치 ' + d.k + (d.c ? ' · ✨카드 ' + d.c : '') : '아직 못 만났어요'));
+      grid.appendChild(cell);
+    });
+    if (got === kinds.length) {
+      S.dexReward = S.dexReward || {};
+      if (!S.dexReward[r.key]) { S.dexReward[r.key] = true; S.gold += 300; updateHud(); queueSave(true); toast('🎉 ' + r.c.name + ' 카드를 모두 모았어요! 💰300'); }
+      sh.appendChild(el('span', 'adexdone', '🏆 완성'));
+    }
+  });
+}
+
 /* ==================== 그리기 ==================== */
 function fx(o) { W.fx.push(o); }
 function burst(x, y, col, n) { for (var i = 0; i < n; i++) { var a = Math.random() * 6.28, v = 80 + Math.random() * 180; W.fx.push({ kind: 'spark', x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, t: 0, life: 0.6 + Math.random() * 0.3, col: col, r: 2 + Math.random() * 3 }); } }
@@ -1227,12 +1482,14 @@ function render() {
   }
   ctx.save(); ctx.translate(-cx + shk, -cy);
   if (W.area === 'town') drawTown();
+  if (W.area === 'boss') drawHazards();
   W.mobs.forEach(drawMob);
+  if (W.area === 'boss') { var bmk = bossMob(); if (bmk) drawBossMarks(bmk); }
   drawLook(S.look, W.hero.x, W.hero.y, 72, W.hero.face, W.hero);
   W.shots.forEach(drawShot);
   W.fx.forEach(drawFx);
   if (W.area === 'f3' && W.hero.x > W.W - 320) hint(W.W - 145, W.G - 280, '⚔ 보스방 문');
-  if (W.area === 'town') { var o = nearObj(); if (o && !B) hint(o.x, W.G - 250, '⚔ ' + (o.kind === 'sign' ? '세계 지도' : o.kind === 'portal' ? '사냥터 1로' : o.kind === 'wardrobe' ? '꾸미기 상점' : o.kind === 'forge' ? '무기 고르기' : o.kind === 'potion' ? '물약 사기' : '들어가기')); if (W.dummy && Math.abs(W.dummy.x - W.hero.x) < 90) hint(W.dummy.x, W.G - 130, '⚔ 연습하기'); }
+  if (W.area === 'town') { var o = nearObj(); if (o && !B) hint(o.x, W.G - 250, '⚔ ' + (o.kind === 'sign' ? '세계 지도' : o.kind === 'portal' ? '사냥터 1로' : o.kind === 'wardrobe' ? '꾸미기 상점' : o.kind === 'forge' ? '무기 고르기' : o.kind === 'potion' ? '물약 사기' : o.kind === 'board' ? '오늘의 퀘스트' : '들어가기')); if (W.dummy && Math.abs(W.dummy.x - W.hero.x) < 90) hint(W.dummy.x, W.G - 130, '⚔ 연습하기'); }
   ctx.restore();
   W.fx.forEach(function (f) {
     var a = Math.min(1, (f.life - f.t) * 2);
@@ -1240,7 +1497,7 @@ function render() {
     if (f.kind === 'banner') { ctx.globalAlpha = a; ctx.fillStyle = 'rgba(76,29,149,.88)'; ctx.fillRect(0, 130, VW, 56); ctx.font = '900 28px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#FDE047'; ctx.fillText(f.s, VW / 2, 168); ctx.globalAlpha = 1; }
   });
   if (B) { ctx.fillStyle = 'rgba(15,23,42,.3)'; ctx.fillRect(0, 0, VW, VH); }
-  drawMinimap();
+  if (W.area === 'boss') drawBossUi(); else drawMinimap();
 }
 function hint(x, y, t) {
   ctx.font = '800 14px "Noto Sans KR", sans-serif'; var w = ctx.measureText(t).width + 18;
@@ -1306,14 +1563,16 @@ function drawMob(m) {
   ctx.save(); ctx.translate(b.x, b.y);
   if (m.dead) { ctx.globalAlpha = 1 - m.dead / 0.6; ctx.scale(1 + m.dead, 1 - m.dead); }
   if (m.hurt > 0 && Math.floor(m.hurt * 20) % 2) ctx.globalAlpha = 0.4;
+  if (m.boss && m.stun > 0) ctx.rotate(Math.sin(T * 8) * 0.06);
+  if (m.boss && (m.counter || (m.pat === 'dash' && m.tele > 0))) ctx.translate(Math.sin(T * 60) * 3, 0);
   ctx.scale(m.dir > 0 ? -1 : 1, 1 + sq); ctx.drawImage(im, -s / 2, -s * 0.97, s, s);
   ctx.restore();
   if (m.dead) return;
   var hits = mobHits(m), d = m.lv - S.lv, col = m.boss ? ['#EDE9FE', '#5B21B6'] : d <= 0 ? ['#DCFCE7', '#166534'] : d <= 2 ? ['#FEF9C3', '#854D0E'] : ['#FEE2E2', '#B91C1C'];
-  var t = m.name + ' Lv ' + m.lv + (m.boss ? ' · 문제 6개' : ' · ' + hits + '번');
+  var t = m.name + ' Lv ' + m.lv + (m.boss ? '' : ' · ' + hits + '번');
   ctx.font = '800 12px "Noto Sans KR", sans-serif'; var w = ctx.measureText(t).width + 14, ty = b.y - s * 0.97 - 22;
   ctx.fillStyle = col[0]; rr(b.x - w / 2, ty, w, 18, 6); ctx.fill(); ctx.fillStyle = col[1]; ctx.textAlign = 'center'; ctx.fillText(t, b.x, ty + 13);
-  if (m.hp && m.hp < hits) { for (var i = 0; i < hits; i++) { ctx.fillStyle = i < m.hp ? '#EF4444' : 'rgba(0,0,0,.25)'; ctx.fillRect(b.x - hits * 9 + i * 18, ty - 9, 15, 6); } }
+  if (!m.boss && m.hp && m.hp < hits) { for (var i = 0; i < hits; i++) { ctx.fillStyle = i < m.hp ? '#EF4444' : 'rgba(0,0,0,.25)'; ctx.fillRect(b.x - hits * 9 + i * 18, ty - 9, 15, 6); } }
 }
 function drawFx(f) {
   var a = 1 - f.t / f.life; ctx.globalAlpha = Math.max(0, a);
@@ -1321,7 +1580,7 @@ function drawFx(f) {
   else if (f.kind === 'coin') { ctx.fillStyle = '#FACC15'; ctx.strokeStyle = '#A16207'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(f.x, f.y, 6 * Math.abs(Math.cos(f.t * 8)) + 1, 6, 0, 0, 7); ctx.fill(); ctx.stroke(); }
   else if (f.kind === 'swing') { ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(f.x - f.face * 20, f.y, 34, f.face > 0 ? -1.2 : Math.PI - 0.6, f.face > 0 ? 0.6 : Math.PI + 1.2); ctx.stroke(); }
   else if (f.kind === 'text') { ctx.font = '900 20px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = '#FFFFFF'; ctx.strokeText(f.s, f.x, f.y); ctx.fillStyle = f.col; ctx.fillText(f.s, f.x, f.y); }
-  else if (f.kind === 'crit') { ctx.font = '900 30px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = '#7C2D12'; ctx.strokeText('CRITICAL!', f.x, f.y - f.t * 30); ctx.fillStyle = '#FDE047'; ctx.fillText('CRITICAL!', f.x, f.y - f.t * 30); }
+  else if (f.kind === 'crit') { ctx.font = '900 30px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = '#7C2D12'; ctx.strokeText(f.s || 'CRITICAL!', f.x, f.y - f.t * 30); ctx.fillStyle = '#FDE047'; ctx.fillText(f.s || 'CRITICAL!', f.x, f.y - f.t * 30); }
   ctx.globalAlpha = 1;
 }
 function drawMinimap() {
@@ -1359,6 +1618,8 @@ function buildUI() {
   var tools = el('div', 'atools'); wrap.appendChild(tools);
   var mapB = el('button', 'atool', '🗺 지도'); mapB.type = 'button'; mapB.addEventListener('click', openMap); tools.appendChild(mapB);
   var townB = el('button', 'atool', '🏠 마을'); townB.type = 'button'; townB.addEventListener('click', function () { if (B || !W || W.area === 'town') return; showDialog('마을로 돌아갈까요?', '마을로 가면 하트가 모두 차요.', [['마을로', function () { enter(W.gi, 'town'); }], ['그대로 있기']]); }); tools.appendChild(townB);
+  ui.questB = el('button', 'atool', '📜 퀘스트'); ui.questB.type = 'button'; ui.questB.addEventListener('click', openQuests); tools.appendChild(ui.questB);
+  var dexB = el('button', 'atool', '📖 도감'); dexB.type = 'button'; dexB.addEventListener('click', openDex); tools.appendChild(dexB);
   ui.saved = el('div', 'asaved'); wrap.appendChild(ui.saved);
   // 조작 단추
   var L = el('div', 'apad left'), R = el('div', 'apad right');
@@ -1640,7 +1901,7 @@ function fixSave(x) {   // 예전 저장에 없던 칸을 채워요
   x.bosses = x.bosses || {}; x.unitStats = x.unitStats || {}; x.own = x.own || {};
   x.bag = x.bag || { potS: 0, potL: 0, charm: 0 }; ['potS', 'potL', 'charm'].forEach(function (k) { x.bag[k] = x.bag[k] || 0; });
   if (x.look) x.look = CHAR.norm(x.look);
-  x.job = x.job || '';
+  x.job = x.job || ''; x.dex = x.dex || {}; x.dexReward = x.dexReward || {};
   if (x.look && x.job && CHAR.WJOB[x.look.weapon] !== x.job) x.look.weapon = jobRow(x.job)[4];   // 직업에 맞지 않는 무기는 기본 무기로
   return x;
 }
