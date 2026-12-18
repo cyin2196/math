@@ -392,6 +392,10 @@ a.rhead:hover b{color:var(--c-primary)}
 .badge.done{background:#F3E8FF;color:#7E22CE}
 .seg.sm button{min-height:32px;padding:0 10px;font-size:13px}
 .lesson-wip{background:var(--c-muted)}
+.advlock{margin:0 0 12px}
+.advview .advlock{margin:8px 12px;padding:10px 14px}
+.advlocked{display:flex;flex-direction:column;align-items:center;gap:8px;padding:60px 20px;text-align:center}
+.advlocked b{font-size:20px}
 
 </style>
 </head>
@@ -494,6 +498,7 @@ var DEFAULT_MENUS = [
 /* Settings 기본값 (14-1) [key, value, 공개] */
 var DEFAULT_SETTINGS = [
   ['currentYear', '', true],
+  ['adv.lock', '', true],   // 모험 잠금: '' 열림 · 'all' 모두 닫힘 · 'M1,M3' 그 학년만 닫힘
   ['defaultLevel', 'M', true],
   ['nickname.changeDays', '30', true],
   ['nickname.bannedWords', '', false],
@@ -1260,8 +1265,20 @@ function createCore(A) {
   });
 
   /* ----- 몬스터 사냥 모험: 진행 상황 저장 ----- */
+  function advLocked(st) {   // 선생님이 모험을 잠갔는지 (미리보기는 늘 열려요)
+    if (!st || st.studentId === 'PREVIEW') return false;
+    var v = S(SV('adv.lock')); if (!v) return false;
+    return v === 'all' || v.split(',').indexOf(gcode(st)) >= 0;
+  }
+  def('admin.adv.lock', 'admin', true, function (p) {
+    var v = S(p.value);
+    if (v !== '' && v !== 'all' && !v.split(',').every(function (g) { return GRADES.indexOf(g) >= 0; })) fail('VALIDATION', '값이 올바르지 않아요.');
+    var before = SV('adv.lock'); setSetting('adv.lock', v); bumpPublic(); audit('adv.lock', '', before, v);
+    return { value: v };
+  });
   def('adv.load', 'student', false, function () {
     var st = C.student, save = null, units = {};
+    if (advLocked(st)) fail('ADV_LOCKED', '지금은 선생님이 모험을 잠가 두었어요.');
     if (st.studentId !== 'PREVIEW') all('Adventure').forEach(function (r) { if (r.studentId === st.studentId) save = jparse(r.data, null); });
     var us = all('Units').filter(function (u) { return B(u.visible); });
     us.sort(function (a, b) { return N(a.order) - N(b.order); });
@@ -1270,6 +1287,7 @@ function createCore(A) {
   });
   def('adv.save', 'swrite', true, function (p) {
     var st = C.student, data = S(p.data);
+    if (advLocked(st)) fail('ADV_LOCKED', '지금은 선생님이 모험을 잠가 두었어요. 지금까지 한 것은 다음에 열리면 이어서 할 수 있어요.');
     if (data.length > 40000) fail('CONFLICT', '저장할 내용이 너무 커요.');
     var obj = jparse(data, null);
     if (!obj || typeof obj !== 'object' || !obj.v) fail('CONFLICT', '저장할 수 없는 내용이에요.');
@@ -1313,13 +1331,13 @@ function createCore(A) {
     var sts = cmStudents(c), map = cmGetAll(sts.map(function (st) { return cmKey(c.id, st.studentId); }));
     return sts.map(function (st) {
       var rec = jparse(map[cmKey(c.id, st.studentId)], null);
-      return { id: st.studentId, name: st.name, cls: ccode(st), num: N(st.number), state: cmState(rec), where: rec ? rec.where : '', at: rec ? rec.at : '', first: rec ? rec.first : '',
+      return { id: st.studentId, name: st.name, cls: ccode(st), num: N(st.number), state: cmState(rec), where: rec ? rec.where : '', doing: rec ? S(rec.doing) : '', idleNow: rec && rec.state === 'on' ? N(rec.idle) + Math.max(0, Math.round((C.now.getTime() - tms(rec.at)) / 1000)) : 0, idles: rec ? N(rec.idles) : 0, idleSec: rec ? N(rec.idleSec) : 0, at: rec ? rec.at : '', first: rec ? rec.first : '',
         awaySince: rec && rec.state === 'away' ? rec.awaySince : '', leaves: rec ? rec.leaves : 0, leaveSec: rec ? rec.leaveSec : 0, sleeps: rec ? rec.sleeps : 0, sleepSec: rec ? rec.sleepSec : 0, apps: rec ? N(rec.apps) : 0, appSec: rec ? N(rec.appSec) : 0, narrow: !!(rec && rec.narrow), focusOut: !!(rec && rec.focusOut), ev: rec ? rec.ev : [] };
     });
   }
   function cmFinish(c) {   // 요약을 시트에 남기고 끝내요
     if (!c) return;
-    var rows = cmRows(c).map(function (r) { return { id: r.id, name: r.name, cls: r.cls, num: r.num, first: r.first, leaves: r.leaves, leaveSec: r.leaveSec, sleeps: r.sleeps, sleepSec: r.sleepSec, apps: r.apps, appSec: r.appSec, ev: (r.ev || []).slice(-12) }; });
+    var rows = cmRows(c).map(function (r) { return { id: r.id, name: r.name, cls: r.cls, num: r.num, first: r.first, leaves: r.leaves, leaveSec: r.leaveSec, sleeps: r.sleeps, sleepSec: r.sleepSec, apps: r.apps, appSec: r.appSec, idles: r.idles, idleSec: r.idleSec, ev: (r.ev || []).slice(-12) }; });
     var end = tms(c.endsAt) < C.now.getTime() ? c.endsAt : C.nowIso;
     insert('ClassSessions', { sessionId: c.id, mode: c.mode, targets: (c.targets || []).join(','), tool: S(c.tool), startedAt: c.startedAt, endedAt: end, summary: JSON.stringify(rows) });
     setSetting('classMode', '');
@@ -1330,13 +1348,14 @@ function createCore(A) {
     var k = cmKey(c.id, st.studentId), rec = jparse(A.cacheGet(k), null) || { first: C.nowIso, leaves: 0, leaveSec: 0, sleeps: 0, sleepSec: 0, ev: [], lastFrom: '' };
     var stt = p.state === 'away' ? 'away' : 'on';
     if (stt === 'away' && rec.state !== 'away') rec.awaySince = tms(p.since) > tms(c.startedAt) && tms(p.since) <= C.now.getTime() ? iso(new Date(tms(p.since))) : C.nowIso;
-    rec.state = stt; rec.at = C.nowIso; rec.where = S(p.where).slice(0, 12); rec.narrow = !!p.narrow; rec.focusOut = !!p.focusOut; rec.apps = rec.apps || 0; rec.appSec = rec.appSec || 0;
+    rec.state = stt; rec.at = C.nowIso; rec.where = S(p.where).slice(0, 12); rec.doing = S(p.doing).slice(0, 60); rec.idle = Math.max(0, Math.min(36000, Math.round(N(p.idle)))); rec.narrow = !!p.narrow; rec.focusOut = !!p.focusOut; rec.apps = rec.apps || 0; rec.appSec = rec.appSec || 0;
     (Array.isArray(p.leaves) ? p.leaves.slice(0, 20) : []).forEach(function (l) {
       var from = S(l && l.from), sec = Math.max(0, Math.min(36000, Math.round(N(l && l.sec))));
       var ft = tms(from); if (!ft || ft <= N(rec.lastFrom) || ft < tms(c.startedAt) || ft > C.now.getTime() || sec < 2) return;   // 시각은 숫자로 비교해요 (표기 방식이 달라도 되게)
       rec.lastFrom = ft; from = iso(new Date(ft));
-      var kd = l.kind === 'app' ? 'a' : l.sleep ? 'z' : 't';
-      if (kd === 'z') { rec.sleeps++; rec.sleepSec += sec; } else if (kd === 'a') { rec.apps++; rec.appSec += sec; } else { rec.leaves++; rec.leaveSec += sec; }
+      var kd = l.kind === 'app' ? 'a' : l.kind === 'idle' ? 'i' : l.sleep ? 'z' : 't';
+      if (kd === 'i' && sec < 170) return;   // 멈춤은 3분 넘게만
+      if (kd === 'z') { rec.sleeps++; rec.sleepSec += sec; } else if (kd === 'a') { rec.apps++; rec.appSec += sec; } else if (kd === 'i') { rec.idles = N(rec.idles) + 1; rec.idleSec = N(rec.idleSec) + sec; } else { rec.leaves++; rec.leaveSec += sec; }
       rec.ev.push({ f: from, s: sec, k: kd }); if (rec.ev.length > 40) rec.ev.shift();
     });
     A.cachePut(k, JSON.stringify(rec), 21600);
@@ -3338,7 +3357,8 @@ function menuList() {
   // '수업 자료' 메뉴: 서버 메뉴 목록에 없으면 게임 바로 다음에 붙여요
   if (!ms.some(function (m) { return m.menuId === 'adventure'; })) ms = ms.concat([{ menuId: 'adventure', labelKey: 'menu.adventure', icon: 'sword', route: '#/adventure', order: 1.3, visible: true }]);
   if (!ms.some(function (m) { return m.menuId === 'lesson'; })) ms = ms.concat([{ menuId: 'lesson', labelKey: 'menu.lesson', icon: 'cube', route: '#/lesson', order: 1.5, visible: true }]);
-  return ms.filter(function (m) { return m.visible; }).sort(function (a, b) { return a.order - b.order; });
+  var lockAdv = !isAdmin() && typeof advLockedFor === 'function' && advLockedFor(studentInfo().gradeCode);   // 선생님이 모험을 잠갔으면 메뉴에서 빼요
+  return ms.filter(function (m) { return m.visible && !(lockAdv && m.menuId === 'adventure'); }).sort(function (a, b) { return a.order - b.order; });
 }
 function studentInfo() { var s = state.session || {}; if (isAdmin()) return { name: '미리보기', gradeCode: 'M1', class: 1 }; return s; }
 function shell(app, opts) {
@@ -4184,6 +4204,7 @@ route('/play/:gameId', function (app, prm) {
       missionEl.textContent = d.mission ? '오늘의 미션 ' + d.mission.progress + ' / ' + d.mission.need + (d.mission.condition === 'plays' ? '판' : '') : '';
       chipEl.textContent = d.unitPointsEnabled ? '오늘 +' + d.todayRemaining + 'P 남음' : '포인트 없음 (수업 전)';
       chipEl.className = d.unitPointsEnabled ? 'chip' : 'chip neutral';
+      ps.name = d.game.name; ps.since = Date.now();
       launch('play', d.playId);
     }).catch(function (e) {
       if (e.code === 'NETWORK' || e.code === 'BUSY') {
@@ -4202,6 +4223,7 @@ route('/play/:gameId', function (app, prm) {
     // 게임 주소를 알아야 하므로 목록에서 찾음
     var c = (store.get('mlp.gameCache') || {})[prm.gameId];
     if (c) info = { game: { gameId: prm.gameId, url: c.url, name: c.name, scoreType: c.scoreType, gradeCode: c.gradeCode } };
+    if (info) { ps.name = info.game.name; ps.since = Date.now(); }
     launch('practice', null);
   }
   var iframe = null;
@@ -4225,6 +4247,8 @@ route('/play/:gameId', function (app, prm) {
         clearTimeout(ps.timer);
         iframe.contentWindow.postMessage({ source: 'mlp-host', version: 1, type: 'init', mode: mode, playId: playId || undefined, gameId: info.game.gameId, levelPasses: mode === 'play' && info.levelPasses ? info.levelPasses : undefined, levelRule: mode === 'play' ? info.levelRule : undefined }, origin);
         startTime = performance.now(); ps.started = mode === 'play' && !m.tool; cover.style.display = 'none';   // 도구(작도·회전체 등)는 나갈 때 묻지 않아요
+      } else if (m.type === 'progress') {   // 수업 모드 선생님 화면용 (몇 판째)
+        if (info && m.gameId === info.game.gameId) ps.progress = { level: String(m.level || '').slice(0, 4), round: m.round | 0, count: m.count | 0 };
       } else if (m.type === 'result') {
         if (ps.resultReceived || m.gameId !== info.game.gameId || (mode === 'play' && m.playId !== playId)) return;
         ps.resultReceived = true;
@@ -5726,6 +5750,35 @@ route('/lesson/:id', function (app, p) {
 /* ===================== 몬스터 사냥 모험 (게임과 따로 이어지는 RPG) =====================
  * games/adventure.html 을 화면 가득 띄우고, 저장은 이 화면이 서버에 대신 보내요.
  */
+/* 모험 잠금: '' 열림 · 'all' 모두 닫힘 · 'M1,M3' 고른 학년만 닫힘 */
+function advLockedFor(g) { var v = String(setting('adv.lock', '') || ''); return !!v && (v === 'all' || v.split(',').indexOf(g) >= 0); }
+function advLockCard() {
+  var cur = String(setting('adv.lock', '') || ''), box = h('div.card.advlock');
+  var draw = function () {
+    clear(box);
+    var mode = !cur ? 'open' : cur === 'all' ? 'all' : 'grade', picked = mode === 'grade' ? cur.split(',') : [];
+    var save = function (v) {
+      api('admin.adv.lock', { value: v }).then(function (r) {
+        cur = r.value; if (state.pub && state.pub.settings) state.pub.settings['adv.lock'] = cur;
+        toast(!cur ? '모험을 모든 학생에게 열었어요.' : cur === 'all' ? '모든 학생의 모험을 잠갔어요.' : cur.split(',').map(gradeName).join(', ') + ' 모험을 잠갔어요.'); draw();
+      }).catch(errToast);
+    };
+    box.appendChild(h('div.row.between.wrap', { style: 'gap:10px' },
+      h('div', h('b', '⚔️ 학생 모험'), h('div.small.muted', '잠그면 학생 메뉴에서 모험이 사라지고 들어갈 수 없어요. 진행 기록은 그대로 남아요.')),
+      seg([['open', '열림'], ['all', '모두 잠금'], ['grade', '학년별 잠금']], mode, function (v) { if (v === 'open') save(''); else if (v === 'all') save('all'); else { mode = 'grade'; cur = cur === 'all' || !cur ? '' : cur; drawGrade(); } })));
+    var gb = h('div.row.wrap.mt8', { style: 'gap:12px' }); box.appendChild(gb);
+    function drawGrade() {
+      clear(gb);
+      GRADES.forEach(function (g) {
+        var cb = h('input', { type: 'checkbox', checked: picked.indexOf(g) >= 0 });
+        cb.addEventListener('change', function () { picked = GRADES.filter(function (x) { return x === g ? cb.checked : picked.indexOf(x) >= 0; }); save(picked.join(',')); });
+        gb.appendChild(h('label.row', { style: 'gap:6px;cursor:pointer' }, cb, h('span', gradeName(g) + ' 잠금')));
+      });
+    }
+    if (mode === 'grade') drawGrade();
+  };
+  draw(); return box;
+}
 route('/adventure', function (app) {
   var admin = state.session && state.session.role === 'admin';
   var box = h('div.lessonview.advview'), frame = null, saveWaiters = [];
@@ -5733,6 +5786,7 @@ route('/adventure', function (app) {
   var full = h('button.btn.sm', { type: 'button' }, '⛶ 전체 화면');
   box.appendChild(h('div.lessonhead', back, h('div.grow.ellipsis', h('b', '몬스터 사냥 모험'), h('span.small.muted', admin ? ' · 미리보기 (저장은 이 기기에만)' : '')), full));
   var holder = h('div.advholder', h('p.muted', { style: 'padding:24px' }, '모험을 불러오는 중이에요…'));
+  if (admin) box.appendChild(advLockCard());
   box.appendChild(holder); app.appendChild(box);
   full.addEventListener('click', function () {
     var fs = document.fullscreenElement || document.webkitFullscreenElement;
@@ -5774,7 +5828,9 @@ route('/adventure', function (app) {
     frame = h('iframe', { src: 'games/adventure.html', title: '몬스터 사냥 모험', allow: 'fullscreen' });
     holder.appendChild(frame);
   }).catch(function (e) {
-    holder.textContent = ''; holder.appendChild(h('p.muted', { style: 'padding:24px' }, (e && e.message) || '불러오지 못했어요. 잠시 뒤 다시 들어와 주세요.'));
+    holder.textContent = '';
+    if (e && e.code === 'ADV_LOCKED') { holder.appendChild(h('div.advlocked', h('div', { style: 'font-size:48px' }, '🔒'), h('b', '지금은 모험이 잠겨 있어요'), h('p.muted', '선생님이 열어 주면 이어서 할 수 있어요. 지금까지 한 것은 그대로 남아 있어요.'))); return; }
+    holder.appendChild(h('p.muted', { style: 'padding:24px' }, (e && e.message) || '불러오지 못했어요. 잠시 뒤 다시 들어와 주세요.'));
   });
 }, { kind: 'lesson' });
 
@@ -5783,7 +5839,7 @@ route('/adventure', function (app) {
  * 화면이 숨으면(다른 탭·앱) 시각을 적어 두고, 돌아오면 얼마나 나가 있었는지 보내요.
  * 숨어 있는 동안 1초 시계가 멈춘 적이 있으면(기기가 잠듦) '화면 꺼짐'으로 구분해요.
  */
-var CM = { focusOut: false, blurAt: 0, blurPoll: null, info: null, timer: null, hiddenAt: 0, maxGap: 0, lastTick: 0, tick: null, leaves: [], busy: false, lastPing: 0, banner: null };
+var CM = { lastInput: Date.now(), idleFrom: 0, focusOut: false, blurAt: 0, blurPoll: null, info: null, timer: null, hiddenAt: 0, maxGap: 0, lastTick: 0, tick: null, leaves: [], busy: false, lastPing: 0, banner: null };
 try { CM.leaves = JSON.parse(localStorage.getItem('mlp.cm.leaves') || '[]') || []; } catch (e) { CM.leaves = []; }
 function cmSaveLeaves() { try { localStorage.setItem('mlp.cm.leaves', JSON.stringify(CM.leaves.slice(-20))); } catch (e) { } }
 function cmIsStudent() { return state.session && state.session.role === 'student' && !state.session.mustChangePassword; }
@@ -5796,6 +5852,21 @@ function cmWhere() {
   if (p === '/home' || p === '/') return 'home';
   return 'other';
 }
+function cmDoing() {   // 선생님 화면에 보일 '지금 하는 것' (글자만 보내요)
+  var p = (currentRoute && currentRoute.path) || '', ps = state.play;
+  if (/^\/play\//.test(p) && ps && ps.name) {
+    var g = ps.progress, min = Math.floor((Date.now() - (ps.since || Date.now())) / 60000);
+    return (ps.name + (ps.practice ? ' (연습)' : '') + (g && g.level ? ' · ' + g.level : '') + (g && g.count ? ' · ' + g.round + '/' + g.count + '판' : '') + ' · ' + (min < 1 ? '방금 시작' : min + '분째')).slice(0, 60);
+  }
+  var m = p.match(/^\/lesson\/([^/]+)/); if (m) { var tl = typeof lessonById === 'function' && lessonById(m[1]); return tl ? '수업 자료 · ' + tl.name : '수업 자료'; }
+  if (/^\/lesson/.test(p)) return '수업 자료 목록';
+  if (/^\/adventure/.test(p)) return '모험';
+  if (/^\/games/.test(p)) return '게임 목록';
+  if (p === '/home' || p === '/') return '홈';
+  if (/^\/rank/.test(p)) return '랭킹';
+  if (/^\/me/.test(p)) return '내 정보';
+  return '';
+}
 function cmPing(force) {
   if (!cmIsStudent() || CM.busy) return;
   var now = Date.now(), hidden = document.visibilityState === 'hidden';
@@ -5803,18 +5874,20 @@ function cmPing(force) {
   if (!force && now - CM.lastPing < gap - 500) return;
   CM.busy = true; CM.lastPing = now;
   var sent = CM.leaves.slice(0, 20);
-  api('cm.ping', { narrow: cmNarrow(), focusOut: !!CM.blurAt, state: hidden ? 'away' : 'on', since: CM.hiddenAt ? new Date(CM.hiddenAt + (state.serverOffset || 0)).toISOString() : '', where: cmWhere(), leaves: sent }, { raw: true }).then(function (d) {
+  api('cm.ping', { narrow: cmNarrow(), focusOut: !!CM.blurAt, state: hidden ? 'away' : 'on', since: CM.hiddenAt ? new Date(CM.hiddenAt + (state.serverOffset || 0)).toISOString() : '', where: cmWhere(), doing: cmDoing(), idle: cmIdleSec(), leaves: sent }, { raw: true }).then(function (d) {
     CM.leaves = CM.leaves.slice(sent.length); cmSaveLeaves();
     cmApply(d && d.cm);
   }).catch(function () { }).then(function () { CM.busy = false; });
 }
-function cmNarrow() {   // 창이 화면 폭의 70%보다 좁으면 화면 분할(또는 작은 창)로 봐요. 휴대폰은 빼요
+function cmNarrow() {   // 창이 화면을 꽉 채우지 않으면(폭 90% 미만) 화면 분할이나 작은 창으로 봐요. 휴대폰은 빼요
   var sw = screen.width, sh = screen.height, small = Math.min(sw, sh), big = Math.max(sw, sh);
   if (small < 600) return false;   // 휴대폰
   // 아이패드는 기기를 돌려도 screen 값이 그대로라서, 기기 방향을 따로 확인해 지금 화면 폭을 구해요
   var o = (screen.orientation && screen.orientation.type) || '', land = o ? o.indexOf('landscape') === 0 : (typeof window.orientation === 'number' ? Math.abs(window.orientation) === 90 : sw >= sh);
-  var full = land ? big : small;
-  return window.innerWidth < full * 0.7;
+  var full = land ? big : small, aw = screen.availWidth && screen.availHeight ? (land ? Math.max(screen.availWidth, screen.availHeight) : Math.min(screen.availWidth, screen.availHeight)) : full;
+  var outer = window.outerWidth || window.innerWidth;
+  // 창 자체가 좁음(분할·작은 창) · 창 안의 페이지만 좁음(크롬 옆 패널). 페이지 확대(125%)는 걸리지 않게 안쪽은 78%로
+  return outer < Math.min(full, aw) * 0.9 || window.innerWidth < full * 0.78;
 }
 function cmCover() {   // 수업 자료만 모드에서 화면을 나눠 쓰면 화면을 덮어요
   var need = CM.info && CM.info.mode === 'lesson' && cmIsStudent() && cmNarrow(), el = document.getElementById('cmcover');
@@ -5857,8 +5930,32 @@ function cmBanner() {
   CM.banner.className = 'cmbanner ' + CM.info.mode;
   document.body.classList.add('cm-on');
 }
+/* 움직임 없음: 화면은 켜져 있는데 터치·키보드 입력이 3분 넘게 없으면 선생님 화면에 '멈춤'으로 보여요.
+ * 게임·수업 자료·모험은 iframe 안이라서, 같은 사이트의 iframe에도 귀를 달아요 */
+var CM_IDLE = 180;
+function cmInput() {
+  var n = Date.now();
+  if (CM.idleFrom) {   // 멈춤이 끝났으면 기록으로 남겨요
+    var sec = Math.round((n - CM.idleFrom) / 1000);
+    CM.leaves.push({ from: new Date(CM.idleFrom + (state.serverOffset || 0)).toISOString(), sec: sec, kind: 'idle' }); cmSaveLeaves();
+    CM.idleFrom = 0; if (CM.info) setTimeout(function () { cmPing(true); }, 200);
+  }
+  CM.lastInput = n;
+}
+function cmHookFrames() {
+  Array.prototype.forEach.call(document.querySelectorAll('iframe'), function (f) {
+    try { var d = f.contentDocument; if (d && !d.__cmHooked) { d.__cmHooked = true; ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (t) { d.addEventListener(t, cmInput, { capture: true, passive: true }); }); } } catch (e) { }
+  });
+}
+function cmIdleSec() { return document.visibilityState === 'hidden' ? 0 : Math.round((Date.now() - CM.lastInput) / 1000); }
 function cmStart() {
   if (CM.timer) return;
+  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (t) { window.addEventListener(t, cmInput, { capture: true, passive: true }); });
+  setInterval(function () {
+    if (!cmIsStudent()) return;
+    cmHookFrames();
+    if (!CM.idleFrom && CM.info && cmIdleSec() >= CM_IDLE) { CM.idleFrom = CM.lastInput; cmPing(true); }
+  }, 3000);
   CM.timer = setInterval(function () { cmPing(false); }, 5000);
   document.addEventListener('visibilitychange', function () {
     if (!cmIsStudent()) return;
@@ -5876,6 +5973,7 @@ function cmStart() {
         if (sec >= 2) { CM.leaves.push({ from: new Date(CM.hiddenAt + (state.serverOffset || 0)).toISOString(), sec: sec, sleep: CM.maxGap > 70000 }); cmSaveLeaves(); }
         CM.hiddenAt = 0;
       }
+      CM.lastInput = Date.now(); CM.idleFrom = 0;
       cmPing(true);
     }
   });
@@ -5896,7 +5994,7 @@ function cmStart() {
 cmStart();
 
 /* ---------------- 선생님: 수업 모드 화면 ---------------- */
-var CM_STATE = { app: ['다른 앱 사용', 'err'], on: ['접속 중', 'ok'], away: ['다른 화면', 'err'], off: ['화면 꺼짐·끊김', 'neutral'], none: ['접속 전', 'accent'] };
+var CM_STATE = { app: ['다른 앱 사용', 'err'], idle: ['멈춤 (입력 없음)', 'accent'], on: ['접속 중', 'ok'], away: ['다른 화면', 'err'], off: ['화면 꺼짐·끊김', 'neutral'], none: ['접속 전', 'accent'] };
 var CM_WHERE = { lesson: '수업 자료', game: '게임', games: '게임 목록', adventure: '모험', home: '첫 화면', other: '다른 메뉴' };
 function cmClassLabel(c) { return gradeName(c.split('-')[0]) + ' ' + c.split('-')[1] + '반'; }
 function cmSec(s) { s = Math.round(s || 0); if (s < 60) return s + '초'; var m = Math.floor(s / 60); return m + '분' + (s % 60 ? ' ' + (s % 60) + '초' : ''); }
@@ -5906,6 +6004,7 @@ route('/admin/classmode', function (app) {
   var main = adminShell(app, 'classmode');
   aHead(main, '수업 모드', '반을 골라 시작하면 학생 화면이 수업 자료에만 머물게 잠그거나(수업 자료만), 디벗 시간에 플랫폼에 잘 들어와 있는지 확인할 수 있어요. 기록은 끝낸 뒤 아래 [지난 기록]에 남아요.');
   var live = h('div'), hist = h('div.mt12');
+  main.appendChild(advLockCard());
   main.appendChild(live); main.appendChild(hist);
   var poll = null, alive = true;
   window.addEventListener('hashchange', function stop() { alive = false; clearInterval(poll); window.removeEventListener('hashchange', stop); });
@@ -5961,32 +6060,33 @@ route('/admin/classmode', function (app) {
   }
   function liveView(d) {
     var c = d.active, card = h('section.card');
-    d.rows.forEach(function (r) { if (r.state === 'on' && r.focusOut) r.state = 'app'; });
-    var cnt = { on: 0, app: 0, away: 0, off: 0, none: 0 }; d.rows.forEach(function (r) { cnt[r.state]++; });
+    d.rows.forEach(function (r) { if (r.state === 'on' && r.focusOut) r.state = 'app'; else if (r.state === 'on' && r.idleNow >= CM_IDLE) r.state = 'idle'; });
+    var cnt = { on: 0, idle: 0, app: 0, away: 0, off: 0, none: 0 }; d.rows.forEach(function (r) { cnt[r.state]++; });
     var endB = h('button.btn.danger', { type: 'button' }, '끝내기');
     endB.addEventListener('click', function () { confirmBox('수업 모드를 끝낼까요? 학생 화면의 잠금이 풀리고 기록이 저장돼요.', '끝내기', 'danger').then(function (v) { if (!v) return; endB.disabled = true; api('admin.cm.end', {}).then(function () { toast('끝냈어요. 기록은 아래 [지난 기록]에 있어요.'); load(); loadHist(); }).catch(function (e) { endB.disabled = false; toast(e.message); }); }); });
     var tl = c.tool && lessonById(c.tool);
     card.appendChild(h('div.row.between.wrap', h('div', h('h2.h2', (c.mode === 'lesson' ? '🔒 수업 자료만' : '👀 디벗 시간') + ' · ' + c.targets.map(cmClassLabel).join(', ')),
       h('div.small.muted', fmtClock(Date.parse(c.startedAt)) + ' 시작 · ' + fmtClock(Date.parse(c.endsAt)) + ' 자동 끝' + (tl ? ' · 띄운 자료: ' + tl.name : '') + ' · 10초마다 새로 고쳐요')), endB));
     card.appendChild(h('div.row.wrap.mt12', { style: 'gap:6px' },
-      ['on', 'app', 'away', 'off', 'none'].map(function (k) { return h('span.badge.' + CM_STATE[k][1], CM_STATE[k][0] + ' ' + cnt[k]); })));
+      ['on', 'idle', 'app', 'away', 'off', 'none'].map(function (k) { return h('span.badge.' + CM_STATE[k][1], CM_STATE[k][0] + ' ' + cnt[k]); })));
     var tb = h('table.tbl.mt12');
-    tb.appendChild(h('thead', h('tr', h('th', '반·번호'), h('th', '이름'), h('th', '지금'), h('th', '보고 있는 곳'), h('th', '처음 접속'), h('th', '다른 화면으로 나감'), h('th', '다른 앱(화면 분할)'), h('th', '화면 꺼짐(추정)'))));
+    tb.appendChild(h('thead', h('tr', h('th', '반·번호'), h('th', '이름'), h('th', '지금'), h('th', '지금 하는 것'), h('th', '처음 접속'), h('th', '다른 화면으로 나감'), h('th', '다른 앱(화면 분할)'), h('th', '멈춤(3분↑)'), h('th', '화면 꺼짐(추정)'))));
     var body = h('tbody');
     d.rows.forEach(function (r) {
-      var st = CM_STATE[r.state], extra = r.state === 'away' && r.awaySince ? ' (' + cmAgo(r.awaySince).replace(' 전', '째') + ')' : r.state === 'off' && r.at ? ' (마지막 신호 ' + cmAgo(r.at) + ')' : '';
-      body.appendChild(h('tr', { class: r.state === 'away' || r.state === 'app' ? 'cm-warn' : '' },
+      var st = CM_STATE[r.state], extra = r.state === 'away' && r.awaySince ? ' (' + cmAgo(r.awaySince).replace(' 전', '째') + ')' : r.state === 'off' && r.at ? ' (마지막 신호 ' + cmAgo(r.at) + ')' : r.state === 'idle' ? ' (' + Math.floor(r.idleNow / 60) + '분째)' : '';
+      body.appendChild(h('tr', { class: r.state === 'away' || r.state === 'app' || r.state === 'idle' ? 'cm-warn' : '' },
         h('td', r.cls.split('-')[1] + '반 ' + r.num + '번'), h('td', h('b', r.name)),
         h('td', h('span.badge.' + st[1], st[0]), r.narrow && r.state !== 'none' && r.state !== 'off' ? h('span.badge.accent', { style: 'margin-left:4px' }, '창 작게(분할)') : null, h('span.small.muted', extra)),
-        h('td', r.state === 'none' ? '—' : CM_WHERE[r.where] || '—'),
+        h('td', r.state === 'none' ? '—' : r.doing ? h('span', { style: 'white-space:normal' }, r.doing) : CM_WHERE[r.where] || '—'),
         h('td', cmAfter(r.first, c.startedAt)),
         h('td', r.leaves ? r.leaves + '번 · ' + cmSec(r.leaveSec) : '—'),
         h('td', r.apps ? r.apps + '번 · ' + cmSec(r.appSec) : '—'),
+        h('td', r.idles ? r.idles + '번 · ' + cmSec(r.idleSec) : '—'),
         h('td', r.sleeps ? r.sleeps + '번 · ' + cmSec(r.sleepSec) : '—')));
     });
     tb.appendChild(body);
     card.appendChild(h('div', { style: 'overflow:auto' }, tb));
-    card.appendChild(h('p.small.muted.mt12', '‘다른 화면’은 플랫폼이 가려지게 다른 탭·앱으로 간 것, ‘다른 앱(화면 분할)’은 플랫폼을 띄워 둔 채 옆 창을 누른 것, ‘창 작게(분할)’는 지금 창을 화면의 70%보다 좁게 쓰고 있는 것, ‘화면 꺼짐(추정)’은 기기가 잠들었거나 인터넷이 끊긴 것이에요. 휴대폰은 앱을 바꿔도 ‘화면 꺼짐’으로 보일 수 있어요. 시간은 학생 기기가 초 단위로 재서 보내요(이 화면은 10초마다 새로 고칠 뿐이에요).'));
+    card.appendChild(h('p.small.muted.mt12', '‘다른 화면’은 플랫폼이 가려지게 다른 탭·앱으로 간 것, ‘다른 앱(화면 분할)’은 플랫폼을 띄워 둔 채 옆 창을 누른 것, ‘창 작게(분할)’는 창이 화면을 꽉 채우지 않은 것(폭 90% 미만, 크롬 옆 패널 포함), ‘멈춤’은 화면은 켜져 있는데 3분 넘게 터치·키보드 입력이 없는 것, ‘화면 꺼짐(추정)’은 기기가 잠들었거나 인터넷이 끊긴 것이에요. 휴대폰은 앱을 바꿔도 ‘화면 꺼짐’으로 보일 수 있어요. 시간은 학생 기기가 초 단위로 재서 보내요(이 화면은 10초마다 새로 고칠 뿐이에요).'));
     return card;
   }
   function loadHist() {
@@ -6000,12 +6100,12 @@ route('/admin/classmode', function (app) {
         det.appendChild(h('summary', h('b', fmtDateTime(s.startedAt)), ' · ' + s.targets.map(cmClassLabel).join(', ') + ' · ' + (s.mode === 'lesson' ? '수업 자료만' : '디벗 시간') + ' · ' + cmSec((Date.parse(s.endedAt) - Date.parse(s.startedAt)) / 1000),
           h('span.small.muted', ' — 나간 학생 ' + out + '명' + (none ? ', 접속 안 함 ' + none + '명' : ''))));
         var tb = h('table.tbl');
-        tb.appendChild(h('thead', h('tr', h('th', '반·번호'), h('th', '이름'), h('th', '처음 접속'), h('th', '다른 화면으로 나감'), h('th', '다른 앱(화면 분할)'), h('th', '화면 꺼짐(추정)'), h('th', '나간 시각'))));
+        tb.appendChild(h('thead', h('tr', h('th', '반·번호'), h('th', '이름'), h('th', '처음 접속'), h('th', '다른 화면으로 나감'), h('th', '다른 앱(화면 분할)'), h('th', '멈춤(3분↑)'), h('th', '화면 꺼짐(추정)'), h('th', '나간 시각'))));
         var b = h('tbody');
         s.rows.forEach(function (r) {
-          var times = (r.ev || []).filter(function (e) { return e.k !== 'z'; }).map(function (e) { return fmtClock(Date.parse(e.f)) + (e.k === 'a' ? ' 옆 앱' : '') + '(' + cmSec(e.s) + ')'; }).join(', ');
+          var times = (r.ev || []).filter(function (e) { return e.k !== 'z'; }).map(function (e) { return fmtClock(Date.parse(e.f)) + (e.k === 'a' ? ' 옆 앱' : e.k === 'i' ? ' 멈춤' : '') + '(' + cmSec(e.s) + ')'; }).join(', ');
           b.appendChild(h('tr', { class: r.leaves || r.apps ? 'cm-warn' : '' }, h('td', r.cls.split('-')[1] + '반 ' + r.num + '번'), h('td', r.name), h('td', r.first ? cmAfter(r.first, s.startedAt) : '접속 안 함'),
-            h('td', r.leaves ? r.leaves + '번 · ' + cmSec(r.leaveSec) : '—'), h('td', r.apps ? r.apps + '번 · ' + cmSec(r.appSec) : '—'), h('td', r.sleeps ? r.sleeps + '번 · ' + cmSec(r.sleepSec) : '—'), h('td.small', times || '—')));
+            h('td', r.leaves ? r.leaves + '번 · ' + cmSec(r.leaveSec) : '—'), h('td', r.apps ? r.apps + '번 · ' + cmSec(r.appSec) : '—'), h('td', r.idles ? r.idles + '번 · ' + cmSec(r.idleSec) : '—'), h('td', r.sleeps ? r.sleeps + '번 · ' + cmSec(r.sleepSec) : '—'), h('td.small', times || '—')));
         });
         tb.appendChild(b); det.appendChild(h('div', { style: 'overflow:auto' }, tb)); card.appendChild(det);
       });
