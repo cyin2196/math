@@ -124,13 +124,13 @@ var TITLE = SET === '3' ? '점 옮겨 목표 맞추기 (중3)' : '점 옮겨 목
 var SCORE_TYPE = 'high';
 var COUNT = 6;
 var LEVELS = SET === '3' ? {
-  easy:   { name: '하', total: 600,  n: [8, 10],     moves: 2, sets: [['mean', 'var'], ['med', 'var'], ['mode', 'var'], ['mean', 'sd']], max: 100, top: 16, full: 50 },
-  normal: { name: '중', total: 800,  n: [10, 12],    moves: 2, sets: [['mean', 'med', 'var'], ['mean', 'mode', 'sd'], ['med', 'mode', 'var']], max: 133, top: 24, full: 70 },
-  hard:   { name: '상', total: 1000, n: [12, 15, 16], moves: 3, sets: [['mean', 'med', 'mode', 'var'], ['mean', 'med', 'mode', 'sd']], max: 167, top: 34, full: 95 }
+  easy:   { name: '하', total: 600,  n: [8, 10],     moves: 2, sets: [['mean', 'var'], ['med', 'var'], ['mode', 'var'], ['mean', 'sd']], max: 100, top: 22, full: 70 },
+  normal: { name: '중', total: 800,  n: [10, 12],    moves: 2, sets: [['mean', 'med', 'var'], ['mean', 'mode', 'sd'], ['med', 'mode', 'var']], max: 133, top: 32, full: 100 },
+  hard:   { name: '상', total: 1000, n: [12, 15, 16], moves: 3, sets: [['mean', 'med', 'mode', 'var'], ['mean', 'med', 'mode', 'sd']], max: 167, top: 42, full: 130 }
 } : {
-  easy:   { name: '하', total: 600,  n: [10, 11, 12], moves: 1, sets: [['mean'], ['med'], ['mode'], ['mean'], ['med'], ['mode']], max: 100, top: 9,  full: 30 },
-  normal: { name: '중', total: 800,  n: [12, 14, 15], moves: 2, sets: [['mean', 'med'], ['mean', 'mode'], ['med', 'mode']], max: 133, top: 15, full: 48 },
-  hard:   { name: '상', total: 1000, n: [15, 18, 20], moves: 3, sets: [['mean', 'med', 'mode']], max: 167, top: 22, full: 65 }
+  easy:   { name: '하', total: 600,  n: [10, 11, 12], moves: 1, sets: [['mean'], ['med'], ['mode'], ['mean'], ['med'], ['mode']], max: 100, top: 13, full: 40 },
+  normal: { name: '중', total: 800,  n: [12, 14, 15], moves: 2, sets: [['mean', 'med'], ['mean', 'mode'], ['med', 'mode']], max: 133, top: 22, full: 70 },
+  hard:   { name: '상', total: 1000, n: [15, 18, 20], moves: 3, sets: [['mean', 'med', 'mode']], max: 167, top: 32, full: 100 }
 };
 var NAME = { mean: '평균', med: '중앙값', mode: '최빈값', var: '분산', sd: '표준편차' };
 var LO = 0, HI = 10;
@@ -157,6 +157,9 @@ var MLP = (function () {
     isPractice: function () { return mode === 'practice' || !inFrame; },
     onStart: function (fn) { if (started) fn(mode); else startFns.push(fn); },
     levelInfo: function () { return initData.levelPasses ? { passes: initData.levelPasses, rule: initData.levelRule || { rate: 0.8, count: 3 } } : null; },   // 난이도 잠금 (플랫폼에서 기록할 때만)
+    progress: function (o) {   // 수업 모드: 선생님 화면에 '몇 판째'를 보여 주려고 알려요
+      if (inFrame) window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'progress', gameId: GAME_ID, level: o.level || '', round: o.round | 0, count: o.count | 0 }, '*');
+    },
     sendResult: function (r) {
       if (sent) return; sent = true;
       if (!inFrame) return;
@@ -332,6 +335,7 @@ function Frame(o) {
     u.qn.textContent = (F.idx + 1) + ' / ' + o.count;
     u.gain.textContent = ''; u.gain.className = 'gain';
     o.round(F.idx, F);
+    try { MLP.progress({ level: o.levels && o.levels[F.level] ? o.levels[F.level].name : '', round: F.idx + 1, count: o.count }); } catch (e) { }
     F.t0 = performance.now(); tick();
   }
   function tick() {
@@ -698,8 +702,8 @@ var F = Frame({
     : ['수직선 위의 점 하나가 자료 하나예요. 같은 자리에 쌓인 점은 그 값이 여러 번 나온 거예요.', '점을 끌어서(또는 점을 누르고 자리를 눌러) 옮겨, 자료의 <b>평균·중앙값·최빈값</b>을 목표값으로 만들어요.', '키보드: ↑↓ 점 고르기 · ←→ 옮기기 · 문제 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () { QS = []; for (var k = 0; k < COUNT; k++) QS.push(makeRound(F.level, k)); },
-  scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.025, min: 0.3, wrong: 0 }; },
-  limit: function () { return 120; },
+  scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.015, min: 0.3, wrong: 0 }; },   /* 12/14: 계산할 시간을 더 줘요 */
+  limit: function () { return 180; },
   round: function (i, F) {
     var q = QS[i], L = LEVELS[F.level]; F.info = q;
     C = { q: q, v: q.start.slice(), sel: null, drag: null, moves: 0, done: false, rows: [] };

@@ -151,6 +151,9 @@ var MLP = (function () {
     isPractice: function () { return mode === 'practice' || !inFrame; },
     onStart: function (fn) { if (started) fn(mode); else startFns.push(fn); },
     levelInfo: function () { return initData.levelPasses ? { passes: initData.levelPasses, rule: initData.levelRule || { rate: 0.8, count: 3 } } : null; },   // 난이도 잠금 (플랫폼에서 기록할 때만)
+    progress: function (o) {   // 수업 모드: 선생님 화면에 '몇 판째'를 보여 주려고 알려요
+      if (inFrame) window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'progress', gameId: GAME_ID, level: o.level || '', round: o.round | 0, count: o.count | 0 }, '*');
+    },
     sendResult: function (r) {
       if (sent) return; sent = true;
       if (!inFrame) return;
@@ -326,6 +329,7 @@ function Frame(o) {
     u.qn.textContent = (F.idx + 1) + ' / ' + o.count;
     u.gain.textContent = ''; u.gain.className = 'gain';
     o.round(F.idx, F);
+    try { MLP.progress({ level: o.levels && o.levels[F.level] ? o.levels[F.level].name : '', round: F.idx + 1, count: o.count }); } catch (e) { }
     F.t0 = performance.now(); tick();
   }
   function tick() {
