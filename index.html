@@ -773,8 +773,8 @@ function createCore(A) {
     // 행을 지우지 않고 만료만 시킴 (잠금 없이 읽는 요청이 빈 시트를 보지 않게). 실제 삭제는 매일 03:00
     all('Sessions').forEach(function (s) { if (s.subjectId === studentId && tms(s.expiresAt) > C.now.getTime()) { A.cacheRemove('sess:' + s.token); s.expiresAt = C.nowIso; update('Sessions', s); } });
   }
-  function createSession(role, subjectId) {
-    var token = A.random(40), days = role === 'admin' ? 0.5 : 14;
+  function createSession(role, subjectId, remember) {
+    var token = A.random(40), days = role === 'admin' ? (remember ? 30 : 0.5) : 14;   // 선생님 전용 기기면 [로그인 유지]로 30일
     var exp = iso(new Date(C.now.getTime() + days * 86400000));
     insert('Sessions', { token: token, role: role, subjectId: subjectId, deviceId: C.deviceId, createdAt: C.nowIso, expiresAt: exp, lastSeenAt: C.nowIso });
     return { token: token, expiresAt: exp };
@@ -1205,7 +1205,7 @@ function createCore(A) {
       update('Admins', a); commit(); fail(locked ? 'LOCKED' : 'AUTH_FAILED', msg(locked ? 'AD-02' : 'AD-01'));
     }
     a.failedCount = 0; a.lockedUntil = ''; update('Admins', a);
-    var sess = createSession('admin', a.adminId);
+    var sess = createSession('admin', a.adminId, !!p.remember);
     return { token: sess.token, expiresAt: sess.expiresAt, role: 'admin', admin: { adminId: a.adminId, name: a.name } };
   }, function (p) { var a = findAdmin(p.loginId); return { id: a.adminId, hash: a.passwordHash, ok: checkPassword(a, S(p.password)) }; });
 
@@ -1270,6 +1270,7 @@ function createCore(A) {
     var v = S(SV('adv.lock')); if (!v) return false;
     return v === 'all' || v.split(',').indexOf(gcode(st)) >= 0;
   }
+  def('adv.check', 'student', false, function () { return { locked: advLocked(C.student) }; });   // 모험 중 30초마다: 선생님이 잠갔는지
   def('admin.adv.lock', 'admin', true, function (p) {
     var v = S(p.value);
     if (v !== '' && v !== 'all' && !v.split(',').every(function (g) { return GRADES.indexOf(g) >= 0; })) fail('VALIDATION', '값이 올바르지 않아요.');
@@ -1287,7 +1288,6 @@ function createCore(A) {
   });
   def('adv.save', 'swrite', true, function (p) {
     var st = C.student, data = S(p.data);
-    if (advLocked(st)) fail('ADV_LOCKED', '지금은 선생님이 모험을 잠가 두었어요. 지금까지 한 것은 다음에 열리면 이어서 할 수 있어요.');
     if (data.length > 40000) fail('CONFLICT', '저장할 내용이 너무 커요.');
     var obj = jparse(data, null);
     if (!obj || typeof obj !== 'object' || !obj.v) fail('CONFLICT', '저장할 수 없는 내용이에요.');
@@ -2928,6 +2928,9 @@ var state = {
   pub: store.get('mlp.cache.public'), // {texts, menus, settings, version}
   serverOffset: 0, editMode: false, dirty: false, returnTo: null, loginNotice: null, play: null, home: null
 };
+var BOOT_AT = Date.now();
+/* 시간이 지난 로그인은 화면을 열 때 바로 지워요 (만료된 채로 요청하다 오류 창이 겹치지 않게) */
+(function () { var s = state.session; if (s && s.expiresAt && Date.parse(s.expiresAt) < Date.now() + 60000) { if (s.role === 'admin') state.loginNotice = '로그인 시간이 지났어요. 다시 로그인해 주세요.'; state.session = null; try { store.del('mlp.session'); } catch (e) { } } })();
 function saveSession(s) { state.session = s; if (s) store.set('mlp.session', s); else { store.del('mlp.session'); store.del('mlp.swr'); store.del('mlp.swr2'); state.prefetched = state.warmed = false; } }
 /* 지난번에 받은 화면 내용 (학생 본인 것만, 로그아웃하면 지움) */
 function swrOwner() { var s = state.session; if (!s || state.editMode) return ''; return s.role === 'student' ? String(s.studentId || '') : s.role === 'admin' ? 'admin:' + (s.adminId || '') : ''; }
@@ -3011,11 +3014,18 @@ function api(action, payload, opts) {
     throw e;
   });
 }
+var RELOGIN = null;   // 여러 요청이 한꺼번에 만료되어도 로그인 창은 하나만
 function handleExpired(action, payload, opts, e) {
   var s = state.session;
+  if (!s) throw e;   // 다른 요청이 이미 로그인 화면으로 보냈어요
   if (s && s.role === 'admin') {
+    // 화면을 처음 연 때(다시 시도할 입력이 없을 때)는 확인창 대신 교사 로그인 화면으로 바로 가요
+    if (!isWrite(action) && (Date.now() - BOOT_AT < 20000 || !document.querySelector('.overlay, .field input'))) {
+      saveSession(null); state.loginNotice = TEXT['L-11']; go('#/admin/login'); throw e;
+    }
     // X-ADMIN-EXPIRED: 폼은 그대로 두고 로그인 확인창 → 다시 시도
-    return adminRelogin().then(function () { return api(action, payload, opts); });
+    if (!RELOGIN) RELOGIN = adminRelogin().then(function (v) { RELOGIN = null; return v; }, function (er) { RELOGIN = null; throw er; });
+    return RELOGIN.then(function () { return api(action, payload, opts); });
   }
   saveSession(null);
   state.loginNotice = (getPending().length ? TEXT['L-12'] : TEXT['L-11']);
@@ -3293,7 +3303,8 @@ function render() {
   var params = {}; if (r) r.keys.forEach(function (k, j) { params[k] = decodeURIComponent(m[j + 1]); });
   var s = state.session;
   if (ph.query.edit === '1' && s && s.role === 'admin') state.editMode = true;
-  if (!r) { return go(s ? (s.role === 'admin' && !state.editMode ? '#/admin' : '#/home') : '#/login'); }
+  if (!r) { return go(s ? (s.role === 'admin' && !state.editMode ? '#/admin' : '#/home') : (store.get('mlp.lastRole') === 'admin' ? '#/admin/login' : '#/login')); }
+  if (!s && ph.path === '/login' && !location.hash.replace(/^#\/?/, '').length) return go(store.get('mlp.lastRole') === 'admin' ? '#/admin/login' : '#/login');
   var kind = r.opts.kind;
   if (kind === 'student') {
     if (!s) { state.returnTo = location.hash; return go('#/login'); }
@@ -3421,6 +3432,7 @@ function doLogout() {
 /* ---------- S-01 로그인 ---------- */
 function loginSuccess(d) {
   var st = d.student;
+  store.set('mlp.lastRole', 'student');
   saveSession({ token: d.token, role: 'student', studentId: st.studentId, name: st.name, gradeCode: st.gradeCode, class: st.class, number: st.number, loginId: st.loginId, expiresAt: d.expiresAt, mustChangePassword: d.mustChangePassword, nicknameRequired: d.nicknameRequired });
   if (!store.persistent()) toast('이 브라우저에서는 로그인 상태가 유지되지 않아요.');
   if (d.newLoginId) state.homeToast = t('L-10', { '새학번': d.newLoginId });
@@ -4398,7 +4410,7 @@ function adminRelogin() {
     var id = field({ label: '아이디', max: 20, counter: false }), pw = field({ label: '비밀번호', type: 'password', max: 30 });
     dialog({
       title: '다시 로그인해 주세요', message: '로그인 시간이 지났어요. 입력한 내용은 그대로 있어요.', body: h('div.col.gap12.mt12', id.el, pw.el), dismissable: false,
-      buttons: [{ label: '취소', value: null }, { label: '로그인', kind: 'primary', onClick: function (dl, bt) { var done = busy(bt, '로그인 중…'); api('admin.login', { loginId: id.value, password: pw.value }, { raw: true, token: '' }).then(function (d) { saveSession({ token: d.token, role: 'admin', adminId: d.admin.adminId, name: d.admin.name, expiresAt: d.expiresAt }); dl.close(true); resolve(); }).catch(function (e) { done(); pw.error(e.message); }); return { then: 1 }; } }]
+      buttons: [{ label: '취소', value: null }, { label: '로그인', kind: 'primary', onClick: function (dl, bt) { var done = busy(bt, '로그인 중…'); api('admin.login', { loginId: id.value, password: pw.value, remember: store.get('mlp.adminRemember') !== false }, { raw: true, token: '' }).then(function (d) { saveSession({ token: d.token, role: 'admin', adminId: d.admin.adminId, name: d.admin.name, expiresAt: d.expiresAt }); dl.close(true); resolve(); }).catch(function (e) { done(); pw.error(e.message); }); return { then: 1 }; } }]
     }).then(function (v) { if (!v) { saveSession(null); go('#/admin/login'); reject(new ApiError('AUTH_EXPIRED', TEXT['L-11'])); } });
   });
 }
@@ -4422,7 +4434,8 @@ route('/admin/login', function (app) {
   load(body, function () { return api('admin.setupStatus', {}, { raw: true, token: '' }); }, function (d) {
     var err = h('div.errbox', { style: 'display:none', role: 'alert' });
     var showErr = function (m) { err.textContent = m; err.style.display = m ? 'block' : 'none'; };
-    var finish = function (r) { saveSession({ token: r.token, role: 'admin', adminId: r.admin.adminId, name: r.admin.name, expiresAt: r.expiresAt }); go('#/admin'); };
+    var finish = function (r) { saveSession({ token: r.token, role: 'admin', adminId: r.admin.adminId, name: r.admin.name, expiresAt: r.expiresAt }); store.set('mlp.lastRole', 'admin'); go(state.returnToAdmin || '#/admin'); state.returnToAdmin = null; };
+    var notice = state.loginNotice; state.loginNotice = null;
     if (d.needsSetup) {
       var id = field({ label: '아이디', max: 20, help: '영문·숫자 4~20자', counter: false }), nm = field({ label: '이름', max: 20, counter: false }), p1 = field({ label: '비밀번호', type: 'password', max: 30, help: '8~30자, 영문과 숫자를 모두 넣어 주세요' }), p2 = field({ label: '비밀번호 확인', type: 'password', max: 30 });
       var sc = d.needsCode ? field({ label: '설치 코드', max: 40, counter: false, help: 'Apps Script 스크립트 속성 SETUP_CODE에 적은 값' }) : null;
@@ -4441,12 +4454,16 @@ route('/admin/login', function (app) {
     } else {
       var lid = field({ label: '아이디', max: 20, counter: false, autocomplete: 'username', onEnter: submit }), lpw = field({ label: '비밀번호', type: 'password', max: 30, autocomplete: 'current-password', onEnter: submit });
       var lb = h('button.btn.primary.block.xl', { type: 'button', onclick: submit }, '로그인');
+      var rem = h('input', { type: 'checkbox', checked: store.get('mlp.adminRemember') !== false });
+      var remRow = h('label.row', { style: 'gap:8px;cursor:pointer;align-items:flex-start' }, rem, h('span', h('b', '이 기기에서 로그인 유지 (30일)'), h('div.small.muted', '선생님 전용 기기에서만 켜 주세요. 학생이 쓰는 기기라면 꺼 주세요.')));
       function submit() {
         showErr(''); if (!lid.value) return lid.error('아이디를 입력해 주세요.'); if (!lpw.value) return lpw.error('비밀번호를 입력해 주세요.');
         var done = busy(lb, '로그인 중…');
-        api('admin.login', { loginId: lid.value, password: lpw.value }, { raw: true, token: '' }).then(finish).catch(function (e) { done(); showErr(e.message); });
+        store.set('mlp.adminRemember', rem.checked);
+        api('admin.login', { loginId: lid.value, password: lpw.value, remember: rem.checked }, { raw: true, token: '' }).then(finish).catch(function (e) { done(); showErr(e.message); });
       }
-      append(body, h('div.col.gap16', lid.el, lpw.el, err, lb), DEMO ? h('div.infobox.mt12', '시연용 계정 · 교사 admin / admin1234') : null);
+      if (notice) showErr(notice);
+      append(body, h('div.col.gap16', lid.el, lpw.el, remRow, err, lb), DEMO ? h('div.infobox.mt12', '시연용 계정 · 교사 admin / admin1234') : null);
     }
     box.appendChild(h('div.center.mt16', h('a.btn.link', { href: '#/login' }, '학생 로그인으로')));
   });
@@ -5820,7 +5837,20 @@ route('/adventure', function (app) {
     }
   }
   window.addEventListener('message', onMsg);
-  var cleanup = function () { window.removeEventListener('message', onMsg); window.removeEventListener('hashchange', cleanup); };
+  function lockedView() { return h('div.advlocked', h('div', { style: 'font-size:48px' }, '🔒'), h('b', '지금은 모험이 잠겨 있어요'), h('p.muted', '선생님이 열어 주면 이어서 할 수 있어요. 지금까지 한 것은 그대로 남아 있어요.')); }
+  // 하는 중에 선생님이 잠그면: 먼저 저장하고 잠금 화면으로 바꿔요
+  var lockPoll = admin ? null : setInterval(function () {
+    if (!frame || document.visibilityState === 'hidden') return;
+    api('adv.check', {}, { raw: true }).then(function (r) {
+      if (!r || !r.locked || !frame) return;
+      clearInterval(lockPoll); toast('선생님이 모험을 잠갔어요. 지금까지 한 것을 저장했어요.');
+      var f = frame, done = false;
+      var fin = function () { if (done) return; done = true; frame = null; f.remove(); holder.textContent = ''; holder.appendChild(lockedView()); };
+      saveWaiters.push(fin); try { f.contentWindow.postMessage({ type: 'adv-flush' }, '*'); } catch (e) { }
+      setTimeout(fin, 2500);
+    }).catch(function () { });
+  }, 30000);
+  var cleanup = function () { clearInterval(lockPoll); window.removeEventListener('message', onMsg); window.removeEventListener('hashchange', cleanup); };
   window.addEventListener('hashchange', cleanup);
   api('adv.load', {}).then(function (d) {
     initData = { save: d.save, gradeCode: d.gradeCode, units: d.units, today: d.today, name: d.name, preview: !!d.preview, saveAllowed: !admin && !d.preview };
@@ -5829,7 +5859,7 @@ route('/adventure', function (app) {
     holder.appendChild(frame);
   }).catch(function (e) {
     holder.textContent = '';
-    if (e && e.code === 'ADV_LOCKED') { holder.appendChild(h('div.advlocked', h('div', { style: 'font-size:48px' }, '🔒'), h('b', '지금은 모험이 잠겨 있어요'), h('p.muted', '선생님이 열어 주면 이어서 할 수 있어요. 지금까지 한 것은 그대로 남아 있어요.'))); return; }
+    if (e && e.code === 'ADV_LOCKED') { holder.appendChild(lockedView()); return; }
     holder.appendChild(h('p.muted', { style: 'padding:24px' }, (e && e.message) || '불러오지 못했어요. 잠시 뒤 다시 들어와 주세요.'));
   });
 }, { kind: 'lesson' });
