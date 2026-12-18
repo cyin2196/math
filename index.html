@@ -397,6 +397,40 @@ a.rhead:hover b{color:var(--c-primary)}
 .advlocked{display:flex;flex-direction:column;align-items:center;gap:8px;padding:60px 20px;text-align:center}
 .advlocked b{font-size:20px}
 
+/* ===== 티어 배지 ===== */
+.tier{display:inline-flex;align-items:center;gap:3px;border-radius:999px;padding:1px 8px 1px 5px;font-size:12px;font-weight:800;white-space:nowrap;border:1.5px solid transparent;line-height:1.5}
+.tier .ti{font-size:13px}
+.tier.big{font-size:16px;padding:3px 12px 3px 8px}.tier.big .ti{font-size:18px}
+.tier-bronze{background:#F6E7DA;color:#8A4B1F;border-color:#D9A27A}
+.tier-silver{background:#EEF2F6;color:#475569;border-color:#B8C2CF}
+.tier-gold{background:#FEF3C7;color:#92400E;border-color:#F5C451}
+.tier-plat{background:#DFF7F5;color:#0F766E;border-color:#6FD1C8}
+.tier-dia{background:linear-gradient(135deg,#E0F2FE,#EDE9FE);color:#4338CA;border-color:#A5B4FC;box-shadow:0 0 6px rgba(129,140,248,.45)}
+.tier-master{background:linear-gradient(135deg,#7C3AED,#DB2777 55%,#F59E0B);color:#fff;border-color:#FDE68A;box-shadow:0 0 8px rgba(219,39,119,.5);animation:tierglow 2.4s ease-in-out infinite}
+@keyframes tierglow{50%{box-shadow:0 0 14px rgba(245,158,11,.8)}}
+.tierbtn{gap:6px}
+.tierres{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;width:100%;padding:8px 10px;border-radius:12px;background:var(--c-bg)}
+.tierres.up{background:#FEF9C3;animation:tierpop .5s}
+@keyframes tierpop{0%{transform:scale(.9)}60%{transform:scale(1.04)}100%{transform:none}}
+
+/* ===== 명찰 ===== */
+.plate{display:inline-flex;align-items:center;gap:5px;max-width:100%;border-radius:10px;padding:2px 10px 2px 6px;font-weight:800;line-height:1.5;border:2px solid transparent;vertical-align:middle}
+.plate .pn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plate-mint{background:linear-gradient(135deg,#D1FAE5,#A7F3D0);color:#065F46;border-color:#34D399}
+.plate-gold{background:linear-gradient(135deg,#FEF3C7,#FCD34D 50%,#FEF3C7);color:#78350F;border-color:#D97706;background-size:200% 100%;animation:plateShine 3s linear infinite}
+.plate-rainbow{background:linear-gradient(90deg,#FCA5A5,#FCD34D,#86EFAC,#93C5FD,#C4B5FD,#FCA5A5);background-size:300% 100%;color:#1E1B4B;border-color:#fff;box-shadow:0 0 0 1.5px #C4B5FD;animation:plateShine 4s linear infinite}
+.plate-fire{background:linear-gradient(0deg,#7F1D1D,#DC2626 45%,#F97316 80%,#FDE047);color:#fff;border-color:#FDBA74;text-shadow:0 1px 2px rgba(0,0,0,.5);box-shadow:0 0 8px rgba(249,115,22,.6);animation:plateFire 1.4s ease-in-out infinite}
+.plate-galaxy{background:radial-gradient(circle at 20% 30%,rgba(255,255,255,.9) 0 1px,transparent 2px),radial-gradient(circle at 70% 60%,rgba(255,255,255,.8) 0 1px,transparent 2px),radial-gradient(circle at 45% 80%,rgba(255,255,255,.7) 0 1px,transparent 2px),linear-gradient(135deg,#1E1B4B,#4C1D95 50%,#0E7490);color:#E0E7FF;border-color:#818CF8;box-shadow:0 0 8px rgba(129,140,248,.6)}
+.plate-crown{background:linear-gradient(135deg,#1F2937,#111827);color:#FDE68A;border-color:#F59E0B;box-shadow:0 0 0 2px #FDE68A inset,0 0 10px rgba(245,158,11,.7);animation:tierglow 2s ease-in-out infinite}
+@keyframes plateShine{to{background-position:-200% 0}}
+@keyframes plateFire{50%{box-shadow:0 0 14px rgba(253,224,71,.8)}}
+.plategrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.platecell{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:12px;border-radius:14px;border:1.5px solid var(--c-border);background:#fff}
+.platecell.on{border-color:var(--c-primary);background:var(--c-primary-tint)}
+.platecell .plate{font-size:17px}
+.shopico{font-size:24px}
+@media (prefers-reduced-motion:reduce){.plate,.tier{animation:none!important}}
+
 </style>
 </head>
 <body>
@@ -430,7 +464,7 @@ var STAMPS = ['참 잘했어요', '최고예요', '노력했어요'];
 
 /* 시트 구조 (4장). 1행은 이 열 이름 그대로 */
 var SCHEMA = {
-  Students: ['studentId', 'name', 'status', 'year', 'level', 'grade', 'class', 'number', 'loginId', 'passwordHash', 'salt', 'passwordIter', 'mustChangePassword', 'initialPassword', 'googleEmail', 'failedCount', 'lockedUntil', 'createdAt', 'lastLoginAt', 'statusChangedAt', 'nickname', 'nicknameStatus', 'nicknameBlockedReason', 'nicknameChangedAt', 'balance'],
+  Students: ['studentId', 'name', 'status', 'year', 'level', 'grade', 'class', 'number', 'loginId', 'passwordHash', 'salt', 'passwordIter', 'mustChangePassword', 'initialPassword', 'googleEmail', 'failedCount', 'lockedUntil', 'createdAt', 'lastLoginAt', 'statusChangedAt', 'nickname', 'nicknameStatus', 'nicknameBlockedReason', 'nicknameChangedAt', 'balance', 'plates', 'plate'],
   Enrollments: ['enrollmentId', 'studentId', 'year', 'level', 'grade', 'class', 'number', 'loginId', 'source', 'createdAt', 'transitionId'],
   Admins: ['adminId', 'loginId', 'name', 'passwordHash', 'salt', 'passwordIter', 'role', 'failedCount', 'lockedUntil', 'createdAt'],
   Sessions: ['token', 'role', 'subjectId', 'deviceId', 'createdAt', 'expiresAt', 'lastSeenAt'],
@@ -448,7 +482,7 @@ var SCHEMA = {
   Submissions: ['assignmentId', 'studentId', 'submittedAt', 'late', 'memo', 'points', 'stamp', 'comment', 'stampedAt'],
   Notices: ['noticeId', 'title', 'body', 'targetType', 'targetId', 'pinned', 'publishAt', 'createdAt', 'updatedAt', 'deleted'],
   NoticeReads: ['noticeId', 'studentId', 'readAt'],
-  Rewards: ['rewardId', 'name', 'description', 'cost', 'stock', 'visible', 'order'],
+  Rewards: ['rewardId', 'name', 'description', 'cost', 'stock', 'visible', 'order', 'icon'],
   Redemptions: ['redemptionId', 'rewardId', 'studentId', 'cost', 'status', 'requestedAt', 'processedAt', 'note', 'rewardName'],
   SeasonGames: ['seasonId', 'gradeCode', 'gameId'],
   SeasonResults: ['seasonId', 'gradeCode', 'gameId', 'rank', 'studentId', 'score', 'points', 'status', 'excludeReason', 'approvedAt'],
@@ -498,7 +532,11 @@ var DEFAULT_MENUS = [
 /* Settings 기본값 (14-1) [key, value, 공개] */
 var DEFAULT_SETTINGS = [
   ['currentYear', '', true],
-  ['adv.lock', '', true],   // 모험 잠금: '' 열림 · 'all' 모두 닫힘 · 'M1,M3' 그 학년만 닫힘
+  ['adv.lock', '', true],
+  ['feature.shop', 'TRUE', true],    // 포인트 상점 열기 (FALSE면 닫힘: 신청·명찰 구매가 막혀요)
+  ['feature.tier', 'TRUE', true],    // 티어 보이기
+  ['tier.cfg', '{"s":80,"g":80,"p":80,"d":92,"m":95,"mn":3}', true],   // 티어 기준 (%) · mn = 마스터에 필요한 판 수
+  ['shop.plates', '{"mint":50,"gold":100,"rainbow":150,"fire":200,"galaxy":300,"crown":500}', true],   // 명찰 가격 (0 = 팔지 않음)   // 모험 잠금: '' 열림 · 'all' 모두 닫힘 · 'M1,M3' 그 학년만 닫힘
   ['defaultLevel', 'M', true],
   ['nickname.changeDays', '30', true],
   ['nickname.bannedWords', '', false],
@@ -519,6 +557,16 @@ var DEFAULT_SETTINGS = [
   ['privacy.graduateCleanupDays', '365', false],
   ['season.lastSettled', '', false]
 ];
+
+/* 명찰 (포인트로 사는 닉네임 장식): [id, 이름, 아이콘] — 모양은 styles.css의 .plate-id */
+var PLATES = [['mint', '새싹 반짝', '🍀'], ['gold', '황금', '⭐'], ['rainbow', '무지개', '🌈'], ['fire', '불꽃', '🔥'], ['galaxy', '우주', '🪐'], ['crown', '왕관', '👑']];
+/* 티어: 번호 0~6 */
+var TIERS = [['none', '없음', '·'], ['bronze', '브론즈', '🥉'], ['silver', '실버', '🥈'], ['gold', '골드', '🥇'], ['plat', '플래티넘', '💠'], ['dia', '다이아', '💎'], ['master', '마스터', '👑']];
+function tierCfgOf(v) { var d = { s: 80, g: 80, p: 80, d: 92, m: 95, mn: 3 }, o = {}; try { o = JSON.parse(v || '{}') || {}; } catch (e) { o = {}; } Object.keys(d).forEach(function (k) { var n = Number(o[k]); if (isFinite(n) && n > 0) d[k] = n; }); return d; }
+function platePricesOf(v) { var o = {}; try { o = JSON.parse(v || '{}') || {}; } catch (e) { o = {}; } var r = {}; PLATES.forEach(function (p) { var n = Math.round(Number(o[p[0]])); r[p[0]] = isFinite(n) && n > 0 ? n : 0; }); return r; }
+function tierNext(t, c) {   // 다음 티어로 가는 조건 (글)
+  return ['', '하 난이도 ' + c.s + '% 이상', '중 난이도 ' + c.g + '% 이상', '상 난이도 ' + c.p + '% 이상', '상 난이도 ' + c.d + '% 이상', '상 난이도 ' + c.m + '% 이상 ' + c.mn + '판', ''][t] || '';
+}
 
 var DEFAULT_UNITS = {
   E: ['자연수와 계산', '분수', '소수', '약수와 배수', '비와 비율', '도형과 측정'],
@@ -929,6 +977,32 @@ function createCore(A) {
     if (!row) insert('Bests', { studentId: play.studentId, gameId: play.gameId, gradeCodeAtPlay: play.gradeCodeAtPlay, classAtPlay: play.classAtPlay, periodType: 'lvpass', periodId: li.lv, bestScore: '', bestPlayId: '', bestAt: '', playCount: 1, lastPlayedAt: play.receivedAt, recent: '' });
     else { row.playCount = N(row.playCount) + 1; update('Bests', row); }
   }
+  /* ---------- 티어 (절대평가) ----------
+   * 한 판마다 그 판의 난이도와 점수 비율(그 난이도 만점 대비)로 티어를 매기고, 가장 높은 티어만 남겨요 (내려가지 않아요).
+   * 브론즈 1판 끝까지 · 실버 하 s% · 골드 중 g% · 플래티넘 상 p% · 다이아 상 d% · 마스터 상 m%를 mn판
+   * 난이도가 없는 게임은 '상'으로 보고 게임 최대 점수로 비율을 내요. '낮을수록 좋음' 게임은 브론즈까지만 */
+  function tierCfg() { return tierCfgOf(SV('tier.cfg')); }
+  function playTier(play, game, cfg) {
+    var li = play._lv || jparse(play.response, {}) || {}, lv = S(li.lv), rate = N(li.lvRate) * 100, t = 1, master = false;
+    if (!lv) { if (!game || game.scoreType === 'low' || !(N(game.maxScore) > 0)) return { t: 1, master: false }; lv = 'hard'; rate = N(play.score) / N(game.maxScore) * 100; }
+    if (rate >= cfg.s) t = 2;
+    if ((lv === 'normal' || lv === 'hard') && rate >= cfg.g) t = 3;
+    if (lv === 'hard' && rate >= cfg.p) t = 4;
+    if (lv === 'hard' && rate >= cfg.d) t = 5;
+    if (lv === 'hard' && rate >= cfg.m) master = true;
+    return { t: t, master: master };
+  }
+  function tierRow(studentId, gameId) { var r = null; all('Bests').forEach(function (b) { if (b.studentId === studentId && b.gameId === gameId && b.periodType === 'tier') r = b; }); return r; }
+  function touchTier(play, game) {
+    var cfg = tierCfg(), pt = playTier(play, game, cfg), row = tierRow(play.studentId, play.gameId), prev = row ? N(row.bestScore) : 0;
+    if (!row) row = insert('Bests', { studentId: play.studentId, gameId: play.gameId, gradeCodeAtPlay: play.gradeCodeAtPlay, classAtPlay: play.classAtPlay, periodType: 'tier', periodId: '', bestScore: 0, bestPlayId: '', bestAt: '', playCount: 0, lastPlayedAt: C.nowIso, recent: '' });
+    var mc = N(row.playCount) + (pt.master ? 1 : 0), t = Math.max(prev, pt.t, mc >= cfg.mn ? 6 : 0);
+    row.playCount = mc; row.lastPlayedAt = C.nowIso;
+    if (t > prev) { row.bestScore = t; row.bestPlayId = play.playId; row.bestAt = C.nowIso; }
+    update('Bests', row);
+    return { tier: t, prev: prev, up: t > prev, next: t < 6 ? tierNext(t, cfg) : '', masterCount: mc, masterNeed: cfg.mn };
+  }
+  function tiersOf(studentId) { var o = {}; all('Bests').forEach(function (b) { if (b.studentId === studentId && b.periodType === 'tier') o[b.gameId] = N(b.bestScore); }); return o; }
   function levelPasses(studentId, gameId) { var o = {}; bestsOf(studentId, gameId).forEach(function (b) { if (b.periodType === 'lvpass') o[b.periodId] = N(b.playCount); }); return o; }
   function rebuildBests(studentId, gameId) {
     var game = gameById(gameId), type = game ? game.scoreType : 'high';
@@ -1230,6 +1304,14 @@ function createCore(A) {
   });
 
   /* ----- 학생: 게임 목록 ----- */
+  /* 대표 티어: 내 학년 단원마다 '그 단원 공개 게임 티어 평균'(절반 이상 해야)을 내고, 그 평균을 반올림 */
+  function tierAvg(st, tiers) {
+    var units = unitsMap(), allow = allowedUpper(st), g = gcode(st), per = {};
+    all('Games').forEach(function (x) { if (x.gradeCode !== g || gameState(st, x, units, allow) !== 'ok') return; (per[x.unitId] = per[x.unitId] || []).push(tiers[x.gameId] || 0); });
+    var us = [], byUnit = {};
+    Object.keys(per).forEach(function (u) { var a = per[u], played = a.filter(function (v) { return v > 0; }); if (played.length * 2 >= a.length && played.length) { var m = Math.round(played.reduce(function (s, v) { return s + v; }, 0) / played.length); byUnit[u] = m; us.push(m); } });
+    return { tier: us.length ? Math.round(us.reduce(function (s, v) { return s + v; }, 0) / us.length) : 0, units: byUnit, games: Object.keys(tiers).filter(function (k) { return tiers[k] > 0; }).length };
+  }
   def('games.list', 'student', false, function (p) {
     var st = C.student, units = unitsMap(), allow = allowedUpper(st), my = gcode(st), sid = seasonIdOf(C.today);
     var games = all('Games'), seasonIds = sid ? seasonGamesFor(sid, my) : [];
@@ -1245,6 +1327,8 @@ function createCore(A) {
     });
     var sums = st.studentId === 'PREVIEW' ? { play: 0 } : todayPointSums(st.studentId, C.today);
     var out = { grades: grades, todayRemaining: Math.max(0, SN('points.dailyPlayCap') - sums.play), pointsPerPlay: SN('points.play'), dailyCap: SN('points.dailyPlayCap'), myGrade: my, seasonMonth: sid ? +sid.slice(5, 7) : null };
+    var myTiers = st.studentId === 'PREVIEW' ? {} : tiersOf(st.studentId);
+    out.tierCfg = tierCfg(); out.myTierAvg = tierAvg(st, myTiers);
     if (p.gradeCode) {
       var gs = null; grades.forEach(function (x) { if (x.code === p.gradeCode) gs = x; });
       if (!gs) fail('NOT_FOUND', msg('GM-02'));
@@ -1256,8 +1340,8 @@ function createCore(A) {
         var gl = games.filter(function (g) { return g.unitId === u.unitId; }).filter(function (g) { var s = gameState(st, g, units, allow); return s === 'ok' || s === 'preparing'; });
         gl.sort(function (a, b) { return N(a.order) - N(b.order); });
         return {
-          unitId: u.unitId, name: u.name, order: i + 1, pointsEnabled: B(u.pointsEnabled),
-          games: gl.map(function (g) { return { gameId: g.gameId, url: g.url, name: g.name, description: S(g.description), category: g.category, status: g.status, rankingEnabled: B(g.rankingEnabled), scoreType: g.scoreType, isSeason: seasonIds.indexOf(g.gameId) >= 0 && B(g.rankingEnabled), myBest: st.studentId === 'PREVIEW' ? null : allTimeBest(st.studentId, g.gameId, g.scoreType) }; })
+          unitId: u.unitId, name: u.name, order: i + 1, pointsEnabled: B(u.pointsEnabled), tier: out.myTierAvg.units[u.unitId] || 0,
+          games: gl.map(function (g) { return { tier: myTiers[g.gameId] || 0, gameId: g.gameId, url: g.url, name: g.name, description: S(g.description), category: g.category, status: g.status, rankingEnabled: B(g.rankingEnabled), scoreType: g.scoreType, isSeason: seasonIds.indexOf(g.gameId) >= 0 && B(g.rankingEnabled), myBest: st.studentId === 'PREVIEW' ? null : allTimeBest(st.studentId, g.gameId, g.scoreType) }; })
         };
       });
     }
@@ -1482,6 +1566,7 @@ function createCore(A) {
     var lvKey = S(p.level).replace(/[^a-z]/g, '').slice(0, 10), lvTot = N(p.levelTotal);
     if (lvKey && lvTot > 0) play._lv = { lv: lvKey, lvRate: Math.round(score / lvTot * 1000) / 1000 };
     touchBests(play, score, type); touchLevel(play);
+    var tierOut = touchTier(play, game);
     // 3. 미션
     var mi = missionFor(st, playDate), missionOut = null;
     if (mi && mi.game.gameId === play.gameId) {
@@ -1508,6 +1593,7 @@ function createCore(A) {
     if (sid && seasonGamesFor(sid, gcode(st)).indexOf(play.gameId) >= 0 && game && B(game.rankingEnabled)) seasonRank = myRank(st, play.gameId, 'season', sid);
     play.pointsGiven = pts.play + pts.best;
     var res = { valid: true, score: score, scoreType: type, isBest: isBest, isFirst: isFirst, points: pts, reasons: reasons, todayRemaining: Math.max(0, cap - sums.play - pts.play), mission: missionOut, seasonRank: seasonRank };
+    res.tier = tierOut;
     if (play._lv) { res.lv = play._lv.lv; res.lvRate = play._lv.lvRate; res.levelPasses = levelPasses(st.studentId, play.gameId); }
     delete play._lv;
     play.response = JSON.stringify(res); update('Plays', play);
@@ -1528,7 +1614,7 @@ function createCore(A) {
     var classNum = p.scope === 'class' && st.studentId !== 'PREVIEW' ? st.class : null, season = sid ? seasonGamesFor(sid, my) : [];
     var boards = games.filter(function (g) { return g.gradeCode === gg; }).map(function (g) {
       var isS = season.indexOf(g.gameId) >= 0, list = rankList(g.gameId, isS ? 'season' : 'year', isS ? sid : yr, my, classNum, true), me = null;
-      var rows = list.map(function (r) { var isMe = r.studentId === st.studentId; if (isMe) me = { rank: r.rank, score: r.score }; return { rank: r.rank, nickname: nickDisplay(r.student), score: r.score, isMe: isMe }; });
+      var rows = list.map(function (r) { var isMe = r.studentId === st.studentId; if (isMe) me = { rank: r.rank, score: r.score }; return { rank: r.rank, nickname: nickDisplay(r.student), plate: plateOf(r.student), score: r.score, isMe: isMe }; });
       return { gameId: g.gameId, name: g.name, unitOrder: g.unitOrder, scoreType: g.scoreType, season: isS, periodId: isS ? sid : yr, rows: rows.slice(0, 10), me: me, total: rows.length };
     });
     return { myGrade: my, gameGrade: gg, grades: grades, scope: classNum ? 'class' : 'grade', boards: boards };
@@ -1554,7 +1640,7 @@ function createCore(A) {
       var isMe = r.studentId === st.studentId; if (isMe) me = { rank: r.rank, score: r.score };
       var reward = null, ra = false;
       if (period === 'season') { if (isCurrent && r.rank <= 10) reward = seasonReward(r.rank); else if (!isCurrent && approved[r.studentId]) { reward = approved[r.studentId]; ra = true; } }
-      return { rank: r.rank, nickname: nickDisplay(r.student), score: r.score, isMe: isMe, reward: reward, rewardApproved: ra };
+      return { rank: r.rank, nickname: nickDisplay(r.student), plate: plateOf(r.student), score: r.score, isMe: isMe, reward: reward, rewardApproved: ra };
     });
     out.gameId = gameId; out.game = game; out.isSeasonGame = isSeasonGame; out.period = period; out.periodId = periodId; out.isCurrent = isCurrent; out.gradeCode = grade; out.scope = classNum ? 'class' : 'grade';
     out.rows = rows.slice(0, 50); out.me = me; out.total = rows.length;
@@ -1578,7 +1664,7 @@ function createCore(A) {
   def('adv.ranking', 'student', false, function (p) {
     var st = C.student, my = gcode(st), classNum = p.scope === 'class' && st.studentId !== 'PREVIEW' ? st.class : null;
     var list = advRank(my, classNum), me = null;
-    var rows = list.map(function (r) { var isMe = r.studentId === st.studentId; if (isMe) me = { rank: r.rank, lv: r.lv, job: r.job }; return { rank: r.rank, nickname: nickDisplay(r.student), lv: r.lv, job: r.job, region: r.region, isMe: isMe }; });
+    var rows = list.map(function (r) { var isMe = r.studentId === st.studentId; if (isMe) me = { rank: r.rank, lv: r.lv, job: r.job }; return { rank: r.rank, nickname: nickDisplay(r.student), plate: plateOf(r.student), lv: r.lv, job: r.job, region: r.region, isMe: isMe }; });
     return { gradeCode: my, scope: classNum ? 'class' : 'grade', rows: rows.slice(0, 50), me: me, total: rows.length };
   });
   /* ----- 관리자: 여러 게임 랭킹을 한 번에 (학생 학년 × 게임 학년) ----- */
@@ -1705,6 +1791,7 @@ function createCore(A) {
     switch (r.type) {
       case 'PLAY': return '게임 참여 ' + (N(r.note) || 1) + '판';
       case 'BEST': return '최고 기록 갱신 · ' + g(S(r.note));
+      case 'PLATE': return '명찰 구매 · ' + S(r.note);
       case 'MISSION': return '오늘의 미션 완료';
       case 'ATTEND': return '학습 출석';
       case 'STREAK': var d = S(r.refId).slice(5); return '주간 개근 보너스 (' + (+d.slice(5, 7)) + '월 ' + Math.ceil(+d.slice(8, 10) / 7) + '째 주)';
@@ -1733,13 +1820,36 @@ function createCore(A) {
     return {
       balance: bal, pending: pending, available: bal - pending,
       requests: mine.map(function (r) { return { redemptionId: r.redemptionId, rewardId: r.rewardId, name: S(r.rewardName), cost: N(r.cost), requestedAt: r.requestedAt }; }),
-      rewards: rewards.map(function (r) { var stock = S(r.stock) === '' ? null : N(r.stock); return { rewardId: r.rewardId, name: r.name, description: S(r.description), cost: N(r.cost), remaining: stock === null ? null : Math.max(0, stock - (reqCount[r.rewardId] || 0)), requested: mine.some(function (m) { return m.rewardId === r.rewardId; }) }; }),
+      rewards: rewards.map(function (r) { var stock = S(r.stock) === '' ? null : N(r.stock); return { icon: S(r.icon), rewardId: r.rewardId, name: r.name, description: S(r.description), cost: N(r.cost), remaining: stock === null ? null : Math.max(0, stock - (reqCount[r.rewardId] || 0)), requested: mine.some(function (m) { return m.rewardId === r.rewardId; }) }; }),
       history: hist.slice(start, start + 30).map(function (r) { return { date: r.date, at: r.at, label: pointLabel(r, gm), amount: N(r.amount), type: r.type }; }),
       nextCursor: start + 30 < hist.length ? start + 30 : null,
-      rules: rulesView(), season: seasonInfo(st), resetNotice: resetNoticeOn()
+      rules: rulesView(), season: seasonInfo(st), resetNotice: resetNoticeOn(),
+      shopOpen: shopOpen(), plate: plateOf(st), nickname: S(st.nickname),
+      plates: (function () { var pr = platePricesOf(SV('shop.plates')), own = platesOf(st); return PLATES.map(function (x) { return { id: x[0], name: x[1], icon: x[2], cost: pr[x[0]], owned: own.indexOf(x[0]) >= 0 }; }).filter(function (x) { return x.cost > 0 || x.owned; }); })()
     };
   });
+  def('points.buyPlate', 'swrite', true, function (p) {   // 명찰: 바로 사서 바로 달아요
+    if (!shopOpen()) fail('SHOP_CLOSED', '지금은 상점이 닫혀 있어요.');
+    var st = C.student, id = S(p.plateId), cost = platePricesOf(SV('shop.plates'))[id], own = platesOf(st);
+    if (!cost) fail('NOT_FOUND', '팔지 않는 명찰이에요.');
+    if (own.indexOf(id) >= 0) fail('CONFLICT', '이미 가지고 있는 명찰이에요.');
+    var pending = all('Redemptions').filter(function (r) { return r.studentId === st.studentId && r.status === 'requested'; }).reduce(function (s2, r) { return s2 + N(r.cost); }, 0);
+    if (N(st.balance) - pending < cost) fail('CONFLICT', msg('P-03'));
+    var name = ''; PLATES.forEach(function (x) { if (x[0] === id) name = x[1]; });
+    addPoint(st.studentId, -cost, 'PLATE', id, name);
+    st = studentById(st.studentId); own.push(id); st.plates = own.join(','); st.plate = id; update('Students', st);
+    return { plate: id, balance: N(st.balance) };
+  });
+  def('points.setPlate', 'swrite', true, function (p) {
+    var st = C.student, id = S(p.plateId);
+    if (id && platesOf(st).indexOf(id) < 0) fail('NOT_FOUND', '가지고 있지 않은 명찰이에요.');
+    st.plate = id; update('Students', st); return { plate: id };
+  });
+  function shopOpen() { return SV('feature.shop') !== 'FALSE'; }
+  function platesOf(st) { return S(st.plates).split(',').filter(function (x) { return x; }); }
+  function plateOf(st) { var p = S(st && st.plate); return p && platesOf(st).indexOf(p) >= 0 ? p : ''; }
   def('points.redeem', 'swrite', true, function (p) {
+    if (!shopOpen()) fail('SHOP_CLOSED', '지금은 상점이 닫혀 있어요.');
     var st = C.student, rw = null; all('Rewards').forEach(function (r) { if (r.rewardId === p.rewardId) rw = r; });
     if (!rw || !B(rw.visible)) fail('NOT_FOUND', '없는 품목이에요.');
     var reds = all('Redemptions'), mine = reds.filter(function (r) { return r.studentId === st.studentId && r.status === 'requested'; });
@@ -2644,7 +2754,7 @@ function createCore(A) {
     var reds = all('Redemptions');
     var req = reds.filter(function (r) { return r.status === 'requested'; }).map(map); req.sort(function (a, b) { return a.requestedAt < b.requestedAt ? -1 : 1; });
     var done = reds.filter(function (r) { return r.status !== 'requested' && S(r.processedAt) >= since; }).map(map); done.sort(function (a, b) { return a.processedAt > b.processedAt ? -1 : 1; });
-    var rewards = all('Rewards').map(function (r) { return { rewardId: r.rewardId, name: r.name, description: S(r.description), cost: N(r.cost), stock: S(r.stock) === '' ? null : N(r.stock), visible: B(r.visible), order: N(r.order), requested: reds.some(function (x) { return x.rewardId === r.rewardId && x.status === 'requested'; }) }; });
+    var rewards = all('Rewards').map(function (r) { return { icon: S(r.icon), pending: reds.filter(function (x) { return x.rewardId === r.rewardId && x.status === 'requested'; }).length, rewardId: r.rewardId, name: r.name, description: S(r.description), cost: N(r.cost), stock: S(r.stock) === '' ? null : N(r.stock), visible: B(r.visible), order: N(r.order), requested: reds.some(function (x) { return x.rewardId === r.rewardId && x.status === 'requested'; }) }; });
     rewards.sort(function (a, b) { return a.order - b.order; });
     var bal = all('Students').filter(function (s) { return N(s.balance) > 0; });
     var students = all('Students').filter(function (s) { return s.status === 'active'; }).map(function (s) { return { studentId: s.studentId, label: classLabel(s), loginId: s.loginId, balance: N(s.balance) }; });
@@ -2671,7 +2781,7 @@ function createCore(A) {
     if (cost < 1 || cost > 10000) fail('INVALID_INPUT', '가격은 1~10000이에요.', { field: 'cost' });
     var stock = S(w.stock) === '' || w.stock === null ? '' : Math.max(0, Math.min(999, Math.round(N(w.stock))));
     var row = null; if (w.rewardId) all('Rewards').forEach(function (x) { if (x.rewardId === w.rewardId) row = x; });
-    var vals = { name: name, description: trim(w.description).slice(0, 40), cost: cost, stock: stock, visible: w.visible !== false };
+    var vals = { name: name, description: trim(w.description).slice(0, 40), cost: cost, stock: stock, visible: w.visible !== false, icon: Array.from(trim(w.icon)).slice(0, 2).join('') };
     if (row) { Object.keys(vals).forEach(function (k) { row[k] = vals[k]; }); update('Rewards', row); }
     else { var mx = 0; all('Rewards').forEach(function (x) { mx = Math.max(mx, N(x.order)); }); vals.rewardId = newId('RW-', 'Rewards', 'rewardId', 4); vals.order = mx + 1; insert('Rewards', vals); }
     audit('rewards.save', vals.rewardId || w.rewardId, undefined, vals); return {};
@@ -2696,6 +2806,41 @@ function createCore(A) {
   def('admin.settings.get', 'admin', false, function () {
     var o = {}; EDITABLE.forEach(function (k) { o[k] = SV(k); });
     return { settings: o, version: MLP_VERSION, serverTime: C.nowIso };
+  });
+  def('admin.features.save', 'admin', true, function (p) {   // 학생 기능 열고 닫기: 상점 · 티어
+    var vals = {}; ['shop', 'tier'].forEach(function (k) { if (p[k] === true || p[k] === false) vals['feature.' + k] = p[k] ? 'TRUE' : 'FALSE'; });
+    var before = {}; Object.keys(vals).forEach(function (k) { before[k] = SV(k); setSetting(k, vals[k]); });
+    bumpPublic(); audit('features.save', '', before, vals); return { shop: SV('feature.shop') !== 'FALSE', tier: SV('feature.tier') !== 'FALSE' };
+  });
+  def('admin.plates.save', 'admin', true, function (p) {
+    var o = {}; PLATES.forEach(function (x) { var n = Math.round(N((p.prices || {})[x[0]])); if (n < 0 || n > 10000) fail('INVALID_INPUT', '명찰 가격은 0~10000이에요.'); o[x[0]] = n; });
+    setSetting('shop.plates', JSON.stringify(o)); bumpPublic(); audit('plates.save', '', undefined, o); return { prices: o };
+  });
+  def('admin.tiers.saveCfg', 'admin', true, function (p) {
+    var c = p.cfg || {}, o = {};
+    ['s', 'g', 'p', 'd', 'm'].forEach(function (k) { var n = Math.round(N(c[k])); if (n < 1 || n > 100) fail('INVALID_INPUT', '기준은 1~100%예요.', { field: k }); o[k] = n; });
+    var mn = Math.round(N(c.mn)); if (mn < 1 || mn > 20) fail('INVALID_INPUT', '마스터 판 수는 1~20이에요.', { field: 'mn' }); o.mn = mn;
+    if (!(o.p <= o.d && o.d <= o.m)) fail('INVALID_INPUT', '플래티넘 ≤ 다이아 ≤ 마스터 순서여야 해요.', { field: 'd' });
+    setSetting('tier.cfg', JSON.stringify(o)); bumpPublic(); audit('tiers.cfg', '', undefined, o); return { cfg: o };
+  });
+  def('admin.tiers.recalc', 'admin', true, function () {   // 기준을 바꾼 뒤: 지금까지의 기록으로 티어를 다시 매겨요
+    var cfg = tierCfg(), gm = gamesMap(), per = {};
+    all('Bests').forEach(function (b) { if (b.periodType === 'tier') remove('Bests', b); });
+    var plays = all('Plays').filter(function (x) { return x.status === 'valid'; }); plays.sort(function (a, b) { return S(a.receivedAt) < S(b.receivedAt) ? -1 : 1; });
+    plays.forEach(function (pl) {
+      var k = pl.studentId + '|' + pl.gameId, r = per[k] || (per[k] = { pl: pl, t: 0, mc: 0, at: '', pid: '' }), pt = playTier(pl, gm[pl.gameId], cfg);
+      r.mc += pt.master ? 1 : 0; var t = Math.max(r.t, pt.t, r.mc >= cfg.mn ? 6 : 0); if (t > r.t) { r.t = t; r.at = S(pl.receivedAt); r.pid = pl.playId; }
+    });
+    var n = 0; Object.keys(per).forEach(function (k) { var r = per[k]; insert('Bests', { studentId: r.pl.studentId, gameId: r.pl.gameId, gradeCodeAtPlay: r.pl.gradeCodeAtPlay, classAtPlay: r.pl.classAtPlay, periodType: 'tier', periodId: '', bestScore: r.t, bestPlayId: r.pid, bestAt: r.at, playCount: r.mc, lastPlayedAt: C.nowIso, recent: '' }); n++; });
+    audit('tiers.recalc', '', undefined, n); return { rows: n };
+  });
+  def('admin.tiers.stats', 'admin', false, function () {   // 게임마다 티어별 학생 수 (재학생만)
+    var active = {}; all('Students').forEach(function (s) { if (s.status === 'active') active[s.studentId] = true; });
+    var gm = gamesMap(), per = {};
+    all('Bests').forEach(function (b) { if (b.periodType !== 'tier' || !active[b.studentId] || !gm[b.gameId]) return; var r = per[b.gameId] || (per[b.gameId] = [0, 0, 0, 0, 0, 0, 0]); r[N(b.bestScore)]++; });
+    var rows = Object.keys(per).map(function (id) { var g = gm[id]; return { gameId: id, name: g.name, gradeCode: g.gradeCode, counts: per[id] }; });
+    rows.sort(function (a, b) { return a.gradeCode < b.gradeCode ? -1 : a.gradeCode > b.gradeCode ? 1 : a.name < b.name ? -1 : 1; });
+    return { rows: rows, cfg: tierCfg() };
   });
   def('admin.settings.save', 'admin', true, function (p) {
     var vals = p.values || {}, before = {};
@@ -2929,6 +3074,25 @@ var state = {
   serverOffset: 0, editMode: false, dirty: false, returnTo: null, loginNotice: null, play: null, home: null
 };
 var BOOT_AT = Date.now();
+/* 학생 기능 열고 닫기 (설정 feature.*) · 티어 배지 · 명찰 */
+function featureOn(k) { return String(setting('feature.' + k, 'TRUE')) !== 'FALSE'; }
+function tierBadge(t, big) {
+  var x = TIERS[t] || TIERS[0];
+  return h('span.tier.tier-' + x[0] + (big ? '.big' : ''), { title: x[1] + ' 티어' }, h('span.ti', x[2]), h('span.tn', x[1]));
+}
+function nickPlate(text, plate) {
+  if (!plate) return h('span.ellipsis', text);
+  var x = null; PLATES.forEach(function (p) { if (p[0] === plate) x = p; });
+  if (!x) return h('span.ellipsis', text);
+  return h('span.plate.plate-' + plate, h('span.pi', x[2]), h('span.pn', text));
+}
+function tierHelp(cfg) {
+  cfg = cfg || tierCfgOf(setting('tier.cfg', ''));
+  var rows = [[1, '아무 난이도나 1판 끝까지'], [2, '하 난이도 ' + cfg.s + '% 이상'], [3, '중 난이도 ' + cfg.g + '% 이상'], [4, '상 난이도 ' + cfg.p + '% 이상'], [5, '상 난이도 ' + cfg.d + '% 이상'], [6, '상 난이도 ' + cfg.m + '% 이상을 ' + cfg.mn + '판']];
+  dialog({ title: '티어는 이렇게 올라가요', body: h('div.col.gap8', h('p.muted', { style: 'margin:0' }, '게임마다 따로 있어요. 내 최고 기록으로 정해지고, 한 번 오른 티어는 내려가지 않아요. %는 그 난이도 만점에 대한 점수예요.'),
+    h('div.col', { style: 'gap:6px' }, rows.map(function (r) { return h('div.row', { style: 'gap:10px' }, tierBadge(r[0]), h('span', r[1])); })),
+    h('p.small.muted', { style: 'margin:0' }, '대표 티어: 내 학년 단원마다 게임 티어 평균(그 단원 게임 절반 이상 해야)을 내고, 그 평균이에요.')), buttons: [{ label: '확인', kind: 'primary', value: null }] });
+}
 /* 시간이 지난 로그인은 화면을 열 때 바로 지워요 (만료된 채로 요청하다 오류 창이 겹치지 않게) */
 (function () { var s = state.session; if (s && s.expiresAt && Date.parse(s.expiresAt) < Date.now() + 60000) { if (s.role === 'admin') state.loginNotice = '로그인 시간이 지났어요. 다시 로그인해 주세요.'; state.session = null; try { store.del('mlp.session'); } catch (e) { } } })();
 function saveSession(s) { state.session = s; if (s) store.set('mlp.session', s); else { store.del('mlp.session'); store.del('mlp.swr'); store.del('mlp.swr2'); state.prefetched = state.warmed = false; } }
@@ -3660,7 +3824,9 @@ function renderGames(app, gradeCode) {
     var gc = store.get('mlp.gameCache') || {}; (d.units || []).forEach(function (u) { u.games.forEach(function (g) { gc[g.gameId] = { url: g.url, name: g.name, scoreType: g.scoreType, gradeCode: code }; }); }); store.set('mlp.gameCache', gc);
     if (!gradeCode && wide) history.replaceState(null, '', '#/games/' + code);
     var content = h('div');
-    var head = h('div.row.between.wrap', { style: 'margin-bottom:8px' }, h('div.row', h('h1.h1', gradeName(code) + ' 게임'), mine ? h('span.badge.info', '내 학년') : null), h('span.chip.wide-only', '오늘 +' + d.todayRemaining + 'P 남음'));
+    var tierOn = featureOn('tier'), myT = d.myTierAvg || { tier: 0, games: 0 };
+    var tierBtn = tierOn ? h('button.btn.sm.tierbtn', { type: 'button', onclick: function () { tierHelp(d.tierCfg); } }, '대표 티어 ', myT.tier ? tierBadge(myT.tier) : h('span.small.muted', '아직 없음'), ' ⓘ') : null;
+    var head = h('div.row.between.wrap', { style: 'margin-bottom:8px' }, h('div.row', h('h1.h1', gradeName(code) + ' 게임'), mine ? h('span.badge.info', '내 학년') : null), h('div.row', { style: 'gap:8px' }, tierBtn, h('span.chip.wide-only', '오늘 +' + d.todayRemaining + 'P 남음')));
     content.appendChild(head);
     if (d.gradeState === 'locked') { content.appendChild(emptyState('이 학년 게임은 아직 열리지 않았어요.', h('a.btn.primary', { href: '#/games/' + d.myGrade }, '내 학년 게임 보기'))); }
     else {
@@ -3674,10 +3840,10 @@ function renderGames(app, gradeCode) {
         var grid = h('div.game-grid');
         u.games.forEach(function (g) { grid.appendChild(gameCard(g, u, d)); });
         if (wide) {
-          content.appendChild(h('section.card.mt12', h('div.row.between', { style: 'margin-bottom:12px' }, h('h2.h2', u.order + '. ' + u.name), h('span.small.muted', status)), u.games.length ? grid : h('div.card.dashed.tight.small.muted', '준비 중')));
+          content.appendChild(h('section.card.mt12', h('div.row.between', { style: 'margin-bottom:12px' }, h('div.row', { style: 'gap:8px' }, h('h2.h2', u.order + '. ' + u.name), tierOn && u.tier ? tierBadge(u.tier) : null), h('span.small.muted', status)), u.games.length ? grid : h('div.card.dashed.tight.small.muted', '준비 중')));
         } else {
           var open = i === openIdx, body = h('div', { style: 'padding:0 16px 16px;display:' + (open ? 'block' : 'none') }, u.games.length ? grid : h('div.small.muted', '준비 중'));
-          var hb = h('button.unit-head', { type: 'button', 'aria-expanded': String(open) }, h('span.grow.h2.ellipsis', u.order + '. ' + u.name), h('span.small.muted', status), icon(open ? 'up' : 'down'));
+          var hb = h('button.unit-head', { type: 'button', 'aria-expanded': String(open) }, h('span.grow.h2.ellipsis', u.order + '. ' + u.name), tierOn && u.tier ? tierBadge(u.tier) : null, h('span.small.muted', status), icon(open ? 'up' : 'down'));
           hb.addEventListener('click', function () { var o = body.style.display === 'none'; body.style.display = o ? 'block' : 'none'; hb.setAttribute('aria-expanded', String(o)); hb.replaceChild(icon(o ? 'up' : 'down'), hb.lastChild); });
           content.appendChild(h('section.card.mt12', { style: 'padding:0' }, hb, body));
         }
@@ -3700,6 +3866,7 @@ function gameCard(g, u, d) {
   if (g.isSeason) badges.push(h('span.badge.accent', d.seasonMonth + '월 시즌'));
   if (!g.rankingEnabled) badges.push(h('span.badge', '연습용'));
   if (g.category === 'puzzle') badges.push(h('span.badge', '퍼즐'));
+  if (featureOn('tier') && g.tier) badges.unshift(tierBadge(g.tier));
   var info = u.pointsEnabled ? ('1판 +' + d.pointsPerPlay + 'P · ' + (d.todayRemaining > 0 ? '오늘 ' + d.todayRemaining + 'P 더 받을 수 있어요' : '오늘 참여 포인트를 모두 받았어요')) : '수업 전이라 포인트가 없어요';
   var infoEl = h('div.small.muted.ginfo', h('span.nw', info));   // 문장 단위로만 줄을 바꿔요 ('점'만 떨어지지 않게)
   if (g.myBest !== null && g.myBest !== undefined) infoEl.appendChild(h('span.nw', ' · 내 최고 ' + fmtScore(g.myBest, g.scoreType)));
@@ -3717,8 +3884,8 @@ function rankMini(gameId) {
     clear(box);
     box.appendChild(h('div.row.between', { style: 'margin-bottom:4px' }, h('b', (d.period === 'season' ? seasonLabel(d.periodId) + ' 시즌' : '올해') + ' 랭킹 · ' + gradeName(d.gradeCode)), h('span.small.muted', d.total + '명')));
     if (!d.rows.length) { box.appendChild(h('p.small.muted', { style: 'margin:4px 0' }, '아직 기록이 없어요. 첫 1위가 되어 보세요!')); return; }
-    var row = function (rank, name, score, me) { return h('div.rmrow' + (me ? '.me' : ''), h('span.rankno' + (rank <= 3 ? '.top' : ''), rank), h('span.grow.ellipsis', name), h('b', score)); };
-    d.rows.slice(0, 10).forEach(function (r) { box.appendChild(row(r.rank, r.isMe ? r.nickname + ' (나)' : r.nickname, fmtScore(r.score, d.game.scoreType), r.isMe)); });
+    var row = function (rank, name, score, me, plate) { return h('div.rmrow' + (me ? '.me' : ''), h('span.rankno' + (rank <= 3 ? '.top' : ''), rank), h('span.grow.ellipsis', nickPlate(name, plate)), h('b', score)); };
+    d.rows.slice(0, 10).forEach(function (r) { box.appendChild(row(r.rank, r.isMe ? r.nickname + ' (나)' : r.nickname, fmtScore(r.score, d.game.scoreType), r.isMe, r.plate)); });
     if (!d.rows.slice(0, 10).some(function (r) { return r.isMe; })) {
       box.appendChild(h('div.rmgap', '⋯'));
       box.appendChild(d.me ? row(d.me.rank, '나', fmtScore(d.me.score, d.game.scoreType), true) : h('div.rmrow.me', h('span.grow', '아직 내 기록이 없어요')));
@@ -3748,7 +3915,7 @@ function advRankingScreen(app) {
       if (!d.rows.length) { box.appendChild(emptyState('아직 모험을 시작한 친구가 없어요.')); return; }
       var list = h('div', { role: 'list' });
       d.rows.forEach(function (r) {
-        list.appendChild(h('div.rankrow' + (r.isMe ? '.me' : ''), { role: 'listitem' }, h('span.rankno' + (r.rank <= 3 ? '.top' : ''), r.rank), h('span.grow.ellipsis', { style: 'font-weight:' + (r.isMe ? 700 : 500) }, r.isMe ? r.nickname + ' (나)' : r.nickname), h('span.small.muted', { style: 'margin-right:10px' }, r.job + ' · ' + r.region + '지역'), h('b', 'Lv ' + r.lv)));
+        list.appendChild(h('div.rankrow' + (r.isMe ? '.me' : ''), { role: 'listitem' }, h('span.rankno' + (r.rank <= 3 ? '.top' : ''), r.rank), h('span.grow.ellipsis', { style: 'font-weight:' + (r.isMe ? 700 : 500) }, nickPlate(r.isMe ? r.nickname + ' (나)' : r.nickname, r.plate)), h('span.small.muted', { style: 'margin-right:10px' }, r.job + ' · ' + r.region + '지역'), h('b', 'Lv ' + r.lv)));
       });
       box.appendChild(list);
       if (!d.rows.some(function (r) { return r.isMe; })) box.appendChild(h('div.rankrow.me.mt8', h('span.grow', d.me ? '내 순위 ' + d.me.rank + '위 · Lv ' + d.me.lv : '아직 모험 기록이 없어요')));
@@ -3773,7 +3940,7 @@ function rankBoardScreen(app) {   // 게임마다 작은 칸: 1~10위 + 내 순�
       d.boards.forEach(function (b) {
         var list = h('div.rbody');
         if (!b.rows.length) list.appendChild(h('p.small.muted', { style: 'padding:12px' }, '아직 기록이 없어요. 첫 1위가 되어 보세요!'));
-        b.rows.forEach(function (r) { list.appendChild(h('div.rrow' + (r.isMe ? '.me' : ''), h('span.rk' + (r.rank <= 3 ? '.top' : ''), r.rank), h('span.nm', h('span.ellipsis', r.isMe ? r.nickname + ' (나)' : r.nickname)), h('span.sc', fmtScore(r.score, b.scoreType)))); });
+        b.rows.forEach(function (r) { list.appendChild(h('div.rrow' + (r.isMe ? '.me' : ''), h('span.rk' + (r.rank <= 3 ? '.top' : ''), r.rank), h('span.nm', nickPlate(r.isMe ? r.nickname + ' (나)' : r.nickname, r.plate)), h('span.sc', fmtScore(r.score, b.scoreType)))); });
         if (b.rows.length && !b.rows.some(function (r) { return r.isMe; })) list.appendChild(h('div.rrow.me', h('span.rk', b.me ? b.me.rank : '—'), h('span.nm', b.me ? '나' : '아직 내 기록이 없어요'), h('span.sc', b.me ? fmtScore(b.me.score, b.scoreType) : '')));
         grid.appendChild(h('section.card.rboard',
           h('a.rhead', { href: '#/ranking/' + encodeURIComponent(b.gameId), title: '자세히 보기' }, h('b.ellipsis', b.unitOrder + '. ' + b.name + ' ›'), h('span.small.muted', (b.season ? '🏆 ' + seasonLabel(b.periodId) + ' 시즌' : b.periodId + '학년도') + ' · ' + b.total + '명')),
@@ -3844,7 +4011,7 @@ function rankingScreen(app, gameIdParam) {
         d.rows.forEach(function (r) {
           var rw = null;
           if (r.reward) rw = r.rewardApproved ? h('span', { style: 'font-weight:700;color:var(--c-accent-strong)' }, '+' + comma(r.reward) + ' P') : h('span.small.muted', h('span', { style: 'font-size:11px;margin-right:4px' }, '예상'), '+' + comma(r.reward) + ' P');
-          list.appendChild(h('div.rankrow' + (r.isMe ? '.me' : ''), { role: 'listitem' }, h('span.rankno' + (r.rank <= 3 ? '.top' : ''), r.rank), h('span.grow.ellipsis', { style: 'font-weight:' + (r.isMe ? 700 : 500) }, r.isMe ? r.nickname + ' (나)' : r.nickname), h('span.col', { style: 'gap:0;align-items:flex-end;flex:none' }, h('span', { style: 'font-weight:700' }, fmtScore(r.score, d.game.scoreType)), rw)));
+          list.appendChild(h('div.rankrow' + (r.isMe ? '.me' : ''), { role: 'listitem' }, h('span.rankno' + (r.rank <= 3 ? '.top' : ''), r.rank), h('span.grow.ellipsis', { style: 'font-weight:' + (r.isMe ? 700 : 500) }, nickPlate(r.isMe ? r.nickname + ' (나)' : r.nickname, r.plate)), h('span.col', { style: 'gap:0;align-items:flex-end;flex:none' }, h('span', { style: 'font-weight:700' }, fmtScore(r.score, d.game.scoreType)), rw)));
         });
         tableBox.appendChild(list);
         var inTop = d.rows.some(function (r) { return r.isMe; });
@@ -4091,10 +4258,12 @@ route('/points', function (app, p, q) {
         d.pending ? h('div.small.mt8', '교환 신청 중 ' + fmtP(d.pending) + ' · 사용 가능 ' + fmtP(d.available)) : null));
       if (d.resetNotice) body.appendChild(h('div.banner.mt16', h('span.grow', TX('reset.banner'))));
       var area = h('div.mt16');
-      body.appendChild(h('div.mt16', seg([['shop', '교환하기'], ['history', '받은 내역'], ['how', '얻는 방법']], tab, function (v) { tab = v; history.replaceState(null, '', '#/points?tab=' + v); drawTab(); })));
+      body.appendChild(h('div.mt16', seg([['shop', '상점'], ['plate', '명찰'], ['history', '받은 내역'], ['how', '얻는 방법']], tab, function (v) { tab = v; history.replaceState(null, '', '#/points?tab=' + v); drawTab(); })));
       body.appendChild(area);
       function drawTab() {
         clear(area);
+        if ((tab === 'shop' || tab === 'plate') && !d.shopOpen) { area.appendChild(h('div.card', emptyState('지금은 상점이 닫혀 있어요. 선생님이 열면 다시 살 수 있어요.'))); if (tab === 'plate' && d.plates.some(function (x) { return x.owned; })) drawPlates(true); return; }
+        if (tab === 'plate') { drawPlates(false); return; }
         if (tab === 'shop') {
           if (d.requests.length) {
             var rq = h('div.card.list');
@@ -4114,7 +4283,7 @@ route('/points', function (app, p, q) {
               if (editBlock()) return;
               dialog({ message: t('C-03', { '품목': w.name, '가격': comma(w.cost) }), buttons: [{ label: '취소', value: false }, { label: '신청하기', kind: 'primary', value: true }] }).then(function (ok) { if (ok) api('points.redeem', { rewardId: w.rewardId }).then(function () { toast(t('P-01')); draw(); }).catch(errToast); });
             });
-            list.appendChild(h('div.listrow', h('span.game-ico', { style: 'width:44px;height:44px' }, firstChar(w.name)), h('div.grow', h('div', { style: 'font-weight:600' }, w.name), h('div.small' + (lack && !w.requested && !sold ? '.accent-text' : '.muted'), desc || ''), w.remaining !== null ? h('div.small.muted', '남은 수량 ' + w.remaining + '개') : null), btn));
+            list.appendChild(h('div.listrow', h('span.game-ico.shopico', { style: 'width:44px;height:44px' }, w.icon || firstChar(w.name)), h('div.grow', h('div', { style: 'font-weight:600' }, w.name), h('div.small' + (lack && !w.requested && !sold ? '.accent-text' : '.muted'), desc || ''), w.remaining !== null ? h('div.small.muted', '남은 수량 ' + w.remaining + '개') : null), btn));
           });
           area.appendChild(list);
         } else if (tab === 'history') {
@@ -4131,6 +4300,27 @@ route('/points', function (app, p, q) {
           var tb = h('table.tbl', h('thead', h('tr', h('th', '활동'), h('th', '포인트'), h('th', '제한'))), h('tbody', rows.map(function (x) { return h('tr', h('td', x[0]), h('td', { style: 'white-space:normal' }, x[1]), h('td', { style: 'white-space:normal' }, x[2])); })));
           append(area, h('div.tablewrap', tb), h('p.small.muted', TX('points.notice')));
         }
+      }
+      function drawPlates(viewOnly) {   // 명찰: 닉네임을 꾸며요. 사면 바로 달려요 (랭킹에 보여요)
+        var nick = d.nickname || studentInfo().name || '나';
+        var wrap = h('div.card.col.gap12');
+        wrap.appendChild(h('div', h('b', '지금 내 명찰'), h('div.mt8', nickPlate(nick, d.plate))));
+        wrap.appendChild(h('p.small.muted', { style: 'margin:0' }, '명찰은 랭킹에서 내 닉네임에 보여요. 사면 바로 달리고, 산 명찰은 언제든 바꿔 달 수 있어요.'));
+        var grid = h('div.plategrid');
+        d.plates.forEach(function (x) {
+          if (viewOnly && !x.owned) return;
+          var on = d.plate === x.id, btn;
+          if (x.owned) btn = h('button.btn.sm' + (on ? '' : '.primary'), { type: 'button' }, on ? '떼기' : '달기');
+          else { btn = h('button.btn.sm.primary', { type: 'button', disabled: d.available < x.cost }, comma(x.cost) + ' P'); }
+          btn.addEventListener('click', function () {
+            if (editBlock()) return;
+            if (x.owned) { api('points.setPlate', { plateId: on ? '' : x.id }).then(function () { toast(on ? '명찰을 뗐어요.' : x.name + ' 명찰을 달았어요.'); draw(); }).catch(errToast); return; }
+            dialog({ message: x.name + ' 명찰을 ' + comma(x.cost) + ' P에 살까요? 사면 바로 달려요.', buttons: [{ label: '취소', value: false }, { label: '사기', kind: 'primary', value: true }] }).then(function (ok) { if (ok) api('points.buyPlate', { plateId: x.id }).then(function () { toast('🎉 ' + x.name + ' 명찰을 샀어요!'); draw(); }).catch(errToast); });
+          });
+          grid.appendChild(h('div.platecell' + (on ? '.on' : ''), nickPlate(nick, x.id), h('div.row.between', { style: 'width:100%' }, h('span.small', x.icon + ' ' + x.name + (x.owned ? ' · 가지고 있음' : '')), btn)));
+        });
+        if (!grid.children.length) grid.appendChild(emptyState('지금 파는 명찰이 없어요.'));
+        wrap.appendChild(grid); area.appendChild(wrap);
       }
       drawTab();
     });
@@ -4320,6 +4510,12 @@ route('/play/:gameId', function (app, prm) {
       if (r.isFirst) bd.appendChild(h('span.badge.info.recbadge', '첫 기록')); else if (r.isBest) bd.appendChild(h('span.badge.info.recbadge', '🏆 내 최고 기록 갱신!'));
       if (r.isBest || r.isFirst) setTimeout(function () { celebrate(r.isBest ? 'best' : 'first', fmtScore(r.score, type)); }, 150);
       body.appendChild(bd);
+      if (r.tier && featureOn('tier')) {   // 티어
+        var tr = r.tier, tb = h('div.tierres' + (tr.up ? '.up' : ''), tr.up ? h('b', '티어 올라감! ') : h('span.small.muted', '이 게임 내 티어 '), tierBadge(tr.tier, true),
+          tr.next ? h('div.small.muted', { style: 'width:100%' }, '다음 티어: ' + tr.next + (tr.tier === 5 ? ' (지금 ' + tr.masterCount + '판)' : '')) : h('div.small', { style: 'width:100%' }, '최고 티어예요!'));
+        body.appendChild(tb);
+        if (tr.up && tr.tier >= 3) setTimeout(function () { toast(TIERS[tr.tier][2] + ' ' + TIERS[tr.tier][1] + ' 달성!'); }, 1200);
+      }
       var pts = r.points, lines = [];
       if (pts.play) lines.push('참여 포인트 +' + pts.play + ' P');
       if (pts.best) lines.push('최고 기록 갱신 +' + pts.best + ' P');
@@ -5548,9 +5744,10 @@ route('/admin/points', function (app, p, q) {
         var rw = d.rewards;
         body.appendChild(h('div.row', h('div.grow'), h('button.btn.primary', { type: 'button', onclick: function () { rewardForm(null); } }, icon('plus', 18), '품목 추가')));
         if (!rw.length) body.appendChild(h('div.card.mt12', emptyState('아직 품목이 없어요.')));
-        else body.appendChild(h('div.mt12', tbl(['이름', ['가격', 'num'], '남은 수량', '보이기', '', ''], rw.map(function (w, i) {
-          return h('tr', h('td', w.name), h('td.num', fmtP(w.cost)), h('td', w.stock === null ? '무제한' : w.stock + '개'), h('td', w.visible ? '보임' : '숨김'), h('td', h('div.row', h('button.iconbtn', { type: 'button', 'aria-label': '위로', disabled: i === 0, onclick: function () { move(rw, i, -1); api('admin.rewards.reorder', { rewardIds: rw.map(function (x) { return x.rewardId; }) }).then(draw).catch(errToast); } }, icon('up', 18)), h('button.iconbtn', { type: 'button', 'aria-label': '아래로', disabled: i === rw.length - 1, onclick: function () { move(rw, i, 1); api('admin.rewards.reorder', { rewardIds: rw.map(function (x) { return x.rewardId; }) }).then(draw).catch(errToast); } }, icon('down', 18)))), h('td', h('button.btn.sm', { type: 'button', onclick: function () { rewardForm(w); } }, '편집')));
+        else body.appendChild(h('div.mt12', tbl(['품목', ['가격', 'num'], '재고', '신청 대기', '더 신청 가능', '보이기', '', ''], rw.map(function (w, i) {
+          return h('tr', h('td', (w.icon ? w.icon + ' ' : '') + w.name), h('td.num', fmtP(w.cost)), h('td', w.stock === null ? '무제한' : w.stock + '개'), h('td', w.pending ? w.pending + '건' : '—'), h('td', w.stock === null ? '무제한' : h('b', { style: w.stock - w.pending <= 0 ? 'color:var(--c-danger)' : '' }, Math.max(0, w.stock - w.pending) + '개')), h('td', w.visible ? '보임' : '숨김'), h('td', h('div.row', h('button.iconbtn', { type: 'button', 'aria-label': '위로', disabled: i === 0, onclick: function () { move(rw, i, -1); api('admin.rewards.reorder', { rewardIds: rw.map(function (x) { return x.rewardId; }) }).then(draw).catch(errToast); } }, icon('up', 18)), h('button.iconbtn', { type: 'button', 'aria-label': '아래로', disabled: i === rw.length - 1, onclick: function () { move(rw, i, 1); api('admin.rewards.reorder', { rewardIds: rw.map(function (x) { return x.rewardId; }) }).then(draw).catch(errToast); } }, icon('down', 18)))), h('td', h('button.btn.sm', { type: 'button', onclick: function () { rewardForm(w); } }, '편집')));
         }))));
+        body.appendChild(platesCard());
       } else if (tab === 'adjust') {
         var picked = {}, mode = 'students';
         var area = h('div');
@@ -5592,11 +5789,11 @@ route('/admin/points', function (app, p, q) {
           h('div', '포인트가 있는 학생 ' + ri.students + '명 · 합계 ' + fmtP(ri.total) + ' · 신청 중 ' + ri.pending + '건'), cf, h('div', rb)));
       }
       function rewardForm(w) {
-        var nm = field({ label: '이름 (1~20자)', max: 20, value: w ? w.name : '' }), ds = field({ label: '설명 (0~40자)', max: 40, value: w ? w.description : '' }), cs = field({ label: '가격 (1~10000)', type: 'number', value: w ? w.cost : '' }), sk = field({ label: '수량 (빈칸 = 무제한, 0~999)', type: 'number', value: w && w.stock !== null ? w.stock : '' });
+        var ic = field({ label: '아이콘 (이모지 1개, 예: 🍫)', max: 4, counter: false, value: w ? w.icon || '' : '' }), nm = field({ label: '이름 (1~20자)', max: 20, value: w ? w.name : '' }), ds = field({ label: '설명 (0~40자)', max: 40, value: w ? w.description : '' }), cs = field({ label: '가격 (1~10000)', type: 'number', value: w ? w.cost : '' }), sk = field({ label: '수량 (빈칸 = 무제한, 0~999)', type: 'number', value: w && w.stock !== null ? w.stock : '' });
         var vis = h('input', { type: 'checkbox', checked: w ? w.visible : true });
-        formDialog({ title: w ? '품목 편집' : '품목 추가', body: [nm.el, ds.el, h('div.formgrid', cs.el, sk.el), h('label.check', vis, '학생에게 보이기')],
+        formDialog({ title: w ? '품목 편집' : '품목 추가', body: [h('div.formgrid', ic.el, nm.el), ds.el, h('div.formgrid', cs.el, sk.el), h('div.help', '재고는 선생님이 [완료]를 누를 때 1개씩 줄어요. 신청 대기 중인 것까지 빼고 더 신청할 수 있는 수가 학생에게 보여요.'), h('label.check', vis, '학생에게 보이기')],
           extra: w ? [{ label: '삭제', kind: 'danger-outline', onClick: function (dl) { api('admin.rewards.delete', { rewardId: w.rewardId }).then(function () { dl.close(); toast('품목을 삭제했어요.'); draw(); }).catch(errToast); return { then: 1 }; } }] : [],
-          onSave: function () { return api('admin.rewards.save', { reward: { rewardId: w ? w.rewardId : null, name: nm.value, description: ds.value, cost: cs.value, stock: sk.value, visible: vis.checked } }).then(function () { toast(t('AD-90')); draw(); }); }, onError: function (e) { fieldErr({ name: nm, cost: cs }, e); } });
+          onSave: function () { return api('admin.rewards.save', { reward: { rewardId: w ? w.rewardId : null, icon: ic.value, name: nm.value, description: ds.value, cost: cs.value, stock: sk.value, visible: vis.checked } }).then(function () { toast(t('AD-90')); draw(); }); }, onError: function (e) { fieldErr({ name: nm, cost: cs }, e); } });
       }
     });
   }
@@ -5604,6 +5801,56 @@ route('/admin/points', function (app, p, q) {
 }, { kind: 'admin' });
 
 /* ---------- A-11 설정 ---------- */
+/* 명찰 가격 (0 = 팔지 않음) */
+function platesCard() {
+  var pr = platePricesOf(setting('shop.plates', '')), F = {};
+  var grid = h('div.plategrid');
+  PLATES.forEach(function (x) { F[x[0]] = field({ label: x[2] + ' ' + x[1] + ' 가격 (0 = 안 팔기)', type: 'number', value: pr[x[0]], min: 0 }); grid.appendChild(h('div.platecell', nickPlate('닉네임 예시', x[0]), F[x[0]].el)); });
+  var sb = h('button.btn.primary', { type: 'button' }, '명찰 가격 저장');
+  sb.addEventListener('click', function () { var o = {}; Object.keys(F).forEach(function (k) { o[k] = F[k].value || 0; }); var done = busy(sb); api('admin.plates.save', { prices: o }).then(function (r) { done(); state.pub.settings['shop.plates'] = JSON.stringify(r.prices); toast('명찰 가격을 저장했어요.'); }).catch(function (e) { done(); errToast(e); }); });
+  return h('div.card.col.gap12.mt16', h('h2.h2', '🏷️ 명찰'), h('p.small.muted', { style: 'margin:0' }, '학생이 포인트로 사면 바로 달려요(선생님 처리 필요 없음). 랭킹에서 닉네임이 명찰 모양으로 보여요. 산 명찰은 가격을 0으로 바꿔도 계속 가지고 있어요.'), grid, h('div', sb));
+}
+/* 학생 기능 열고 닫기: 상점 · 티어 · 모험 */
+function featuresCard() {
+  var card = h('div.card.col.gap12'), cur = { shop: featureOn('shop'), tier: featureOn('tier') };
+  card.appendChild(h('h2.h2', '학생 기능 열고 닫기'));
+  card.appendChild(h('p.small.muted', { style: 'margin:0' }, '닫으면 학생 화면에서 바로 사라져요. 지금까지의 기록(포인트·티어·명찰)은 그대로 남아요.'));
+  [['shop', '🛍️ 포인트 상점', '간식 교환 신청과 명찰 구매. 닫으면 새로 살 수 없어요 (이미 산 명찰은 계속 보여요).'], ['tier', '🏅 티어', '게임마다 브론즈~마스터 배지. 닫아도 기록은 계속 쌓여요.']].forEach(function (f) {
+    var lab = h('span.small', cur[f[0]] ? '열림' : '닫힘');
+    var swEl = sw(cur[f[0]], function (v, inp) {
+      inp.disabled = true; var o = {}; o[f[0]] = v;
+      api('admin.features.save', o).then(function (r) { cur = r; lab.textContent = r[f[0]] ? '열림' : '닫힘'; state.pub.settings['feature.' + f[0]] = r[f[0]] ? 'TRUE' : 'FALSE'; toast(f[1].slice(3) + (v ? '을(를) 열었어요.' : '을(를) 닫았어요.')); })
+        .catch(function (e) { inp.checked = !v; errToast(e); }).then(function () { inp.disabled = false; });
+    }, f[1]);
+    card.appendChild(h('div.row.between.wrap', { style: 'gap:10px;padding:6px 0;border-top:1px solid var(--c-border)' }, h('div', h('b', f[1]), h('div.small.muted', f[2])), h('div.row', { style: 'gap:6px' }, lab, swEl)));
+  });
+  card.appendChild(advLockCard());
+  return card;
+}
+/* 티어 기준 · 다시 계산 · 분포 */
+function tierCard() {
+  var c = tierCfgOf(setting('tier.cfg', ''));
+  var F = {}; [['s', '실버: 하 난이도 %'], ['g', '골드: 중 난이도 %'], ['p', '플래티넘: 상 난이도 %'], ['d', '다이아: 상 난이도 %'], ['m', '마스터: 상 난이도 %'], ['mn', '마스터: 몇 판']].forEach(function (x) { F[x[0]] = field({ label: x[1], type: 'number', value: c[x[0]], min: 1 }); });
+  var sb = h('button.btn.primary', { type: 'button' }, '기준 저장'), rb = h('button.btn', { type: 'button' }, '지금까지 기록으로 다시 계산'), db = h('button.btn', { type: 'button' }, '티어 분포 보기');
+  sb.addEventListener('click', function () {
+    var cfg = {}; Object.keys(F).forEach(function (k) { F[k].error(''); cfg[k] = F[k].value; }); var done = busy(sb);
+    api('admin.tiers.saveCfg', { cfg: cfg }).then(function (r) { done(); state.pub.settings['tier.cfg'] = JSON.stringify(r.cfg); toast('티어 기준을 저장했어요. 이미 받은 티어에도 적용하려면 [다시 계산]을 눌러요.'); }).catch(function (e) { done(); if (e.details && F[e.details.field]) F[e.details.field].error(e.message); else errToast(e); });
+  });
+  rb.addEventListener('click', function () {
+    confirmBox('지금 기준으로 모든 학생의 티어를 처음부터 다시 매길까요? (기준을 올렸다면 티어가 내려갈 수 있어요)', '다시 계산', 'primary').then(function (ok) {
+      if (!ok) return; var done = busy(rb, '계산 중…'); api('admin.tiers.recalc').then(function (r) { done(); toast('다시 계산했어요 (' + r.rows + '개 기록).'); }).catch(function (e) { done(); errToast(e); });
+    });
+  });
+  db.addEventListener('click', function () {
+    var done = busy(db); api('admin.tiers.stats').then(function (d) {
+      done();
+      var body = d.rows.length ? h('div.tablewrap', tbl(['학년', '게임'].concat(TIERS.slice(1).map(function (t) { return [t[2] + ' ' + t[1], 'num']; })), d.rows.map(function (r) { return h('tr', h('td', gradeName(r.gradeCode)), h('td', r.name), r.counts.slice(1).map(function (n) { return h('td.num', n || '·'); })); }))) : emptyState('아직 티어 기록이 없어요.');
+      dialog({ title: '게임별 티어 분포 (재학생)', body: h('div.col.gap8', h('p.small.muted', { style: 'margin:0' }, '다이아·마스터가 너무 많으면 기준을 올리고 [다시 계산]을 눌러요.'), body), buttons: [{ label: '닫기', value: null }], wide: true });
+    }).catch(function (e) { done(); errToast(e); });
+  });
+  return h('div.card.col.gap12.mt16', h('h2.h2', '🏅 티어 기준'), h('p.small.muted', { style: 'margin:0' }, '절대평가예요. 게임 점수를 그 난이도 만점과 비교해요. 브론즈는 아무 난이도나 1판 끝까지예요. 티어는 내려가지 않아요.'),
+    h('div.formgrid', Object.keys(F).map(function (k) { return F[k].el; })), h('div.row.wrap', { style: 'gap:8px' }, sb, rb, db));
+}
 route('/admin/settings', function (app) {
   var main = adminShell(app, 'settings');
   aHead(main, '설정', '사이트 설정, 관리자 비밀번호, 데이터 내려받기');
@@ -5657,7 +5904,7 @@ route('/admin/settings', function (app) {
     var conn = h('span.muted');
     var cb = h('button.btn', { type: 'button' }, '연결 확인');
     cb.addEventListener('click', function () { var t0 = Date.now(); var done = busy(cb, '확인 중…'); api('system.ping', {}, { raw: true }).then(function (r) { done(); conn.textContent = '연결됐어요 (' + (Date.now() - t0) + 'ms) · 서버 버전 ' + r.version; }).catch(function () { done(); conn.textContent = TEXT['E-NET']; }); });
-    append(body, siteCard,
+    append(body, featuresCard(), tierCard(), siteCard,
       h('div.card.col.gap16.mt16', h('h2.h2', '관리자'), h('div.formgrid', c1.el, h('div'), c2.el, c3.el), h('div', pb)),
       h('div.card.col.gap12.mt16', h('h2.h2', '데이터'), h('p.muted', { style: 'margin:0' }, '구글 스프레드시트 자체도 자동 저장되지만, 학기마다 한 번씩 내려받아 두세요. 이 파일과 스프레드시트에는 학생 이름과 학번이 들어 있으니 다른 사람과 공유하지 마세요.'), h('div.row.wrap', dl, rc), h('p.small.muted', { style: 'margin:0' }, '잔액 다시 계산: 서버 오류로 포인트 내역과 잔액이 어긋났을 때 내역 기준으로 맞춰요.')),
       h('div.card.col.gap12.mt16', h('h2.h2', '연결 상태'), h('div', '서버 주소: ' + (DEMO ? '(시연 모드)' : CONFIG.API_URL.slice(0, 40)) + ' · 화면 버전 ' + CONFIG.APP_VERSION), h('div.row.wrap', cb, conn)),
