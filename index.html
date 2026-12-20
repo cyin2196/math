@@ -487,7 +487,7 @@ tr.chg td{background:#FEFCE8}
 .iconpick{width:46px;height:46px;border-radius:10px;border:1px solid var(--c-border);background:#fff;font-size:24px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .iconpick:hover{border-color:var(--c-primary);background:#EEF2FF}
 .iconpick.noico{font-size:18px;color:var(--c-text-2);border-style:dashed}
-.iconpop{position:fixed;z-index:2000;width:340px;max-height:380px;overflow:auto;background:#fff;border:1px solid var(--c-border);border-radius:14px;box-shadow:0 16px 40px rgba(15,23,42,.18);padding:10px 12px}
+.iconpop{position:fixed;z-index:2000;width:340px;max-height:min(380px,70vh);overflow-y:auto;overscroll-behavior:contain;background:#fff;border:1px solid var(--c-border);border-radius:14px;box-shadow:0 16px 40px rgba(15,23,42,.18);padding:10px 12px}
 .iconpop-h{font-size:12px;font-weight:700;color:var(--c-text-2);margin:6px 2px 4px}
 .iconpop-g{display:grid;grid-template-columns:repeat(8,1fr);gap:2px}
 .iconpop-g button{height:36px;font-size:22px;border:0;background:transparent;border-radius:8px;cursor:pointer}
@@ -3740,10 +3740,11 @@ function iconPicker(value, onPick) {
     var r = btn.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
     var x = Math.min(r.left, window.innerWidth - pw - 8), y = r.bottom + 6; if (y + ph > window.innerHeight - 8) y = Math.max(8, r.top - ph - 6);
     pop.style.left = Math.max(8, x) + 'px'; pop.style.top = y + 'px';
-    var close = function () { pop.remove(); document.removeEventListener('mousedown', outside, true); window.removeEventListener('scroll', close, true); document.removeEventListener('keydown', esc); };
+    var onScroll = function (e) { if (pop.contains(e.target)) return; close(); };   // 그림판 안을 스크롤할 때는 닫지 않아요
+    var close = function () { pop.remove(); document.removeEventListener('mousedown', outside, true); window.removeEventListener('scroll', onScroll, true); document.removeEventListener('keydown', esc); };
     var outside = function (e) { if (!pop.contains(e.target) && e.target !== btn) close(); };
     var esc = function (e) { if (e.key === 'Escape') close(); };
-    setTimeout(function () { document.addEventListener('mousedown', outside, true); window.addEventListener('scroll', close, true); document.addEventListener('keydown', esc); }, 0);
+    setTimeout(function () { document.addEventListener('mousedown', outside, true); window.addEventListener('scroll', onScroll, true); document.addEventListener('keydown', esc); }, 0);
   });
   return btn;
 }
@@ -5004,10 +5005,13 @@ route('/admin/students', function (app) {
       if (!d.students.length) { tableBox.appendChild(h('div.card', emptyState('아직 학생이 없어요. [학생 추가] 또는 [명단 붙여넣기]로 시작하세요.'))); return; }
       if (!list.length) { tableBox.appendChild(h('div.card', emptyState('조건에 맞는 학생이 없어요.'))); return; }
       var all = h('input', { type: 'checkbox', 'aria-label': '모두 선택' });
-      all.addEventListener('change', function () { list.slice(0, shown).forEach(function (s) { checked[s.studentId] = all.checked; }); draw(); });
+      // 모두 선택 상자는 지금 보이는 학생이 다 체크됐는지에 맞춰 켜지고 꺼져요 (다시 누르면 모두 해제)
+      var vis = list.slice(0, shown), nOn = vis.filter(function (s) { return checked[s.studentId]; }).length;
+      all.checked = vis.length > 0 && nOn === vis.length; all.indeterminate = nOn > 0 && nOn < vis.length;
+      all.addEventListener('change', function () { var on = all.checked; vis.forEach(function (s) { checked[s.studentId] = on; }); draw(); });
       var rows = list.slice(0, shown).map(function (s) {
         var cb = h('input', { type: 'checkbox', checked: !!checked[s.studentId], 'aria-label': s.name + ' 선택' });
-        cb.addEventListener('click', function (e) { e.stopPropagation(); }); cb.addEventListener('change', function () { checked[s.studentId] = cb.checked; tr.classList.toggle('picked', cb.checked); });
+        cb.addEventListener('click', function (e) { e.stopPropagation(); }); cb.addEventListener('change', function () { checked[s.studentId] = cb.checked; tr.classList.toggle('picked', cb.checked); var n2 = vis.filter(function (x) { return checked[x.studentId]; }).length; all.checked = n2 === vis.length; all.indeterminate = n2 > 0 && n2 < vis.length; });
         // 체크 칸 전체(넓게)를 눌러도 체크만 바뀌고, 학생 정보로 들어가지 않아요
         var cbTd = h('td.cbcell', { onclick: function (e) { e.stopPropagation(); if (e.target !== cb) { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } } }, cb);
         var nb = s.nicknameStatus === 'new' ? h('span.badge.accent', '확인 전') : s.nicknameStatus === 'blocked' ? h('span.badge.err', '변경 필요') : null;
@@ -6075,9 +6079,14 @@ route('/admin/tasks', function (app, p, q) {
         clear(tableBox);
         var rows = d.rows.filter(function (r) { return !cls || r.classCode === cls; });
         if (!rows.length) { tableBox.appendChild(h('div.card', emptyState('대상 학생이 없어요.'))); return; }
-        tableBox.appendChild(tbl(['', '번호', '이름', '상태', '제출 시각', '소감', '도장', '', ''], rows.map(function (r) {
+        // 모두 선택 / 모두 해제 (제출한 학생만)
+        var subm = rows.filter(function (r) { return r.status !== 'none'; }), allCb = h('input', { type: 'checkbox', 'aria-label': '모두 선택', disabled: !subm.length });
+        var syncAll = function () { var n = subm.filter(function (r) { return checked[r.studentId]; }).length; allCb.checked = subm.length > 0 && n === subm.length; allCb.indeterminate = n > 0 && n < subm.length; };
+        allCb.addEventListener('change', function () { var on = allCb.checked; subm.forEach(function (r) { checked[r.studentId] = on; }); drawT(); });
+        syncAll();
+        tableBox.appendChild(tbl([allCb, '번호', '이름', '상태', '제출 시각', '소감', '도장', '', ''], rows.map(function (r) {
           var cb = r.status !== 'none' ? h('input', { type: 'checkbox', checked: !!checked[r.studentId], 'aria-label': r.name + ' 선택' }) : '';
-          if (cb) cb.addEventListener('change', function () { checked[r.studentId] = cb.checked; });
+          if (cb) cb.addEventListener('change', function () { checked[r.studentId] = cb.checked; syncAll(); });
           return h('tr', h('td', cb), h('td', targetLabel('class', r.classCode) + ' ' + r.number), h('td', r.name), h('td', r.status === 'done' ? h('span.badge.ok', '완료') : r.status === 'late' ? h('span.badge.accent', '늦음') : h('span.badge', '미완료')), h('td', r.submittedAt ? fmtTime(r.submittedAt) : '—'), h('td', { style: 'white-space:normal;max-width:240px' }, r.memo || ''), h('td', r.stamp ? r.stamp + (r.comment ? ' · ' + r.comment : '') : ''),
             h('td', r.status !== 'none' ? h('button.btn.sm', { type: 'button', onclick: function () { stampDialog([r.studentId]); } }, '도장 찍기') : ''),
             h('td', r.status !== 'none' ? h('button.btn.sm.danger-outline', { type: 'button', onclick: function () { dialog({ message: t('C-A6', { '이름': r.name, n: r.points }), buttons: [{ label: '아니요', value: false }, { label: '제출 취소', kind: 'danger', value: true }] }).then(function (ok) { if (ok) api('admin.submissions.cancel', { assignmentId: x.assignmentId, studentId: r.studentId }).then(function () { toast('제출을 취소했어요.'); assignDetail(a); }).catch(errToast); }); } }, '제출 취소') : ''));
