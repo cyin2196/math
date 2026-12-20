@@ -394,8 +394,9 @@ a.rhead:hover b{color:var(--c-primary)}
 .lesson-wip{background:var(--c-muted)}
 .advlock{margin:0 0 12px}
 .advview .advlock{margin:8px 12px;padding:10px 14px}
-.advlocked{display:flex;flex-direction:column;align-items:center;gap:8px;padding:60px 20px;text-align:center}
-.advlocked b{font-size:20px}
+.advlocked{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:60px 20px;text-align:center;width:100%;min-height:100%;color:#E2E8F0}
+.advlocked .muted{color:#CBD5E1}
+.advlocked b{font-size:20px;color:#fff}
 
 /* ===== 티어 배지 ===== */
 .tier{display:inline-flex;align-items:center;gap:3px;border-radius:999px;padding:1px 8px 1px 5px;font-size:12px;font-weight:800;white-space:nowrap;border:1.5px solid transparent;line-height:1.5}
@@ -430,6 +431,26 @@ a.rhead:hover b{color:var(--c-primary)}
 .platecell .plate{font-size:17px}
 .shopico{font-size:24px}
 @media (prefers-reduced-motion:reduce){.plate,.tier{animation:none!important}}
+/* 교환 품목 표 (바로 고치기) */
+.rwcard{padding:8px 4px}
+.rwtbl th,.rwtbl td{padding:8px 10px;vertical-align:middle}
+.rwtbl td{white-space:nowrap}
+.rwin{min-height:36px;padding:4px 8px;font-size:14px;border-color:transparent;background:transparent;transition:border-color .15s,background .3s}
+.rwin:hover{border-color:var(--c-border)}
+.rwin:focus{border-color:var(--c-primary);background:#fff}
+.rwin.icon{width:52px;text-align:center;font-size:20px}
+.rwin.name{width:180px;font-weight:700}
+.rwin.description{width:220px;font-size:12px;color:var(--c-text-2);min-height:30px}
+.rwin.cost,.rwin.stock{width:84px;text-align:right}
+.rwin.saving{background:#FEF9C3}
+.rwin.saved{background:#DCFCE7}
+.lockbar{display:flex;gap:10px;align-items:center;padding:10px 14px;margin:0 0 12px;border-radius:12px;background:#EEF2FF;border:1px solid #C7D2FE;color:#3730A3}
+.rwtbl .switch{display:inline-block;vertical-align:middle}
+.rwtbl th,.rwtbl td{width:1%}
+.rwtbl th:last-child,.rwtbl td:last-child{width:auto;text-align:right;padding-right:14px}
+.rwtbl th:nth-child(n+7),.rwtbl td:nth-child(n+7){text-align:center}
+.rwtbl td:nth-child(8) .row{justify-content:center}
+.rwtbl th:nth-child(1),.rwtbl td:nth-child(1){padding-left:12px}
 
 </style>
 </head>
@@ -533,6 +554,8 @@ var DEFAULT_MENUS = [
 var DEFAULT_SETTINGS = [
   ['currentYear', '', true],
   ['adv.lock', '', true],
+  ['lock.exam', '', true],   // 시험 기간 모드: {"on":true,"until":"2026-12-24"} → 게임·모험 잠금 (수업 자료는 열려요)
+  ['lock.night', '', true],  // 밤 시간 잠금: {"on":true,"from":"22:00","to":"07:00"}
   ['feature.shop', 'TRUE', true],    // 포인트 상점 열기 (FALSE면 닫힘: 신청·명찰 구매가 막혀요)
   ['feature.tier', 'TRUE', true],    // 티어 보이기
   ['tier.cfg', '{"s":80,"g":80,"p":80,"d":92,"m":95,"mn":3}', true],   // 티어 기준 (%) · mn = 마스터에 필요한 판 수
@@ -1033,7 +1056,7 @@ function createCore(A) {
   function seasonReward(rank) { if (rank === 1) return SN('season.rank1'); if (rank === 2) return SN('season.rank2'); if (rank === 3) return SN('season.rank3'); if (rank <= 10) return SN('season.rank4to10'); return 0; }
   function seasonGamesFor(seasonId, gradeCode) { return all('SeasonGames').filter(function (r) { return r.seasonId === seasonId && r.gradeCode === gradeCode; }).map(function (r) { return r.gameId; }); }
   function myRank(st, gameId, periodType, periodId) {
-    var l = rankList(gameId, periodType, periodId, gcode(st), null, true), r = null;
+    var l = hideBad(rankList(gameId, periodType, periodId, gcode(st), null, true)), r = null;
     l.forEach(function (x) { if (x.studentId === st.studentId) r = x.rank; });
     return r;
   }
@@ -1328,7 +1351,7 @@ function createCore(A) {
     var sums = st.studentId === 'PREVIEW' ? { play: 0 } : todayPointSums(st.studentId, C.today);
     var out = { grades: grades, todayRemaining: Math.max(0, SN('points.dailyPlayCap') - sums.play), pointsPerPlay: SN('points.play'), dailyCap: SN('points.dailyPlayCap'), myGrade: my, seasonMonth: sid ? +sid.slice(5, 7) : null };
     var myTiers = st.studentId === 'PREVIEW' ? {} : tiersOf(st.studentId);
-    out.tierCfg = tierCfg(); out.myTierAvg = tierAvg(st, myTiers);
+    out.tierCfg = tierCfg(); out.myTierAvg = tierAvg(st, myTiers); out.lock = st.studentId === 'PREVIEW' ? null : playLock();
     if (p.gradeCode) {
       var gs = null; grades.forEach(function (x) { if (x.code === p.gradeCode) gs = x; });
       if (!gs) fail('NOT_FOUND', msg('GM-02'));
@@ -1349,12 +1372,30 @@ function createCore(A) {
   });
 
   /* ----- 몬스터 사냥 모험: 진행 상황 저장 ----- */
+  /* 시험 기간 모드 · 밤 시간 잠금: 게임 시작과 모험을 막아요 (수업 자료·랭킹·포인트는 그대로) */
+  function playLock() {
+    var ex = jparse(SV('lock.exam'), {}) || {}, nt = jparse(SV('lock.night'), {}) || {};
+    if (ex.on && (!ex.until || C.today <= S(ex.until))) return { kind: 'exam', until: S(ex.until), message: '시험 기간이라 게임과 모험이 잠겨 있어요' + (ex.until ? ' (' + (+S(ex.until).slice(5, 7)) + '월 ' + (+S(ex.until).slice(8)) + '일까지)' : '') + '. 수업 자료는 볼 수 있어요.' };
+    if (nt.on && /^\d\d:\d\d$/.test(S(nt.from)) && /^\d\d:\d\d$/.test(S(nt.to))) {
+      var k = kp(C.now), now = pad(k.hh) + ':' + pad(k.mi), f = S(nt.from), t = S(nt.to);
+      var inside = f < t ? (now >= f && now < t) : (now >= f || now < t);   // 자정을 넘는 시간도 돼요 (22:00~07:00)
+      if (inside) return { kind: 'night', from: f, to: t, message: '밤 ' + f + '부터 아침 ' + t + '까지는 게임과 모험을 쉬어요. 푹 자고 내일 만나요!' };
+    }
+    return null;
+  }
+  def('admin.locks.save', 'admin', true, function (p) {
+    var o = {};
+    if (p.exam) { var u = S(p.exam.until); if (u && !/^\d{4}-\d{2}-\d{2}$/.test(u)) fail('INVALID_INPUT', '날짜가 올바르지 않아요.'); o['lock.exam'] = JSON.stringify({ on: !!p.exam.on, until: u }); }
+    if (p.night) { var f = S(p.night.from), t = S(p.night.to); if (!/^\d\d:\d\d$/.test(f) || !/^\d\d:\d\d$/.test(t) || f === t) fail('INVALID_INPUT', '시간이 올바르지 않아요.'); o['lock.night'] = JSON.stringify({ on: !!p.night.on, from: f, to: t }); }
+    Object.keys(o).forEach(function (k) { setSetting(k, o[k]); }); bumpPublic(); audit('locks.save', '', undefined, o);
+    return { exam: jparse(SV('lock.exam'), {}), night: jparse(SV('lock.night'), {}), now: playLock() };
+  });
   function advLocked(st) {   // 선생님이 모험을 잠갔는지 (미리보기는 늘 열려요)
     if (!st || st.studentId === 'PREVIEW') return false;
     var v = S(SV('adv.lock')); if (!v) return false;
     return v === 'all' || v.split(',').indexOf(gcode(st)) >= 0;
   }
-  def('adv.check', 'student', false, function () { return { locked: advLocked(C.student) }; });   // 모험 중 30초마다: 선생님이 잠갔는지
+  def('adv.check', 'student', false, function () { var lk = C.student.studentId === 'PREVIEW' ? null : playLock(); return { locked: advLocked(C.student) || !!lk, message: lk ? lk.message : '' }; });   // 모험 중 30초마다: 선생님이 잠갔는지
   def('admin.adv.lock', 'admin', true, function (p) {
     var v = S(p.value);
     if (v !== '' && v !== 'all' && !v.split(',').every(function (g) { return GRADES.indexOf(g) >= 0; })) fail('VALIDATION', '값이 올바르지 않아요.');
@@ -1364,6 +1405,7 @@ function createCore(A) {
   def('adv.load', 'student', false, function () {
     var st = C.student, save = null, units = {};
     if (advLocked(st)) fail('ADV_LOCKED', '지금은 선생님이 모험을 잠가 두었어요.');
+    var lk2 = st.studentId === 'PREVIEW' ? null : playLock(); if (lk2) fail('ADV_LOCKED', lk2.message);
     if (st.studentId !== 'PREVIEW') all('Adventure').forEach(function (r) { if (r.studentId === st.studentId) save = jparse(r.data, null); });
     var us = all('Units').filter(function (u) { return B(u.visible); });
     us.sort(function (a, b) { return N(a.order) - N(b.order); });
@@ -1502,6 +1544,7 @@ function createCore(A) {
     if (s === 'hidden') fail('NOT_FOUND', msg('GM-02'));
     if (s === 'locked') fail('FORBIDDEN', msg('GM-03'));
     if (s === 'preparing') fail('CONFLICT', msg('GM-04'));
+    var lk = st.studentId === 'PREVIEW' ? null : playLock(); if (lk) fail('PLAY_LOCKED', lk.message);
     var playId = 'P-' + C.today.replace(/-/g, '') + '-' + A.random(8); // 설정 시트를 매번 고치지 않도록 순번 대신 무작위
     insert('Plays', { playId: playId, studentId: st.studentId, gameId: game.gameId, year: '', gradeCodeAtPlay: gcode(st), classAtPlay: st.class, seasonId: '', startedAt: C.nowIso, endedAt: '', receivedAt: '', durationSec: '', score: '', wrongCount: '', correctCount: '', totalCount: '', status: 'started', invalidReason: '', deviceId: C.deviceId, pointsGiven: 0, playDate: '', response: '' });
     recordDevice(st);
@@ -1601,6 +1644,12 @@ function createCore(A) {
   });
 
   /* ----- 학생: 랭킹 ----- */
+  /* 선생님이 닉네임 변경을 요구한 학생(변경 필요)은 학생용 랭킹에서 빼고 순위를 다시 매겨요 */
+  function hideBad(list) {
+    var out = list.filter(function (r) { return !(r.student && r.student.nicknameStatus === 'blocked'); });
+    out.forEach(function (r, i) { r.rank = i + 1; });
+    return out;
+  }
   function rankableGames(st) {
     var units = unitsMap(), allow = allowedUpper(st), list = [];
     all('Games').forEach(function (g) { if (g.status === 'public' && B(g.rankingEnabled) && gameState(st, g, units, allow) === 'ok') list.push({ gameId: g.gameId, name: g.name, gradeCode: g.gradeCode, unitOrder: unitOrderOf(g), scoreType: g.scoreType }); });
@@ -1613,7 +1662,7 @@ function createCore(A) {
     var gg = grades.indexOf(S(p.gameGrade)) >= 0 ? S(p.gameGrade) : (grades.indexOf(my) >= 0 ? my : grades[grades.length - 1] || my);
     var classNum = p.scope === 'class' && st.studentId !== 'PREVIEW' ? st.class : null, season = sid ? seasonGamesFor(sid, my) : [];
     var boards = games.filter(function (g) { return g.gradeCode === gg; }).map(function (g) {
-      var isS = season.indexOf(g.gameId) >= 0, list = rankList(g.gameId, isS ? 'season' : 'year', isS ? sid : yr, my, classNum, true), me = null;
+      var isS = season.indexOf(g.gameId) >= 0, list = hideBad(rankList(g.gameId, isS ? 'season' : 'year', isS ? sid : yr, my, classNum, true)), me = null;
       var rows = list.map(function (r) { var isMe = r.studentId === st.studentId; if (isMe) me = { rank: r.rank, score: r.score }; return { rank: r.rank, nickname: nickDisplay(r.student), plate: plateOf(r.student), score: r.score, isMe: isMe }; });
       return { gameId: g.gameId, name: g.name, unitOrder: g.unitOrder, scoreType: g.scoreType, season: isS, periodId: isS ? sid : yr, rows: rows.slice(0, 10), me: me, total: rows.length };
     });
@@ -1632,7 +1681,7 @@ function createCore(A) {
     var periodId = trim(p.periodId) || (period === 'season' ? sid : String(acadYear(C.today)));
     var isCurrent = period === 'season' ? periodId === sid : periodId === String(acadYear(C.today));
     var grade = my, classNum = p.scope === 'class' ? st.class : null;   // 학생은 자기 학년 순위만 봐요
-    var list = rankList(gameId, period, periodId, grade, classNum, isCurrent);
+    var list = hideBad(rankList(gameId, period, periodId, grade, classNum, isCurrent));
     var approved = {};
     if (period === 'season' && !isCurrent) all('SeasonResults').forEach(function (r) { if (r.seasonId === periodId && r.gameId === gameId && r.gradeCode === grade && r.status === 'approved') approved[r.studentId] = N(r.points); });
     var me = null;
@@ -1663,7 +1712,7 @@ function createCore(A) {
   }
   def('adv.ranking', 'student', false, function (p) {
     var st = C.student, my = gcode(st), classNum = p.scope === 'class' && st.studentId !== 'PREVIEW' ? st.class : null;
-    var list = advRank(my, classNum), me = null;
+    var list = hideBad(advRank(my, classNum)), me = null;
     var rows = list.map(function (r) { var isMe = r.studentId === st.studentId; if (isMe) me = { rank: r.rank, lv: r.lv, job: r.job }; return { rank: r.rank, nickname: nickDisplay(r.student), plate: plateOf(r.student), lv: r.lv, job: r.job, region: r.region, isMe: isMe }; });
     return { gradeCode: my, scope: classNum ? 'class' : 'grade', rows: rows.slice(0, 50), me: me, total: rows.length };
   });
@@ -3828,6 +3877,7 @@ function renderGames(app, gradeCode) {
     var tierBtn = tierOn ? h('button.btn.sm.tierbtn', { type: 'button', onclick: function () { tierHelp(d.tierCfg); } }, '대표 티어 ', myT.tier ? tierBadge(myT.tier) : h('span.small.muted', '아직 없음'), ' ⓘ') : null;
     var head = h('div.row.between.wrap', { style: 'margin-bottom:8px' }, h('div.row', h('h1.h1', gradeName(code) + ' 게임'), mine ? h('span.badge.info', '내 학년') : null), h('div.row', { style: 'gap:8px' }, tierBtn, h('span.chip.wide-only', '오늘 +' + d.todayRemaining + 'P 남음')));
     content.appendChild(head);
+    if (d.lock) content.appendChild(h('div.lockbar', h('span', { style: 'font-size:22px' }, d.lock.kind === 'night' ? '🌙' : '📝'), h('div', h('b', d.lock.kind === 'night' ? '밤 시간 잠금 중' : '시험 기간 모드'), h('div.small', d.lock.message))));
     if (d.gradeState === 'locked') { content.appendChild(emptyState('이 학년 게임은 아직 열리지 않았어요.', h('a.btn.primary', { href: '#/games/' + d.myGrade }, '내 학년 게임 보기'))); }
     else {
       content.appendChild(h('p.muted', { style: 'margin:0 0 16px' }, TX('games.pointRule', { '1판포인트': d.pointsPerPlay, '상한': d.dailyCap })));
@@ -4724,6 +4774,7 @@ route('/admin/students', function (app) {
     var nNew = d.students.filter(function (s) { return s.status === 'active' && s.nicknameStatus === 'new'; }).length;
     aHead(body, '학생 관리', '학생 계정과 학적을 관리해요.', [
       h('button.btn', { type: 'button', onclick: function () { nicknameReview(render); } }, '닉네임 확인 ' + nNew),
+      h('button.btn', { type: 'button', onclick: function () { forceNickDialog(d, Object.keys(checked).filter(function (k) { return checked[k]; })); } }, '닉네임 바꾸게 하기'),
       h('button.btn.primary', { type: 'button', onclick: function () { addStudentDialog(d); } }, icon('plus', 18), '학생 추가'),
       h('button.btn', { type: 'button', onclick: bulkDialog }, '명단 붙여넣기'),
       h('button.btn', { type: 'button', onclick: classAccessDialog }, '학급 단위 게임 허용'),
@@ -4762,6 +4813,25 @@ route('/admin/students', function (app) {
     draw();
   }, { cache: 'students' });
 }, { kind: 'admin' });
+/* 체크한 학생들에게 닉네임 변경을 한꺼번에 요구 (바꾸기 전까지 모든 기능 잠금 · 학생 랭킹에서 빠짐) */
+function forceNickDialog(d, ids) {
+  var byId = {}; d.students.forEach(function (s) { byId[s.studentId] = s; });
+  var blocked = d.students.filter(function (s) { return s.status === 'active' && s.nicknameStatus === 'blocked'; });
+  if (!ids.length) {
+    if (!blocked.length) return toast('먼저 표에서 닉네임을 바꿔야 할 학생을 체크해 주세요.', { error: true });
+    var lst = h('div.list', { style: 'max-height:300px;overflow:auto' }, blocked.map(function (s) { return h('div.listrow', { style: 'display:flex;justify-content:space-between;gap:8px' }, h('span', s.loginId + ' ' + s.name + ' · ', h('s.muted', s.nickname || '—')), h('span.small.muted', s.nicknameBlockedReason || '')); }));
+    formDialog({ title: '닉네임 변경 기다리는 학생 ' + blocked.length + '명', body: [h('p.small.muted', '이 학생들은 새 닉네임을 정할 때까지 다른 기능을 쓸 수 없고, 학생 랭킹에도 나오지 않아요. 새로 고르려면 표에서 체크한 뒤 다시 눌러 주세요.'), lst],
+      saveLabel: '모두 풀어 주기', onSave: function () { return api('admin.nicknames.review', { studentIds: blocked.map(function (s) { return s.studentId; }), result: 'ok' }).then(function () { toast('풀어 주었어요.'); render(); }); } });
+    return;
+  }
+  var names = ids.map(function (id) { var s = byId[id]; return s ? s.name + (s.nickname ? ' (' + s.nickname + ')' : '') : id; });
+  var rs = field({ label: '사유 (학생에게 보여요)', type: 'select', options: [['부적절한 말', '부적절한 말'], ['다른 사람을 놀리는 말', '다른 사람을 놀리는 말'], ['실명·개인정보', '실명·개인정보'], ['알아보기 어려움', '알아보기 어려움'], ['기타', '기타']] });
+  formDialog({ title: '닉네임 바꾸게 하기 (' + ids.length + '명)',
+    body: [h('div.small', { style: 'max-height:120px;overflow:auto;padding:8px 10px;background:var(--c-bg-2,#F8FAFC);border-radius:8px' }, names.join(', ')), rs.el,
+      h('div.help', '적용하면 이 학생들은 새 닉네임을 정하기 전까지 게임·모험·포인트 등 모든 기능이 잠겨요. 학생 랭킹에서도 빠져요. 새 닉네임을 정하면 바로 풀려요 (지난 닉네임은 다시 못 써요).')],
+    saveLabel: '적용', extra: [{ label: '잠금 풀기', kind: 'outline', onClick: function (dl) { api('admin.nicknames.review', { studentIds: ids, result: 'ok' }).then(function () { dl.close(); toast(ids.length + '명의 닉네임 잠금을 풀었어요.'); render(); }).catch(errToast); } }],
+    onSave: function () { return api('admin.nicknames.review', { studentIds: ids, result: 'blocked', reason: rs.value }).then(function () { toast(ids.length + '명에게 닉네임 변경을 요청했어요.'); render(); }); } });
+}
 function addStudentDialog(d) {
   var id = field({ label: '학번', inputmode: 'numeric', max: 10, counter: false }), nm = field({ label: '이름', max: 20, counter: false });
   var lv = field({ label: '학교급', type: 'select', options: [['M', '중학교'], ['H', '고등학교']], value: d.defaultLevel || 'M' });
@@ -5742,11 +5812,50 @@ route('/admin/points', function (app, p, q) {
         body.appendChild(d.processed.length ? tbl(['처리 시각', '학생', '품목', ['가격', 'num'], '결과'], d.processed.map(function (r) { return h('tr', h('td', fmtTime(r.processedAt)), h('td', r.studentLabel), h('td', r.name), h('td.num', fmtP(r.cost)), h('td', { done: '완료', rejected: '거절' + (r.note ? ' · ' + r.note : ''), canceled: '취소' + (r.note ? ' · ' + r.note : '') }[r.status])); })) : h('p.muted', '처리 내역이 없어요.'));
       } else if (tab === 'rewards') {
         var rw = d.rewards;
-        body.appendChild(h('div.row', h('div.grow'), h('button.btn.primary', { type: 'button', onclick: function () { rewardForm(null); } }, icon('plus', 18), '품목 추가')));
-        if (!rw.length) body.appendChild(h('div.card.mt12', emptyState('아직 품목이 없어요.')));
-        else body.appendChild(h('div.mt12', tbl(['품목', ['가격', 'num'], '재고', '신청 대기', '더 신청 가능', '보이기', '', ''], rw.map(function (w, i) {
-          return h('tr', h('td', (w.icon ? w.icon + ' ' : '') + w.name), h('td.num', fmtP(w.cost)), h('td', w.stock === null ? '무제한' : w.stock + '개'), h('td', w.pending ? w.pending + '건' : '—'), h('td', w.stock === null ? '무제한' : h('b', { style: w.stock - w.pending <= 0 ? 'color:var(--c-danger)' : '' }, Math.max(0, w.stock - w.pending) + '개')), h('td', w.visible ? '보임' : '숨김'), h('td', h('div.row', h('button.iconbtn', { type: 'button', 'aria-label': '위로', disabled: i === 0, onclick: function () { move(rw, i, -1); api('admin.rewards.reorder', { rewardIds: rw.map(function (x) { return x.rewardId; }) }).then(draw).catch(errToast); } }, icon('up', 18)), h('button.iconbtn', { type: 'button', 'aria-label': '아래로', disabled: i === rw.length - 1, onclick: function () { move(rw, i, 1); api('admin.rewards.reorder', { rewardIds: rw.map(function (x) { return x.rewardId; }) }).then(draw).catch(errToast); } }, icon('down', 18)))), h('td', h('button.btn.sm', { type: 'button', onclick: function () { rewardForm(w); } }, '편집')));
-        }))));
+        /* 공개 중 · 비공개 · 재고 없음으로 나누고, 표에서 바로 고쳐요 (칸을 벗어나면 저장) */
+        var left = function (w) { return w.stock === null ? Infinity : w.stock - (w.pending || 0); };
+        var grp = function (w) { return !w.visible ? 'hidden' : left(w) <= 0 ? 'out' : 'on'; };
+        var cnt = { on: 0, hidden: 0, out: 0 }; rw.forEach(function (w) { cnt[grp(w)]++; });
+        var f = REWARD_FILTER;
+        body.appendChild(h('div.row.between.wrap', { style: 'gap:10px' },
+          seg([['on', '공개 중 ' + cnt.on], ['hidden', '비공개 ' + cnt.hidden], ['out', '재고 없음 ' + cnt.out]], f, function (v) { REWARD_FILTER = v; draw(); }),
+          h('button.btn.primary', { type: 'button', onclick: function () { rewardForm(null); } }, icon('plus', 18), '품목 추가')));
+        var list = rw.filter(function (w) { return grp(w) === f; });
+        var saveW = function (w, patch, el) {
+          var o = { rewardId: w.rewardId, icon: w.icon || '', name: w.name, description: w.description || '', cost: w.cost, stock: w.stock === null ? '' : w.stock, visible: w.visible };
+          Object.keys(patch).forEach(function (k) { o[k] = patch[k]; });
+          if (el) el.classList.add('saving');
+          return api('admin.rewards.save', { reward: o }).then(function () {
+            Object.keys(patch).forEach(function (k) { w[k] = k === 'stock' ? (patch[k] === '' ? null : Number(patch[k])) : k === 'cost' ? Number(patch[k]) : patch[k]; });
+            if (el) { el.classList.remove('saving'); el.classList.add('saved'); setTimeout(function () { el.classList.remove('saved'); }, 900); }
+            if (grp(w) !== f) { toast(w.name + ' → ' + { on: '공개 중', hidden: '비공개', out: '재고 없음' }[grp(w)] + '으로 옮겼어요.'); draw(); }
+          }).catch(function (e) { if (el) el.classList.remove('saving'); errToast(e); draw(); });
+        };
+        var cell = function (w, key, opt) {   // 바뀐 값이 있으면 칸을 벗어날 때(또는 Enter) 저장
+          var v0 = key === 'stock' ? (w.stock === null ? '' : String(w.stock)) : String(w[key] || '');
+          var inp = h('input.input.rwin.' + key, { value: v0, type: opt.type || 'text', placeholder: opt.ph || '', maxlength: opt.max || null, min: opt.min, 'aria-label': opt.label });
+          var commit = function () { var v = inp.value.trim(); if (v === v0) return; if (key === 'name' && !v) { inp.value = v0; return toast('이름을 적어 주세요.', { error: true }); } var pt = {}; pt[key] = v; v0 = v; saveW(w, pt, inp); };
+          inp.addEventListener('blur', commit); inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } if (e.key === 'Escape') { inp.value = v0; inp.blur(); } });
+          return inp;
+        };
+        if (!list.length) body.appendChild(h('div.card.mt12', emptyState({ on: '공개 중인 품목이 없어요.', hidden: '비공개 품목이 없어요.', out: '재고가 없는 품목이 없어요.' }[f])));
+        else body.appendChild(h('div.card.mt12.rwcard', h('div.tablewrap', h('table.tbl.rwtbl',
+          h('thead', h('tr', h('th', '아이콘'), h('th', '이름 · 설명'), h('th.num', '가격 (P)'), h('th.num', '재고'), h('th.num', '신청 대기'), h('th.num', '더 신청 가능'), h('th', '공개'), h('th', '순서'), h('th', ''))),
+          h('tbody', list.map(function (w) {
+            var i = rw.indexOf(w), lf = left(w);
+            var vis = sw(w.visible, function (v, inp) { inp.disabled = true; saveW(w, { visible: v }).then(function () { inp.disabled = false; }); }, w.name + ' 공개');
+            return h('tr',
+              h('td', cell(w, 'icon', { max: 4, ph: '🍫', label: '아이콘' })),
+              h('td', h('div.col', { style: 'gap:4px' }, cell(w, 'name', { max: 20, label: '이름' }), cell(w, 'description', { max: 40, ph: '설명 (선택)', label: '설명' }))),
+              h('td.num', cell(w, 'cost', { type: 'number', min: 1, label: '가격' })),
+              h('td.num', cell(w, 'stock', { type: 'number', min: 0, ph: '무제한', label: '재고' })),
+              h('td.num', w.pending ? h('a', { href: '#/admin/points?tab=req' }, w.pending + '건') : '—'),
+              h('td.num', lf === Infinity ? '무제한' : h('b', { style: lf <= 0 ? 'color:var(--c-danger)' : '' }, Math.max(0, lf) + '개')),
+              h('td', vis),
+              h('td', h('div.row', { style: 'gap:2px' }, h('button.iconbtn', { type: 'button', 'aria-label': '위로', disabled: i === 0, onclick: function () { move(rw, i, -1); api('admin.rewards.reorder', { rewardIds: rw.map(function (x) { return x.rewardId; }) }).then(draw).catch(errToast); } }, icon('up', 18)), h('button.iconbtn', { type: 'button', 'aria-label': '아래로', disabled: i === rw.length - 1, onclick: function () { move(rw, i, 1); api('admin.rewards.reorder', { rewardIds: rw.map(function (x) { return x.rewardId; }) }).then(draw).catch(errToast); } }, icon('down', 18)))),
+              h('td', h('button.btn.sm.danger-outline', { type: 'button', onclick: function () { confirmBox(w.name + ' 품목을 지울까요?', '삭제', 'danger').then(function (ok) { if (ok) api('admin.rewards.delete', { rewardId: w.rewardId }).then(function () { toast('품목을 삭제했어요.'); draw(); }).catch(errToast); }); } }, '삭제')));
+          }))))));
+        body.appendChild(h('p.small.muted', { style: 'margin:8px 2px 0' }, '칸을 눌러 바로 고치고, 칸 밖을 누르거나 Enter를 누르면 저장돼요. 재고를 비우면 무제한이에요. 재고는 신청을 [완료]할 때 1개씩 줄어요.'));
         body.appendChild(platesCard());
       } else if (tab === 'adjust') {
         var picked = {}, mode = 'students';
@@ -5801,6 +5910,7 @@ route('/admin/points', function (app, p, q) {
 }, { kind: 'admin' });
 
 /* ---------- A-11 설정 ---------- */
+var REWARD_FILTER = 'on';
 /* 명찰 가격 (0 = 팔지 않음) */
 function platesCard() {
   var pr = platePricesOf(setting('shop.plates', '')), F = {};
@@ -5825,7 +5935,44 @@ function featuresCard() {
     card.appendChild(h('div.row.between.wrap', { style: 'gap:10px;padding:6px 0;border-top:1px solid var(--c-border)' }, h('div', h('b', f[1]), h('div.small.muted', f[2])), h('div.row', { style: 'gap:6px' }, lab, swEl)));
   });
   card.appendChild(advLockCard());
+  card.appendChild(timeLockCard());
   return card;
+}
+/* 시험 기간 모드 · 밤 시간 잠금 */
+function timeLockCard() {
+  var jp = function (k) { try { return JSON.parse(setting(k, '') || '{}') || {}; } catch (e) { return {}; } };
+  var ex = jp('lock.exam'), nt = jp('lock.night');
+  if (!nt.from) { nt.from = '22:00'; nt.to = '07:00'; }
+  var box = h('div.col', { style: 'gap:10px;border-top:1px solid var(--c-border);padding-top:10px' });
+  var untilIn = h('input.input', { type: 'date', value: ex.until || '', 'aria-label': '시험 기간 끝나는 날', style: 'width:170px' });
+  var fromIn = h('input.input', { type: 'time', value: nt.from, 'aria-label': '잠금 시작 시각', style: 'width:130px' });
+  var toIn = h('input.input', { type: 'time', value: nt.to, 'aria-label': '잠금 끝 시각', style: 'width:130px' });
+  var exLab = h('span.small'), ntLab = h('span.small');
+  var paint = function () {
+    var today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    exLab.textContent = !ex.on ? '꺼짐' : ex.until && ex.until < today ? '끝남' : '켜짐';
+    ntLab.textContent = nt.on ? '켜짐' : '꺼짐';
+  };
+  var save = function (o, inp) {
+    if (inp) inp.disabled = true;
+    return api('admin.locks.save', o).then(function (r) {
+      ex = r.exam || {}; nt = r.night || nt;
+      state.pub.settings['lock.exam'] = JSON.stringify(ex); state.pub.settings['lock.night'] = JSON.stringify(nt);
+      paint(); toast(r.now ? '저장했어요. 지금 학생들은 게임·모험이 잠겨 있어요.' : '저장했어요. 지금은 잠겨 있지 않아요.');
+    }).catch(function (e) { errToast(e); }).then(function () { if (inp) inp.disabled = false; });
+  };
+  var exSw = sw(!!ex.on, function (v, inp) { if (v && !untilIn.value) toast('끝나는 날을 비워 두면 직접 끌 때까지 계속 잠겨요.'); save({ exam: { on: v, until: untilIn.value } }, inp).then(function () { inp.checked = !!ex.on; }); }, '시험 기간 모드');
+  var ntSw = sw(!!nt.on, function (v, inp) { save({ night: { on: v, from: fromIn.value, to: toIn.value } }, inp).then(function () { inp.checked = !!nt.on; }); }, '밤 시간 잠금');
+  untilIn.addEventListener('change', function () { if (ex.on) save({ exam: { on: true, until: untilIn.value } }); });
+  var tch = function () { if (!fromIn.value || !toIn.value || fromIn.value === toIn.value) return toast('시작과 끝 시각을 다르게 골라 주세요.', { error: true }); save({ night: { on: !!nt.on, from: fromIn.value, to: toIn.value } }); };
+  fromIn.addEventListener('change', tch); toIn.addEventListener('change', tch);
+  paint();
+  append(box,
+    h('div.row.between.wrap', { style: 'gap:10px' }, h('div', h('b', '📝 시험 기간 모드'), h('div.small.muted', '게임 시작과 모험을 막아요. 수업 자료·포인트·랭킹 보기는 그대로예요. 끝나는 날이 지나면 저절로 풀려요.')), h('div.row', { style: 'gap:6px' }, exLab, exSw)),
+    h('div.row', { style: 'gap:8px;flex-wrap:wrap' }, h('span.small', '끝나는 날 (이날까지 잠금)'), untilIn),
+    h('div.row.between.wrap', { style: 'gap:10px;border-top:1px dashed var(--c-border);padding-top:10px' }, h('div', h('b', '🌙 밤 시간 잠금'), h('div.small.muted', '매일 정해진 시간에 게임과 모험을 막아요. 한국 시간 기준이고, 자정을 넘겨도 돼요.')), h('div.row', { style: 'gap:6px' }, ntLab, ntSw)),
+    h('div.row', { style: 'gap:8px;flex-wrap:wrap;align-items:center' }, fromIn, h('span.small', '부터'), toIn, h('span.small', '까지')));
+  return box;
 }
 /* 티어 기준 · 다시 계산 · 분포 */
 function tierCard() {
@@ -6084,15 +6231,15 @@ route('/adventure', function (app) {
     }
   }
   window.addEventListener('message', onMsg);
-  function lockedView() { return h('div.advlocked', h('div', { style: 'font-size:48px' }, '🔒'), h('b', '지금은 모험이 잠겨 있어요'), h('p.muted', '선생님이 열어 주면 이어서 할 수 있어요. 지금까지 한 것은 그대로 남아 있어요.')); }
+  function lockedView(m) { return h('div.advlocked', h('div', { style: 'font-size:48px' }, m && m.indexOf('밤') >= 0 ? '🌙' : m && m.indexOf('시험') >= 0 ? '📝' : '🔒'), h('b', '지금은 모험이 잠겨 있어요'), h('p.muted', m || '선생님이 열어 주면 이어서 할 수 있어요.'), h('p.small.muted', '지금까지 한 것은 그대로 남아 있어요.')); }
   // 하는 중에 선생님이 잠그면: 먼저 저장하고 잠금 화면으로 바꿔요
   var lockPoll = admin ? null : setInterval(function () {
     if (!frame || document.visibilityState === 'hidden') return;
     api('adv.check', {}, { raw: true }).then(function (r) {
       if (!r || !r.locked || !frame) return;
-      clearInterval(lockPoll); toast('선생님이 모험을 잠갔어요. 지금까지 한 것을 저장했어요.');
+      clearInterval(lockPoll); var lm = r.message || ''; toast((lm ? '모험 잠금 시간이에요.' : '선생님이 모험을 잠갔어요.') + ' 지금까지 한 것을 저장했어요.');
       var f = frame, done = false;
-      var fin = function () { if (done) return; done = true; frame = null; f.remove(); holder.textContent = ''; holder.appendChild(lockedView()); };
+      var fin = function () { if (done) return; done = true; frame = null; f.remove(); holder.textContent = ''; holder.appendChild(lockedView(lm)); };
       saveWaiters.push(fin); try { f.contentWindow.postMessage({ type: 'adv-flush' }, '*'); } catch (e) { }
       setTimeout(fin, 2500);
     }).catch(function () { });
@@ -6106,7 +6253,7 @@ route('/adventure', function (app) {
     holder.appendChild(frame);
   }).catch(function (e) {
     holder.textContent = '';
-    if (e && e.code === 'ADV_LOCKED') { holder.appendChild(lockedView()); return; }
+    if (e && e.code === 'ADV_LOCKED') { holder.appendChild(lockedView(e.message && e.message.indexOf('선생님이 모험을') < 0 ? e.message : '')); return; }
     holder.appendChild(h('p.muted', { style: 'padding:24px' }, (e && e.message) || '불러오지 못했어요. 잠시 뒤 다시 들어와 주세요.'));
   });
 }, { kind: 'lesson' });
