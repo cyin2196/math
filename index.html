@@ -2614,8 +2614,20 @@ function createCore(A) {
     normalizeQueue(); audit('games.setQueue', '', undefined, order.length);
     return { count: queued().length };
   });
+  def('admin.games.recordCount', 'admin', false, function (p) {
+    var b = all('Bests').filter(function (x) { return x.gameId === p.gameId && x.periodType !== 'tier'; }), st = {};
+    b.forEach(function (x) { st[x.studentId] = 1; });
+    return { students: Object.keys(st).length, plays: recent('Plays', function () { return false; }).filter(function (x) { return x.gameId === p.gameId; }).length };
+  });
   def('admin.games.delete', 'admin', true, function (p) {
-    if (gameHasPlays(p.gameId)) fail('CONFLICT', msg('CT-11'));
+    if (gameHasPlays(p.gameId)) {
+      // force: 기록(플레이·최고 기록·티어)까지 함께 지워요. 이미 받은 포인트는 그대로 남아요.
+      if (!p.force) fail('HAS_RECORDS', '이 게임에는 플레이 기록이 있어요.');
+      var nb = 0, np = 0;
+      all('Bests').filter(function (b) { return b.gameId === p.gameId; }).forEach(function (b) { remove('Bests', b); nb++; });
+      all('Plays').filter(function (x) { return x.gameId === p.gameId; }).forEach(function (x) { remove('Plays', x); np++; });
+      audit('games.deleteRecords', p.gameId, undefined, { plays: np, bests: nb });
+    }
     all('Games').forEach(function (g) { if (g.gameId === p.gameId) remove('Games', g); }); audit('games.delete', p.gameId); normalizeQueue(); return {};
   });
   def('admin.games.reorder', 'admin', true, function (p) {
@@ -3513,7 +3525,7 @@ function toast(msg, opts) {
   box.appendChild(h('div.t' + (opts.error ? '.err' : ''), msg));
   clearTimeout(toastTimer); toastTimer = setTimeout(function () { clear(box); }, opts.ms || 3000);
 }
-function errToast(e) { toast((e && e.message) || TEXT['E-SRV'], { error: true }); }
+function errToast(e) { if (e && e.code === 'CANCEL') return; toast((e && e.message) || TEXT['E-SRV'], { error: true }); }
 
 /* 확인창. buttons: [{label, kind, value}] → Promise(value). Esc·바깥 = 첫 버튼(취소) */
 var dialogStack = [];
@@ -5305,7 +5317,7 @@ route('/admin/content', function (app, p, q) {
             state.dirty = false; toast(t('AD-90')); unitId = F.unitId.value; drawUnits(); drawGames();
           }).catch(function (e) { done(); if (e.data && e.data.field === 'scopeClasses') toast(e.message, { error: true }); else fieldErr(F, e); });
       });
-      if (del) del.addEventListener('click', function () { confirmBox('이 게임을 삭제할까요?', '삭제', 'danger').then(function (ok) { if (ok) api('admin.games.delete', { gameId: g.gameId }).then(function () { d.games = d.games.filter(function (x) { return x.gameId !== g.gameId; }); commitContent(grade, d); state.dirty = false; toast('게임을 삭제했어요.'); drawGames(); }).catch(errToast); }); });
+      if (del) del.addEventListener('click', function () { confirmBox('이 게임을 삭제할까요?', '삭제', 'danger').then(function (ok) { if (ok) deleteGame(g).then(function () { d.games = d.games.filter(function (x) { return x.gameId !== g.gameId; }); commitContent(grade, d); state.dirty = false; toast('게임을 삭제했어요.'); drawGames(); }).catch(errToast); }); });
     };
     drawUnits(); drawGames();
     if (q.edit) { var eg = d.games.filter(function (x) { return x.gameId === q.edit; })[0]; if (eg) gameForm(eg); }
@@ -5397,7 +5409,7 @@ function allGamesView(body, filter, bulk) {
       var delBtn = h('button.btn.sm.danger-outline', { type: 'button', onclick: function () {
         confirmBox('‘' + g.name + '’ 게임을 삭제할까요?' + (g.hasPlays ? ' 이 게임의 기록이 있어요. 삭제하면 학생 화면과 랭킹에서 사라져요.' : '') + ' 되돌릴 수 없어요.', '삭제', 'danger').then(function (ok) {
           if (!ok) return;
-          api('admin.games.delete', { gameId: g.gameId }).then(function () { r.d.games = r.d.games.filter(function (x) { return x.gameId !== g.gameId; }); commitContent(g.gradeCode, r.d); toast('‘' + g.name + '’ 게임을 삭제했어요.'); redraw(); }).catch(errToast);
+          deleteGame(g).then(function () { r.d.games = r.d.games.filter(function (x) { return x.gameId !== g.gameId; }); commitContent(g.gradeCode, r.d); toast('‘' + g.name + '’ 게임을 삭제했어요.'); redraw(); }).catch(errToast);
         });
       } }, '삭제');
       // 메모: 눌러서 바로 적고 Enter (또는 칸 밖을 누르면) 저장
@@ -5430,6 +5442,15 @@ function allGamesView(body, filter, bulk) {
     body.appendChild(h('div.card.mt16', h('p.small.muted', { style: 'margin:0 0 8px' }, '여러 게임을 한꺼번에 바꾸려면 [✏️ 전체 편집]을 누르세요 (상태·공개 순서·예약·랭킹·포인트·메모). 공개 순서를 붙여 두면 [다음 차례 공개]로 1번부터 차례로 공개할 수 있어요. 메모를 누르면 바로 적을 수 있고(Enter로 저장), 공개 예약 날짜를 고르면 그날부터 저절로 공개돼요. 포인트는 단원 단위라서 같은 단원의 게임에 모두 적용돼요(켬 = 수업 완료). 랭킹을 켜면 랭킹 화면에 순위표가 나와요.'),
       tbl(['학년 · 단원', '게임 · 메모', '상태', '포인트 · 랭킹', ''], trs)));
   }, { cache: 'allgames' });
+}
+/* 게임 삭제: 기록이 있으면 몇 명의 기록인지 보여 주고, 기록까지 함께 지울지 한 번 더 물어요 */
+function deleteGame(g) {
+  return api('admin.games.delete', { gameId: g.gameId }).catch(function (e) {
+    if (!e || e.code !== 'HAS_RECORDS') throw e;
+    return api('admin.games.recordCount', { gameId: g.gameId }).then(function (c) {
+      return confirmBox('‘' + g.name + '’에는 학생 ' + c.students + '명의 기록(플레이 ' + c.plays + '번)이 있어요. 기록(최고 기록·랭킹·티어)까지 함께 지울까요? 이미 받은 포인트는 그대로 남아요. 되돌릴 수 없어요.', '기록까지 삭제', 'danger');
+    }).then(function (ok) { if (!ok) { var x = new Error('취소했어요.'); x.code = 'CANCEL'; throw x; } return api('admin.games.delete', { gameId: g.gameId, force: true }); });
+  });
 }
 /* 전체 게임 · 전체 편집: 모든 학년·단원 게임을 한 화면에서 고쳐요.
  * 고치는 동안은 저장하지 않고(로딩 없음), [완료]를 누르면 한 번에 저장해요 */
@@ -6447,9 +6468,7 @@ var LESSON_TOOLS = [
   { id: 'balance', name: '추·풍선 저울', grade: 'M1', unit: '일차방정식', ico: '⚖️', url: 'games/balance-tool.html', desc: '상자·추·풍선을 양쪽에 똑같이 더하고 빼며 방정식을 풀어요. 이항 통로를 켜면 반대쪽으로 넘길 때 부호가 바뀌어요.' },
   { id: 'netfold', name: '전개도 접기', grade: 'M1', unit: '입체도형의 성질', ico: '🧊', url: 'games/net-fold-tool.html', desc: '정육면체 전개도 11가지를 골라 직접 접어 봐요. 안 되는 전개도도 접어 볼 수 있어요.' },
   { id: 'psplit', wip: true, name: '다각형 쪼개기', grade: 'M1', unit: '평면도형의 성질', ico: '🔺', url: 'games/polygon-split-tool.html', desc: 'n각형을 삼각형으로 직접 나눠 내각의 합을 확인해요. 안쪽 점에서 나누면 내각이 아닌 각(360°)도 눈으로 봐요.' },
-  { id: 'frogline', wip: true, name: '개구리 수직선', grade: 'M1', unit: '정수와 유리수', ico: '🐸', url: 'games/frog-tool.html', desc: '바라보는 쪽은 부호, 앞·뒤는 더하기·빼기! 정수의 덧셈·뺄셈을 개구리가 한 단계씩 뛰며 보여 줘요.' },
-  { id: 'turtle', wip: true, name: '거북이 그리기', grade: 'M1', unit: '평면도형의 성질', ico: '🐢', url: 'games/turtle-tool.html', desc: '모퉁이마다 도는 각을 정하면 거북이가 정다각형이나 별을 그려요. 돈 각을 다 더하면 몇 바퀴일까요?' },
-  { id: 'overlay', wip: true, name: '삼각형 포개기', grade: 'M1', unit: '작도와 합동', ico: '🔷', url: 'games/overlay-tool.html', desc: 'SSS·SAS·ASA 조건의 삼각형을 직접 옮기고 돌려 포개 보고, 세 각만 같거나 끼인각이 아닐 때는 왜 안 포개지는지 봐요.' },
+  { id: 'intline', wip: true, name: '정수 수직선', grade: 'M1', unit: '정수와 유리수', ico: '↔️', url: 'games/intline-tool.html', desc: '정수의 덧셈·뺄셈을 수직선 위 화살표로 한 단계씩! 빼기는 부호를 바꿔 더하기로 바꿔 보여 줘요.' },
   { id: 'ineqscale', wip: true, name: '부등식 저울', grade: 'M2', unit: '일차부등식', ico: '⚖️', url: 'games/ineq-scale-tool.html', desc: '부등식을 넣고 양변에 같은 연산을 해요. 음수로 곱하거나 나누면 저울이 넘어가며 부등호가 뒤집혀요.' },
   { id: 'problab', wip: true, name: '주사위·동전 실험실', grade: 'M2', unit: '확률', ico: '🎲', url: 'games/prob-lab.html', desc: '동전과 주사위를 10번, 100번, 1000번 던지며 상대도수가 확률에 가까워지는 모습을 봐요.' },
   { id: 'lines', name: '두 직선과 연립방정식', grade: 'M2', unit: '일차함수와 일차방정식의 관계', ico: '📈', url: 'games/line-tool.html', desc: '두 직선의 기울기와 y절편을 바꾸며 만나는 점(해), 평행(해 없음), 겹침(해가 무수히 많음)을 보여 줘요.' },
