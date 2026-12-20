@@ -117,6 +117,7 @@
   .m3sum.no{background:#DC2626}
   .m3cur{font-size:17px;font-weight:700;color:var(--c-text-2);min-height:26px;text-align:center}
   .m3cur b{color:var(--c-primary);font-size:20px}
+  .m3combo{position:absolute;z-index:6;transform:translate(-50%,-50%);pointer-events:none;white-space:nowrap;background:linear-gradient(90deg,#F59E0B,#EF4444);color:#fff;font-weight:900;font-size:16px;padding:5px 12px;border-radius:999px;box-shadow:0 4px 12px rgba(239,68,68,.4);animation:m3sum 1.3s ease-out forwards}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -716,6 +717,18 @@ function fill(free, fixed) {   // free 칸을 바꿔서 세 칸이 터질 수 �
   return false;
 }
 
+/* ----- 콤보: 4초 안에 또 터뜨리면 시간 1초를 돌려받아요 (점수가 조금 올라가요) ----- */
+function combo(cell) {
+  var now = performance.now();
+  if (B.lastPop && now - B.lastPop < 4000 && !F.busy) {
+    B.combo = (B.combo || 1) + 1;
+    F.t0 = Math.min(now, F.t0 + 1000);
+    var f = el('div', 'm3combo', '콤보 ×' + B.combo + ' · 시간 +1초');
+    f.style.left = ((cell[1] + 0.5) * 100 / N) + '%'; f.style.top = ((cell[0] + 0.5) * 100 / N - 12) + '%';
+    B.board.appendChild(f); setTimeout(function () { f.remove(); }, 1300);
+  } else B.combo = 1;
+  B.lastPop = now;
+}
 /* ----- 그리기 ----- */
 function buildBoard() {
   var wrap = el('div', 'm3wrap'), board = el('div', 'm3board'); wrap.appendChild(board);
@@ -819,6 +832,7 @@ function checkPath() {
 function popCells(cells, txt) {
   var kill = {}; cells.forEach(function (x) { kill[x[0] + ',' + x[1]] = 1; tileEl(G[x[0]][x[1]]).classList.add('pop'); });
   floatSum(cells[1], txt, true);
+  combo(cells[1]);
   if (!F.busy) { MISSION.done = Math.min(NEED, MISSION.done + 1); showMission(); }
   return wait(330).then(function () { var fr = drop(kill); tune(fr); renderAll(); return wait(300); });
 }
@@ -857,8 +871,8 @@ var F = Frame({
   title: TITLE,
   levels: LEVELS,
   rules: SET === 'like'
-    ? ['자리는 안 바꿔요. 가로나 세로로 붙어 있는 <b>동류항 3개</b>(문자와 차수가 같은 항)를 찾아요. 어떤 동류항이든 괜찮아요.', '세 칸을 손가락으로 쭉 끌거나, 차례로 눌러요. 맞으면 합이 보이면서 터지고 위에서 새 항이 떨어져요.', '미션마다 ' + NEED + '번 찾아요. 빨리 할수록 점수가 높아요. 미션 ' + COUNT + '개']
-    : ['자리는 안 바꿔요. 가로나 세로로 붙어 있는 <b>세 수의 합이 0</b>인 곳을 찾아요. (예: +3, −5, +2)', '세 칸을 손가락으로 쭉 끌거나, 차례로 눌러요. 맞으면 터지고 위에서 새 수가 떨어져요.', '미션마다 ' + NEED + '번 찾아요. 빨리 할수록 점수가 높아요. 미션 ' + COUNT + '개 · 중·상은 분수와 소수도 나와요'],
+    ? ['자리는 안 바꿔요. 가로나 세로로 붙어 있는 <b>동류항 3개</b>(문자와 차수가 같은 항)를 찾아요. 어떤 동류항이든 괜찮아요.', '세 칸을 손가락으로 쭉 끌거나, 차례로 눌러요. 맞으면 합이 보이면서 터지고 위에서 새 항이 떨어져요.', '미션마다 ' + NEED + '번 찾아요. 4초 안에 또 찾으면 <b>콤보</b>로 시간을 1초 돌려받아요. 미션 ' + COUNT + '개']
+    : ['자리는 안 바꿔요. 가로나 세로로 붙어 있는 <b>세 수의 합이 0</b>인 곳을 찾아요. (예: +3, −5, +2)', '세 칸을 손가락으로 쭉 끌거나, 차례로 눌러요. 맞으면 터지고 위에서 새 수가 떨어져요.', '미션마다 ' + NEED + '번 찾아요. 4초 안에 또 찾으면 <b>콤보</b>로 시간을 1초 돌려받아요. 미션 ' + COUNT + '개 · 중·상은 분수와 소수도 나와요'],
   count: COUNT,
   prepare: function () { LV = F.level; uid = 0; B = null; N = SET === 'int' ? SIZE_INT[LV] : 6; },
   scoring: function () { var T = LEVELS[F.level].total; return { max: T / COUNT, top: SET === 'like' ? 8 : 11, full: 22, drop: 0.012, min: 0.4, wrong: T / COUNT * 0.04 }; },
@@ -866,7 +880,7 @@ var F = Frame({
   round: function (i, F) {
     if (!B) { buildBoard(); F.ui.stage.appendChild(B.wrap); resize(); fillBoard(); renderAll(true); }
     else { F.ui.stage.appendChild(B.wrap); resize(); }
-    B.path = []; showPath(); clearHint();
+    B.path = []; showPath(); clearHint(); B.lastPop = 0; B.combo = 1;
     MISSION = { done: 0 }; F.info = {};
     showMission();
     if (SET === 'int' && LV !== 'hard') { B.sumEl = el('div', 'm3cur'); F.ui.extra.appendChild(B.sumEl); } ensureMove(); B.idle = performance.now();

@@ -108,7 +108,7 @@
   .ccirc{fill:none;stroke:#94A3B8;stroke-dasharray:5 4}
   .cv{font-size:18px;font-weight:800;font-style:italic;font-family:'Times New Roman',serif;fill:#1E293B}
   .cl{font-size:15px;font-weight:700;fill:#94A3B8}
-  .cl.a{fill:#CBD5E1}
+  .cl.a{fill:#94A3B8}
   .cl.on{fill:#7C3AED;font-size:17px;font-weight:900}
   .carc{fill:rgba(124,58,237,.18);stroke:#7C3AED;stroke-width:1.5}
   .ccards{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
@@ -122,6 +122,10 @@
   .csend{width:100%;margin-top:4px}
   .csend:not(.ready){opacity:.6}
   .askq{display:block;font-size:clamp(16px,3.8vh,20px);font-weight:800;color:var(--c-text);margin-top:4px}
+  .ctri.ghost{fill:none;stroke:#1E3A8A;stroke-dasharray:6 5;stroke-width:2.2;opacity:.8}
+  .cnote{font-size:13px;font-weight:700;fill:#64748B}
+  .cdot{fill:#DC2626}.cdot.b2{fill:#EA580C}
+  .cv.q{fill:#B91C1C;font-size:17px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -724,7 +728,8 @@ function submit() {
   friendDraw(sel, j);
   if (j.ok) { F.win('똑같아요! (' + j.kind + ')', 2800); }
   else {
-    F.miss('친구가 다른 삼각형을 그렸어요');
+    q.miss = (q.miss || 0) + 1;
+    F.miss(q.miss >= 2 ? '힌트: 세 변 · 두 변과 그 끼인각 · 한 변과 양 끝 각' : '친구가 다른 삼각형을 그렸어요');
     S2.wait = true; setTimeout(function () { if (!S2 || S2.q !== q || F.busy) return; S2.wait = false; S2.sel = []; Object.keys(S2.btns).forEach(function (x) { S2.btns[x].classList.remove('on'); }); S2.send.textContent = '보내기 (0/3)'; S2.send.classList.remove('ready'); drawMine(); }, 2600);
   }
 }
@@ -734,24 +739,34 @@ function friendDraw(sel, j) {
   if (j.ok) {
     var P = S2.P, V = drawTri(svg, P, {});
     triPath(svg, V.T, P, 'ctri ok'); vLabels(svg, V.T, P, labels);
-  } else if (j.kind === 'AAA') {   // 크기가 다른 닮은 삼각형
-    var sc = pick([0.6, 1.5]), Pk = { A: S2.P.A.map(function (v) { return v * sc; }), B: [0, 0], C: S2.P.C.map(function (v) { return v * sc; }) };
-    var V2 = drawTri(svg, Pk, { scale: S2.V.s }); triPath(svg, V2.T, Pk, 'ctri bad'); vLabels(svg, V2.T, Pk, labels);
-  } else {   // SSA: 끼인각이 아닌 각 → 꼭짓점이 다른 곳에 생겨요
+  } else if (j.kind === 'AAA') {   // 크기가 다른 닮은 삼각형 + 내 삼각형(점선)과 비교
+    var sc = S2.q.aaa || (S2.q.aaa = pick([0.62, 1.45])), Pk = { A: S2.P.A.map(function (v) { return v * sc; }), B: [0, 0], C: S2.P.C.map(function (v) { return v * sc; }) };
+    var big = sc > 1 ? Pk : S2.P, V2 = drawTri(svg, big, {});
+    triPath(svg, V2.T, Pk, 'ctri bad'); triPath(svg, V2.T, S2.P, 'ctri ghost'); vLabels(svg, V2.T, Pk, labels);
+    var gt = sv('text', { x: 8, y: 18, class: 'cnote' }, svg); gt.textContent = '점선: 내 삼각형';
+  } else {   // 끼인각이 아닌 각: 각의 꼭짓점에서 반직선을 긋고, 다른 변 길이로 원을 그리면 꼭짓점이 두 곳 생길 수 있어요
     var s = sel.filter(function (id) { return id.length === 2; }), ang = sel.filter(function (id) { return id.length === 1; })[0];
     var adj = s.filter(function (x) { return x.indexOf(ang) >= 0; })[0], opp = s.filter(function (x) { return x.indexOf(ang) < 0; })[0];
-    var p = t[adj], qd = t[opp], th = t[ang] * D2R, cs = Math.cos(th), disc = qd * qd - p * p * Math.sin(th) * Math.sin(th);
+    var Wn = adj.replace(ang, ''), Un = opp.replace(Wn, '');
+    var p = t[adj], qd = t[opp], th = t[ang] * D2R, cs = Math.cos(th), sn = Math.sin(th), disc = qd * qd - p * p * sn * sn;
     var X = [0, 0], Y = [p, 0], sol = [];
-    if (disc >= 0) { var r = Math.sqrt(disc); [p * cs - r, p * cs + r].forEach(function (u) { if (u > 0.05) sol.push([u * cs, u * Math.sin(th)]); }); }
-    var other = sol.length === 2 ? sol : sol;
-    var Pf = { A: X, B: Y, C: other[0] || [p * 0.6 * cs, p * 0.6 * Math.sin(th)] };
-    var V3 = drawTri(svg, Pf, { extra: other.concat([[Math.max(p, qd) * 1.3 * cs, Math.max(p, qd) * 1.3 * Math.sin(th)], [p - qd, 0], [p + qd, 0], [p, qd], [p, -qd * 0.15]]) });   // 원 전체가 보이게
-    var R = qd * V3.s, Yc = V3.T(Y), Xc = V3.T(X), Rp = V3.T([Math.max(p, qd) * 1.3 * cs, Math.max(p, qd) * 1.3 * Math.sin(th)]);
+    if (disc >= 0) { var r = Math.sqrt(disc); [p * cs - r, p * cs + r].forEach(function (u) { if (u > 0.05) sol.push([u * cs, u * sn]); }); }
+    var far = Math.max(p, qd) * 1.35, Rend = [far * cs, far * sn];
+    var V3 = drawTri(svg, { A: X, B: Y, C: sol[0] || Rend }, { extra: sol.concat([Rend, [p - qd, 0], [p + qd, 0], [p, qd]]) });
+    var T = V3.T, Xc = T(X), Yc = T(Y), Rp = T(Rend);
+    sv('circle', { cx: Yc[0], cy: Yc[1], r: qd * V3.s, class: 'ccirc' }, svg);
     sv('line', { x1: Xc[0], y1: Xc[1], x2: Rp[0], y2: Rp[1], class: 'cray' }, svg);
-    sv('circle', { cx: Yc[0], cy: Yc[1], r: R, class: 'ccirc' }, svg);
-    other.forEach(function (pt, i) { var A2 = { A: X, B: Y, C: pt }; triPath(svg, V3.T, A2, 'ctri ' + (i ? 'bad2' : 'bad')); });
-    var lx = sv('text', { x: Xc[0] - 10, y: Xc[1] + 16, class: 'cv' }, svg); lx.textContent = ang;
-    j.why += other.length === 2 ? ' 그래서 꼭짓점이 두 군데 생겨서 친구가 어느 것인지 몰라요.' : ' 이렇게 끼인각이 아닌 각을 주면 꼭짓점이 두 군데 생길 수도 있어서 친구가 확신할 수 없어요.';
+    sol.forEach(function (pt, i) { triPath(svg, T, { A: X, B: Y, C: pt }, 'ctri ' + (i ? 'bad2' : 'bad')); });
+    var lab = function (pt, txt, dx, dy, cls) { var c = T(pt), e = sv('text', { x: c[0] + dx, y: c[1] + dy, 'text-anchor': 'middle', class: cls || 'cv' }, svg); e.textContent = txt; };
+    lab(X, ang, -12, 18); lab(Y, Wn, 10, 18);
+    var mid = function (a2, b2) { return [(a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2]; };
+    lab(mid(X, Y), t[adj] + 'cm', 0, 20, 'cl on');
+    var ac = T(X); var at = sv('text', { x: ac[0] + 30, y: ac[1] - 6, class: 'cl on' }, svg); at.textContent = t[ang] + '°';
+    if (sol.length === 2) {
+      sol.forEach(function (pt, i) { var c = T(pt); sv('circle', { cx: c[0], cy: c[1], r: 5, class: 'cdot' + (i ? ' b2' : '') }, svg); lab(pt, Un + (i ? '②' : '①'), -14, -8, 'cv q'); });
+      lab(mid(Y, sol[1]), t[opp] + 'cm', 18, 0, 'cl on');
+    } else if (sol.length) { lab(sol[0], Un, -12, -8); lab(mid(Y, sol[0]), t[opp] + 'cm', 18, 0, 'cl on'); }
+    j.why += sol.length === 2 ? ' 그래서 ' + Un + '가 될 수 있는 곳이 ①, ② 두 군데라서 친구가 어느 것인지 몰라요.' : ' 이번에는 우연히 한 곳만 생겼지만, 길이가 조금만 달라도 꼭짓점이 두 곳 생길 수 있어서 믿을 수 없는 카드 조합이에요.';
   }
   S2.fmsg.innerHTML = (j.ok ? '<b class="g">똑같아요!</b> ' : j.kind === 'AAA' ? '<b class="r">어? 크기가 달라요.</b> ' : '<b class="r">어디에 그려야 할지 모르겠어요.</b> ') + j.why;
 }

@@ -117,6 +117,25 @@
   .big.tt i{font-family:'Times New Roman',serif}
   .tcard i,.tblk i,.tfoot i{font-family:'Times New Roman',serif;font-style:italic}
   .rad{display:inline-block;line-height:1.05;border-top:.08em solid currentColor;padding:.04em .08em 0;margin-left:-.05em}
+  /* 동류항 테트리스 (합쳐지는 규칙) */
+  .twrap.mt .tcol{border-right:2px dashed #CBD5E1}
+  .twrap.mt .tcol.aim{background:rgba(251,191,36,.08)}
+  .twrap.mt .tcol.warn{background:rgba(254,202,202,.35)}
+  .tblk.m{border-radius:6px;margin:1px 3px;background:#E2E8F0;border-color:#94A3B8;color:#334155}
+  .tblk.m.top{background:#BFDBFE;border-color:#2563EB;color:#1E3A8A}
+  .tblk.m[data-v="x"].top{background:#BFDBFE;border-color:#2563EB}
+  .tblk.m[data-v="y"].top{background:#BBF7D0;border-color:#16A34A;color:#14532D}
+  .tblk.m[data-v="1"].top{background:#FDE68A;border-color:#D97706;color:#78350F}
+  .tblk.m[data-v="x²"].top{background:#DDD6FE;border-color:#7C3AED;color:#4C1D95}
+  .tblk.m[data-v="xy"].top{background:#FBCFE8;border-color:#DB2777;color:#831843}
+  .tblk.merge{animation:tmerge .5s}
+  @keyframes tmerge{40%{transform:scale(1.15)}}
+  .tdanger{position:absolute;left:0;right:0;height:0;border-top:3px dashed #EF4444;z-index:2;pointer-events:none}
+  .tfloat{position:absolute;transform:translateX(-50%);z-index:6;white-space:nowrap;font-weight:900;font-size:clamp(13px,2.8vh,16px);padding:3px 9px;border-radius:9px;background:#1E293B;color:#fff;pointer-events:none;animation:tfl 1.6s ease-out forwards}
+  .tfloat.ok{background:#2563EB}.tfloat.zero{background:#16A34A;font-size:clamp(15px,3.2vh,19px)}.tfloat.stack{background:#64748B}
+  .tfloat i{font-family:'Times New Roman',serif}
+  @keyframes tfl{0%{opacity:0;transform:translate(-50%,6px)}15%{opacity:1;transform:translate(-50%,0)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-14px)}}
+  .tblk sup,.tcard sup{font-size:.6em}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -125,21 +144,21 @@
 <div id="screen" style="height:100%"></div>
 <div id="practice">연습 모드 · 기록되지 않아요</div>
 
-<script>
-/* ==================== 설정 ==================== */
+<script>/* ==================== 설정 ==================== */
 var GAME_ID = 'term-tetris';
 var TITLE = '동류항 테트리스';
 var SCORE_TYPE = 'high';
-var PER_SET = 10;
-var COUNT = 2 * PER_SET;
+var COUNT = 20;                       // 떨어지는 항 수
 var RANGE = 10;
-// 난이도: 칸 · 계수 모양 · 떨어지는 시간 · 한 개당 최고 점수
+var MAXR = 7;                         // 한 칸에 이만큼 쌓이면 끝나요
+// 새 규칙 (12/20): 같은 종류의 항 위에 떨어지면 합쳐지고(3x + (−2x) = x), 합이 0이면 사라져요.
+//                 다른 종류 위에 떨어지면 그냥 쌓여요. 판이 넘치지 않게 동류항끼리 모으고 0을 만들어요.
 var LEVELS = {
-  easy:   { name: '하', total: 600,  vars: ['x', 'y', '1'],        frac: false, fall: 7,   max: 30, top: 3,   full: 6 },
-  normal: { name: '중', total: 800,  vars: ['x', 'y', '1'],        frac: true,  fall: 5,   max: 40, top: 2.5, full: 5 },
-  hard:   { name: '상', total: 1000, vars: ['x²', 'x', 'y', '1'],  frac: true,  fall: 3.5, max: 50, top: 2,   full: 4 }
+  easy:   { name: '하', total: 600,  vars: ['x', 'y', '1'],              cols: 4, frac: false, fall: 8,   top: 4, full: 8 },
+  normal: { name: '중', total: 800,  vars: ['x', 'y', 'x²', '1'],        cols: 4, frac: false, fall: 6,   top: 3, full: 7 },
+  hard:   { name: '상', total: 1000, vars: ['x²', 'x', 'y', 'xy', '1'], cols: 5, frac: true,  fall: 4.5, top: 3, full: 6 }
 };
-var COLNAME = { 'x²': 'x²의 항', x: 'x의 항', y: 'y의 항', '1': '상수항' };
+var VNAME = { 'x²': 'x²의 항', x: 'x의 항', y: 'y의 항', xy: 'xy의 항', '1': '상수항' };
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
 var MLP = (function () {
@@ -595,61 +614,159 @@ function Grid(w, h, pad) {
 function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var t = a % b; a = b; b = t; } return a; }
 function Q(n, d) { d = d || 1; if (d < 0) { n = -n; d = -d; } var g = gcd(n, d) || 1; return [n / g, d / g]; }
 function qadd(a, b) { return Q(a[0] * b[1] + b[0] * a[1], a[1] * b[1]); }
-// 계수와 문자를 글자로: 1x → x, −1x → −x, 1/2 x → ½ 모양
+function vHtml(v) { return v === 'x²' ? '<i>x</i><sup>2</sup>' : v === 'xy' ? '<i>xy</i>' : '<i>' + v + '</i>'; }
 function coefHtml(c, v, first) {
   var n = c[0], d = c[1], sign = n < 0 ? '−' : (first ? '' : '+'), a = Math.abs(n), body;
   if (v === '1') body = d === 1 ? String(a) : '<span class="fr2"><span>' + a + '</span><span>' + d + '</span></span>';
-  else if (d === 1) body = (a === 1 ? '' : a) + '<i>' + v + '</i>';
-  else body = '<span class="fr2"><span>' + a + '</span><span>' + d + '</span></span><i>' + v + '</i>';
+  else if (d === 1) body = (a === 1 ? '' : a) + vHtml(v);
+  else body = '<span class="fr2"><span>' + a + '</span><span>' + d + '</span></span>' + vHtml(v);
   return sign + (first ? '' : ' ') + body;
 }
 function coefText(c, v) { var n = c[0], d = c[1], a = Math.abs(n), s = n < 0 ? '−' : ''; if (v === '1') return s + a + (d > 1 ? '/' + d : ''); return s + (d > 1 ? a + '/' + d : a === 1 ? '' : a) + v; }
-function makeSet(level) {
-  var L = LEVELS[level], out = [];
-  for (var i = 0; i < PER_SET; i++) {
-    var v = L.vars[i < L.vars.length ? i : rint(0, L.vars.length - 1)];
-    var c;
-    if (L.frac && Math.random() < 0.35) { var d = [2, 3, 4][rint(0, 2)], n = nz(d * 2 - 1); if (n % d === 0) n = 1; c = Q(n, d); }
-    else if (L.frac && Math.random() < 0.2) c = Q(nz(9) * 5, 10);   // 0.5 같은 소수는 분수로 바꿔 보여 줘요
-    else c = Q(nz(v === '1' ? 9 : 6));
-    out.push({ c: c, v: v, html: coefHtml(c, v, true), text: coefText(c, v) });
+function paren(t) { return t.charAt(0) === '−' ? '(' + t + ')' : t; }
+function term(c, v) { return { c: c, v: v, html: coefHtml(c, v, true), text: coefText(c, v) }; }
+function randCoef(L, v) {
+  if (L.frac && Math.random() < 0.3) { var d = [2, 3][rint(0, 1)], n = nz(d * 2 - 1); if (n % d === 0) n = n > 0 ? 1 : -1; return Q(n, d); }
+  return Q(nz(v === '1' ? 9 : 6));
+}
+// 다음 항: 맨 위 블록과 같은 종류가 자주 나오고, 가끔은 더하면 0이 되는 항이 나와요
+function nextTerm() {
+  var L = LEVELS[F.level], tops = TB.cols.map(function (c) { return c[c.length - 1]; }).filter(Boolean);
+  if (tops.length && Math.random() < 0.7) {
+    var tp = tops[rint(0, tops.length - 1)];
+    if (Math.random() < 0.4) return term(Q(-tp.c[0], tp.c[1]), tp.v);
+    return term(randCoef(L, tp.v), tp.v);
   }
-  return shuffle(out);
+  var v = L.vars[rint(0, L.vars.length - 1)];
+  return term(randCoef(L, v), v);
 }
 
+/* ==================== 판 ==================== */
+var TB = null;
+function buildBoard() {
+  var L = LEVELS[F.level];
+  TB = { cols: [], els: [], y: 0, col: 0, card: null, fast: false, item: null };
+  var wrap = el('div', 'twrap mt'), board = el('div', 'tboard'), cols = el('div', 'tcols');
+  for (var c = 0; c < L.cols; c++) {
+    var col = el('button', 'tcol'); col.type = 'button';
+    var stack = el('div', 'tstack'); col.appendChild(stack);
+    (function (k) { col.addEventListener('pointerdown', function (e) { e.preventDefault(); tapCol(k); }); })(c);
+    cols.appendChild(col); TB.cols.push([]); TB.els.push({ el: col, stack: stack });
+  }
+  var line = el('div', 'tdanger'); board.appendChild(line); TB.line = line;
+  board.appendChild(cols); wrap.appendChild(board);
+  TB.wrap = wrap; TB.board = board;
+  // 처음 판: 칸마다 1~2개
+  for (c = 0; c < L.cols; c++) { var n = rint(1, 2); for (var k = 0; k < n; k++) { var v = L.vars[rint(0, L.vars.length - 1)]; TB.cols[c].push(term(randCoef(L, v), v)); } }
+  renderCols();
+}
+function renderCols() {
+  TB.els.forEach(function (E, c) {
+    E.stack.innerHTML = '';
+    TB.cols[c].forEach(function (it, i) { var b = el('div', 'tblk m' + (i === TB.cols[c].length - 1 ? ' top' : '')); b.innerHTML = it.html; b.dataset.v = it.v; E.stack.appendChild(b); });
+    E.el.classList.toggle('warn', TB.cols[c].length >= MAXR - 1);
+  });
+  if (TB.line) TB.line.style.bottom = (MAXR * bh()) + 'px';
+}
+function bh() { var b = TB.board.querySelector('.tblk'); return b ? b.offsetHeight : 28; }
+function landY(c) { return TB.board.clientHeight - TB.els[c].stack.offsetHeight - TB.card.offsetHeight; }
+function place() { var e = TB.els[TB.col].el; TB.card.style.left = (e.offsetLeft + e.offsetWidth / 2) + 'px'; TB.card.style.width = Math.max(e.offsetWidth - 6, 40) + 'px'; TB.card.style.top = TB.y + 'px'; hiTarget(); }
+function hiTarget() {   // 떨어질 자리 미리 보기: 맨 위 블록을 살짝 표시
+  TB.els.forEach(function (E, c) { E.el.classList.toggle('aim', c === TB.col); });
+}
+function move(d) {
+  if (F.busy || !TB.card) return;
+  var nc = Math.max(0, Math.min(TB.cols.length - 1, TB.col + d)); if (nc === TB.col) return;
+  if (TB.y > landY(nc)) return;
+  TB.col = nc; place();
+}
+function tapCol(c) { if (F.busy || !TB.card) return; var d = c > TB.col ? 1 : -1; while (TB.col !== c) { var b = TB.col; move(d); if (TB.col === b) break; } }
+function spawn(item) {
+  TB.item = item; TB.y = 0; TB.fast = false; TB.last = performance.now();
+  var pad = el('div', 'pad');
+  [['◀', -1, '왼쪽'], ['▼', 0, '빨리 내리기'], ['▶', 1, '오른쪽']].forEach(function (b) {
+    var x = el('button', 'sbtn padb', b[0]); x.type = 'button'; x.setAttribute('aria-label', b[2]);
+    x.addEventListener('pointerdown', function (e) { e.preventDefault(); if (b[1]) move(b[1]); else TB.fast = true; });
+    pad.appendChild(x);
+  });
+  F.ui.extra.appendChild(pad);
+  var card = el('div', 'tcard'); card.innerHTML = item.html; TB.board.appendChild(card); TB.card = card;
+  TB.col = Math.floor(TB.cols.length / 2); place();
+}
+function frameTick() {
+  if (!TB || !TB.card || F.busy) return;
+  var now = performance.now(), dt = Math.min(0.1, (now - TB.last) / 1000); TB.last = now;
+  TB.y += TB.board.clientHeight / LEVELS[F.level].fall * (TB.fast ? 9 : 1) * dt;
+  var fl = landY(TB.col);
+  if (TB.y >= fl) { TB.y = fl; place(); land(); return; }
+  place();
+}
+function floatText(c, html, cls) {
+  var E = TB.els[c].el, f = el('div', 'tfloat ' + (cls || ''));
+  f.innerHTML = html; f.style.left = (E.offsetLeft + E.offsetWidth / 2) + 'px';
+  f.style.bottom = (TB.els[c].stack.offsetHeight + 8) + 'px';
+  TB.board.appendChild(f); setTimeout(function () { f.remove(); }, 1600);
+}
+function land() {
+  var it = TB.item, c = TB.col, col = TB.cols[c], top = col[col.length - 1], card = TB.card;
+  TB.card = null; card.remove(); F.ui.extra.innerHTML = '';
+  TB.els.forEach(function (E) { E.el.classList.remove('aim'); });
+  var M = LEVELS[F.level].total / COUNT;
+  if (top && top.v === it.v) {   // 동류항: 합쳐요
+    var s = qadd(top.c, it.c), eq = top.text + ' + ' + paren(it.text) + ' = ';
+    if (s[0] === 0) {
+      col.pop(); renderCols();
+      floatText(c, eq + '<b>0</b> ✨', 'zero');
+      F.winWith(M, '0이 돼서 사라졌어요!', 700, true);
+    } else {
+      col[col.length - 1] = term(s, it.v); renderCols();
+      var tb = TB.els[c].stack.lastChild; if (tb) tb.classList.add('merge');
+      floatText(c, eq + coefHtml(s, it.v, true), 'ok');
+      F.win('동류항끼리 합쳤어요', 600);
+    }
+    return;
+  }
+  // 다른 종류: 그냥 쌓여요
+  var could = TB.cols.some(function (cc) { var t = cc[cc.length - 1]; return t && t.v === it.v; });
+  col.push(it); renderCols();
+  var why = top ? it.text + '와(과) ' + top.text + '은(는) 동류항이 아니라 쌓였어요' : '빈 칸에 쌓였어요';
+  floatText(c, top ? '동류항 아님' : '쌓기', 'stack');
+  if (col.length >= MAXR) {
+    F.winWith(0, '칸이 가득 찼어요!', 1400, false);
+    setTimeout(function () { if (!F.ended) F.finish(); }, 1300);
+    return;
+  }
+  if (could) F.winWith(0, why + ' · 다른 칸 맨 위에 동류항이 있었어요', 1100, false);
+  else F.winWith(M * 0.6, '합칠 곳이 없어서 쌓았어요', 800, true);
+}
+window.addEventListener('keydown', function (e) {
+  if (!TB || !TB.card || F.busy) return;
+  if (e.key === 'ArrowLeft') { move(-1); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { move(1); e.preventDefault(); }
+  else if (e.key === 'ArrowDown' || e.key === ' ') { TB.fast = true; e.preventDefault(); }
+});
+
 /* ==================== 게임 ==================== */
-var SETS = [], TT = null, TTset = -1;
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['위에서 떨어지는 항을 ◀ ▶ 버튼(또는 방향키)으로 움직여서 같은 종류의 항(동류항) 칸에 쌓아요. 칸을 누르면 그 칸 위로 바로 가요.', '칸 아래에 동류항끼리 계산한 결과가 나와요. 다 쌓으면 식이 간단히 정리돼요.', '항 ' + COUNT + '개 · 빨리 쌓을수록 점수가 높아요'],
+  rules: ['떨어지는 항을 ◀ ▶(방향키)로 옮겨요. 칸을 눌러도 돼요. ▼는 빨리 내리기.', '<b>같은 종류의 항(동류항)</b> 위에 떨어지면 계수끼리 더해져 하나로 합쳐져요. 합이 <b>0</b>이면 사라져요!', '다른 종류 위에 떨어지면 그냥 쌓여요. 한 칸이 빨간 선까지 차면 끝나요 · 항 ' + COUNT + '개'],
   count: COUNT,
-  prepare: function () { SETS = [makeSet(F.level), makeSet(F.level)]; TTset = -1; },
-  scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.1, min: 0.4, wrong: 0 }; },
+  prepare: function () { TB = null; },
+  scoring: function () { var L = LEVELS[F.level]; return { max: L.total / COUNT, top: L.top, full: L.full, drop: 0.1, min: 0.5, wrong: 0 }; },
   limit: function () { return 999; },
   round: function (i, F) {
-    var si = Math.floor(i / PER_SET), it = SETS[si][i % PER_SET]; F.info = it;
-    if (si !== TTset) { TTset = si; TT = makeBoard(); }
-    TT.mount();
-    F.ui.prompt.innerHTML = '<span class="sub">식 ' + (si + 1) + ' · 이 항은 어느 칸에?</span><span class="big tt">' + it.html + '</span>';
-    TT.spawn(it);
-    if (i % PER_SET === PER_SET - 1) TT.last10 = true;
+    if (!TB) buildBoard();
+    F.ui.stage.appendChild(TB.wrap);
+    var it = nextTerm(); F.info = it;
+    F.ui.prompt.innerHTML = '<span class="sub">같은 종류 위에 떨어뜨려요 · 0이 되면 사라져요</span><span class="big tt">' + it.html + '</span>';
+    spawn(it);
   },
-  frame: function () { TT.frame(); },
+  frame: function () { frameTick(); },
   endTitle: '식 정리 끝!',
-  head: ['항', '칸'],
-  row: function (l) { return [l.info.text, COLNAME[l.info.v]]; }
+  head: ['항', '결과'],
+  row: function (l) { return [l.info.text, l.score > 0 ? '합침' : '쌓임']; }
 });
-function makeBoard() {
-  var L = LEVELS[F.level];
-  var T = Tetris(F, { cols: L.vars.map(function (v) { return COLNAME[v]; }), fall: function () { return LEVELS[F.level].fall; },
-    cardHtml: function (it) { return it.html; }, blockHtml: function (it) { return it.html; },
-    colOf: function (it) { return L.vars.indexOf(it.v); },
-    footer: function (c, items) { var s = items.reduce(function (a, it) { return qadd(a, it.c); }, Q(0)); return s[0] === 0 ? '0' : coefHtml(s, L.vars[c], true); },
-    okText: function (it) { return it.text + ' → ' + COLNAME[it.v]; },
-    wrongText: function (it) { return it.text + '은(는) ' + COLNAME[it.v] + '이에요' + (it.v === 'x²' ? ' (차수가 달라요)' : ''); } });
-  return T;
-}
 F.start();
 </script>
 </body>
