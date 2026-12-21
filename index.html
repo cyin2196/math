@@ -498,6 +498,13 @@ tr.rwdel td:last-child{opacity:1;text-decoration:none}
 td > .switch,.tbl .switch{display:inline-block;vertical-align:middle}
 .cbcell input{margin:0}
 .bulkgrade-row td{padding:10px 12px 6px !important;background:#fff}.bulkgrade-row .bulkgrade{margin:0}
+.nqrow{display:flex;align-items:center;gap:8px;padding:6px 4px;border-top:1px dashed #A5F3FC;flex-wrap:wrap}
+.nqrow:first-of-type{border-top:0}
+.nqunit{min-width:110px}
+.qunits{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-top:8px;max-height:360px;overflow:auto}
+.qunit{border:1px solid var(--c-border);border-radius:10px;padding:8px}
+.qunit-h{display:flex;gap:6px;align-items:center;margin-bottom:4px;font-size:14px}
+.qunit .qlist{max-height:none;margin:0}
 
 </style>
 </head>
@@ -843,11 +850,12 @@ function createCore(A) {
   }
   /* 공개 순서: '공개 대기'·'제작 완료' 게임에 1, 2, 3… 번호를 붙여 두고 [다음 차례 공개]로 1번부터 공개해요.
    * 다른 상태가 되면 순서에서 빠지고, 남은 번호는 1부터 빈틈없이 다시 매겨요 */
-  function queued() { return all('Games').filter(function (g) { return N(g.queue) > 0 && (g.status === 'ready' || g.status === 'done'); }).sort(function (a, b) { return N(a.queue) - N(b.queue); }); }
+  function queued(unitId) { return all('Games').filter(function (g) { return N(g.queue) > 0 && (g.status === 'ready' || g.status === 'done') && (!unitId || g.unitId === unitId); }).sort(function (a, b) { return N(a.queue) - N(b.queue); }); }   // 공개 순서는 단원마다 따로 1, 2, 3…
   function normalizeQueue(first) {   // first: 같은 번호가 겹치면 이 게임을 앞에 둬요 (방금 번호를 바꾼 게임)
     all('Games').forEach(function (g) { if (S(g.queue) !== '' && !(N(g.queue) > 0 && (g.status === 'ready' || g.status === 'done'))) { g.queue = ''; update('Games', g); } });
     var l = queued(); l.sort(function (a, b) { return N(a.queue) - N(b.queue) || (a.gameId === first ? -1 : b.gameId === first ? 1 : 0); });
-    l.forEach(function (g, i) { if (N(g.queue) !== i + 1 || S(g.queue) !== String(i + 1)) { g.queue = String(i + 1); update('Games', g); } });
+    var cnt = {};
+    l.forEach(function (g) { var i = cnt[g.unitId] = (cnt[g.unitId] || 0) + 1; if (S(g.queue) !== String(i)) { g.queue = String(i); update('Games', g); } });
   }
   function releaseDue() {
     var nx = SV('release.next'); if (!nx || nx > C.today) return;
@@ -1015,14 +1023,23 @@ function createCore(A) {
     return o;
   }
   function canAccessGrade(st, g, allow) { return gradeOrd(g) <= gradeOrd(gcode(st)) || !!(allow || allowedUpper(st))[g]; }
+  /* 게임을 할 수 있는지 (12/20 규칙)
+   * · 내 학년(허용된 윗학년 포함): '공개' + 그 단원 '수업 완료'여야 할 수 있고, 포인트도 받아요. 수업 전이면 'before' (잠김)
+   * · 아래 학년: '공개'와 '공개 대기' 게임을 언제든 할 수 있지만 포인트는 없어요
+   * · 초등 복습(E): '공개' 게임은 언제든, 포인트는 단원 '수업 완료'일 때만 (예전과 같아요) */
+  function lowerFor(st, game) { return game.scope !== 'classes' && game.gradeCode !== 'E' && gradeOrd(game.gradeCode) < gradeOrd(gcode(st)); }
   function gameState(st, game, units, allow) {
-    var u = units[game.unitId];
-    if (!game || game.status === 'hidden' || game.status === 'ready' || game.status === 'done' || !u || !B(u.visible)) return 'hidden';   // ready = 공개 대기 · done = 제작 완료 (둘 다 학생에게는 안 보여요)
+    var u = game ? units[game.unitId] : null;
+    if (!game || game.status === 'hidden' || game.status === 'done' || !u || !B(u.visible)) return 'hidden';   // done = 제작 완료 (학생에게는 안 보여요)
     if (game.scope === 'classes') { if (S(game.scopeClasses).split(',').map(trim).indexOf(ccode(st)) < 0) return 'hidden'; }
     else if (game.scope !== 'all') { if (!canAccessGrade(st, game.gradeCode, allow)) return 'locked'; }
+    var low = st.studentId !== 'PREVIEW' && lowerFor(st, game);
+    if (game.status === 'ready' && !low) return 'hidden';   // 공개 대기: 아래 학년 학생에게만 열려요 (복습용)
     if (game.status === 'preparing') return 'preparing';
+    if (!low && game.gradeCode !== 'E' && st.studentId !== 'PREVIEW' && !B(u.pointsEnabled)) return 'before';   // 수업 전 단원
     return 'ok';
   }
+  function pointsFor(st, game, u) { return !!(game && u && B(u.pointsEnabled) && !lowerFor(st, game)); }   // 이 게임으로 포인트를 받을 수 있는지
   function better(type, a, b) { return type === 'low' ? a < b : a > b; }
 
   /* ---------- 최고 기록 모음 (Bests) ---------- */
@@ -1395,7 +1412,7 @@ function createCore(A) {
     var st = C.student, units = unitsMap(), allow = allowedUpper(st), my = gcode(st), sid = seasonIdOf(C.today);
     var games = all('Games'), seasonIds = sid ? seasonGamesFor(sid, my) : [];
     var grades = CONTENT_GRADES.map(function (g) {
-      var vis = games.filter(function (x) { return x.gradeCode === g && x.status !== 'hidden' && x.status !== 'ready' && x.status !== 'done' && units[x.unitId] && B(units[x.unitId].visible) && (x.scope !== 'classes' || S(x.scopeClasses).split(',').map(trim).indexOf(ccode(st)) >= 0); });
+      var vis = games.filter(function (x) { if (x.gradeCode !== g) return false; var gs0 = gameState(st, x, units, allow); return gs0 === 'ok' || gs0 === 'preparing' || gs0 === 'before' || gs0 === 'locked'; });
       var state;
       if (gradeOrd(g) > gradeOrd(my) && !allow[g]) state = 'locked';
       else if (!vis.length) state = 'empty';
@@ -1416,10 +1433,10 @@ function createCore(A) {
       var us = all('Units').filter(function (u) { return u.gradeCode === p.gradeCode && B(u.visible); });
       us.sort(function (a, b) { return N(a.order) - N(b.order); });
       out.units = us.map(function (u, i) {
-        var gl = games.filter(function (g) { return g.unitId === u.unitId; }).filter(function (g) { var s = gameState(st, g, units, allow); return s === 'ok' || s === 'preparing'; });
+        var gl = games.filter(function (g) { return g.unitId === u.unitId; }).filter(function (g) { var s = gameState(st, g, units, allow); return s === 'ok' || s === 'preparing' || s === 'before'; });
         gl.sort(function (a, b) { return N(a.order) - N(b.order); });
         return {
-          unitId: u.unitId, name: u.name, order: i + 1, pointsEnabled: B(u.pointsEnabled), tier: out.myTierAvg.units[u.unitId] || 0,
+          unitId: u.unitId, name: u.name, order: i + 1, pointsEnabled: !!gl[0] ? pointsFor(st, gl[0], u) : (B(u.pointsEnabled) && !(p.gradeCode !== 'E' && gradeOrd(p.gradeCode) < gradeOrd(my))), lower: p.gradeCode !== 'E' && gradeOrd(p.gradeCode) < gradeOrd(my), before: gl.some(function (g) { return gameState(st, g, units, allow) === 'before'; }), tier: out.myTierAvg.units[u.unitId] || 0,
           games: gl.map(function (g) { return { tier: myTiers[g.gameId] || 0, gameId: g.gameId, url: g.url, name: g.name, description: S(g.description), category: g.category, status: g.status, rankingEnabled: B(g.rankingEnabled), scoreType: g.scoreType, isSeason: seasonIds.indexOf(g.gameId) >= 0 && B(g.rankingEnabled), myBest: st.studentId === 'PREVIEW' ? null : allTimeBest(st.studentId, g.gameId, g.scoreType) }; })
         };
       });
@@ -1600,6 +1617,7 @@ function createCore(A) {
     if (s === 'hidden') fail('NOT_FOUND', msg('GM-02'));
     if (s === 'locked') fail('FORBIDDEN', msg('GM-03'));
     if (s === 'preparing') fail('CONFLICT', msg('GM-04'));
+    if (s === 'before') fail('CONFLICT', '이 단원은 수업이 끝나면 열려요.');
     var lk = st.studentId === 'PREVIEW' ? null : playLock(); if (lk) fail('PLAY_LOCKED', lk.message);
     var playId = 'P-' + C.today.replace(/-/g, '') + '-' + A.random(8); // 설정 시트를 매번 고치지 않도록 순번 대신 무작위
     insert('Plays', { playId: playId, studentId: st.studentId, gameId: game.gameId, year: '', gradeCodeAtPlay: gcode(st), classAtPlay: st.class, seasonId: '', startedAt: C.nowIso, endedAt: '', receivedAt: '', durationSec: '', score: '', wrongCount: '', correctCount: '', totalCount: '', status: 'started', invalidReason: '', deviceId: C.deviceId, pointsGiven: 0, playDate: '', response: '' });
@@ -1607,7 +1625,7 @@ function createCore(A) {
     var u = units[game.unitId], sums = todayPointSums(st.studentId, C.today), mi = missionFor(st, C.today);
     return {
       playId: playId, game: { gameId: game.gameId, name: game.name, url: game.url, gradeCode: game.gradeCode, unitOrder: unitOrderOf(game), scoreType: game.scoreType, rankingEnabled: B(game.rankingEnabled) },
-      unitPointsEnabled: !!(u && B(u.pointsEnabled)), todayRemaining: Math.max(0, SN('points.dailyPlayCap') - sums.play),
+      unitPointsEnabled: pointsFor(st, game, u), lowerGrade: lowerFor(st, game), todayRemaining: Math.max(0, SN('points.dailyPlayCap') - sums.play),
       mission: mi && mi.game.gameId === game.gameId ? missionView(mi, st) : null,
       levelPasses: levelPasses(st.studentId, game.gameId), levelRule: { rate: LV_PASS_RATE, count: LV_PASS_COUNT }
     };
@@ -1638,11 +1656,11 @@ function createCore(A) {
       play.response = JSON.stringify(resI); update('Plays', play); return resI;
     }
     play.status = 'valid';
-    var units = unitsMap(), u = game ? units[game.unitId] : null, taught = !!(u && B(u.pointsEnabled));
+    var units = unitsMap(), u = game ? units[game.unitId] : null, taught = pointsFor(st, game, u), lowerG = !!(game && lowerFor(st, game));
     var sums = todayPointSums(st.studentId, playDate), pts = { play: 0, best: 0, mission: 0, attend: 0, streak: 0 }, reasons = [];
     var cap = SN('points.dailyPlayCap');
     // 1. 참여 포인트
-    if (!taught) reasons.push('notTaught');
+    if (!taught) reasons.push(lowerG ? 'lowerGrade' : 'notTaught');
     else if (sums.play >= cap) reasons.push('cap');
     else {
       var give = Math.min(SN('points.play'), cap - sums.play);
@@ -2220,7 +2238,7 @@ function createCore(A) {
     var qFirst = null; // eslint-disable-line no-unused-vars
     if (p.queue !== undefined) {
       var qv = S(p.queue) === '' ? 0 : Math.round(N(p.queue));
-      if (qv === -1) qv = queued().filter(function (x) { return x.gameId !== g.gameId; }).length + 1;   // -1: 맨 뒤에 넣기
+      if (qv === -1) qv = queued(g.unitId).filter(function (x) { return x.gameId !== g.gameId; }).length + 1;   // -1: 그 단원 맨 뒤에 넣기
       if (qv < 0 || qv > 999) fail('VALIDATION', '공개 순서는 1 이상의 숫자예요.');
       if (qv && g.status !== 'ready' && g.status !== 'done') fail('VALIDATION', '공개 대기나 제작 완료 게임만 공개 순서에 넣을 수 있어요.');
       var oldQ = (g.status === 'ready' || g.status === 'done') ? N(g.queue) : 0;
@@ -2596,17 +2614,17 @@ function createCore(A) {
     setSetting('catalog.seen', JSON.stringify(seen));
     return { added: added, skipped: skipped, catalogSeen: seen };
   });
-  def('admin.games.releaseNext', 'admin', true, function () {
-    var l = queued(); if (!l.length) fail('NOT_FOUND', '공개 순서에 넣은 게임이 없어요.');
+  def('admin.games.releaseNext', 'admin', true, function (p) {   // unitId: 그 단원의 1번을 공개 (없으면 전체에서 첫 단원)
+    var l = queued(p.unitId ? S(p.unitId) : null); if (!l.length) fail('NOT_FOUND', '공개 순서에 넣은 게임이 없어요.');
     var g = l[0]; g.status = 'public'; g.queue = ''; g.releaseAt = ''; update('Games', g); audit('games.releaseNext', g.gameId);
     refreshReleaseNext();
-    var nx = queued()[0];
-    return { gameId: g.gameId, name: g.name, gradeCode: g.gradeCode, next: nx ? { gameId: nx.gameId, name: nx.name } : null };
+    var nx = queued(g.unitId)[0];
+    return { gameId: g.gameId, name: g.name, gradeCode: g.gradeCode, unitId: g.unitId, next: nx ? { gameId: nx.gameId, name: nx.name } : null };
   });
   /* 공개 순서를 한 번에: order에 적은 순서대로 1, 2, 3… (빠진 공개 대기·제작 완료 게임은 순서에서 빠져요) */
   def('admin.games.setQueue', 'admin', true, function (p) {
-    var order = (p.order || []).map(S).slice(0, 500), pos = {};
-    order.forEach(function (id, i) { if (!(id in pos)) pos[id] = i + 1; });
+    var order = (p.order || []).map(S).slice(0, 500), pos = {}, per = {};
+    order.forEach(function (id) { var g0 = gameById(id); if (!g0 || id in pos) return; pos[id] = per[g0.unitId] = (per[g0.unitId] || 0) + 1; });   // 단원마다 따로 번호
     all('Games').forEach(function (g) {
       var want = (g.gameId in pos) && (g.status === 'ready' || g.status === 'done') ? String(pos[g.gameId]) : '';
       if (S(g.queue) !== want) { g.queue = want; update('Games', g); }
@@ -3404,7 +3422,7 @@ var TEXT = {
   'C-01': '지금 나가면 이번 판은 기록되지 않아요. 나갈까요?', 'C-02': '제출하면 되돌릴 수 없어요. 제출할까요?', 'C-03': '{품목}을(를) {가격} P로 교환 신청할까요? 선생님이 교실에서 전달해 주시면 포인트가 차감돼요.',
   'C-04': '아직 저장하지 못한 게임 기록이 {n}개 있어요. 지금 로그아웃하면 사라져요. 로그아웃할까요?', 'C-05': '구글 계정 연결을 해제할까요?', 'C-06': '{품목} 교환 신청을 취소할까요?',
   'AD-03': '아이디는 영문과 숫자 4~20자로 만들어 주세요.', 'AD-04': '이름을 입력해 주세요.', 'AD-05': '비밀번호는 영문과 숫자를 모두 넣어 8~30자로 만들어 주세요.', 'AD-06': '비밀번호가 서로 달라요.', 'AD-90': '저장했어요.',
-  'CT-20': "'{단원}' 단원 포인트 지급을 켰어요.", 'CT-21': "'{단원}' 단원 포인트 지급을 껐어요.", 'TX-03': '메뉴는 1개 이상 보여야 해요.',
+  'CT-20': "'{단원}' 단원을 수업 완료로 바꿨어요. 이 학년 학생들이 게임을 하고 포인트를 받을 수 있어요.", 'CT-21': "'{단원}' 단원을 수업 전으로 바꿨어요. 이 학년 학생에게는 잠겨요.", 'TX-03': '메뉴는 1개 이상 보여야 해요.',
   'AT-01': '{이름} 학생의 {날짜} 출석을 추가했어요. (+{n} P)', 'AP-01': '교환을 완료했어요. {이름} 학생 포인트에서 {n} P를 차감했어요.', 'AP-20': '잔액이 부족해 건너뛴 학생이 {n}명 있어요.', 'AP-40': '학년도 포인트 초기화를 마쳤어요.',
   'YR-02': '아직 학년도 포인트 초기화를 하지 않았어요. 전환 전에 초기화하는 것을 권장해요.', 'YR-10': '한 번에 2000줄까지 넣을 수 있어요.',
   'C-A0': '저장하지 않은 내용이 있어요. 나갈까요?', 'C-A1': '{이름} 학생의 비밀번호를 초기화할까요? 지금 로그인된 기기에서도 로그아웃돼요.', 'C-A2': "{이름} 학생을 '{상태}'(으)로 바꿀까요? 이 학생은 로그인할 수 없게 되고 기록은 보관돼요.",
@@ -4078,7 +4096,7 @@ function renderGames(app, gradeCode) {
       d.units.forEach(function (u, i) { if (u.pointsEnabled && u.games.length) openIdx = i; });
       if (openIdx < 0) d.units.forEach(function (u, i) { if (openIdx < 0 && u.games.length) openIdx = i; });
       d.units.forEach(function (u, i) {
-        var status = !u.games.length ? '준비 중' : !u.pointsEnabled ? '수업 전 · 포인트 없음' : '게임 ' + u.games.length + '개';
+        var status = !u.games.length ? '준비 중' : u.lower ? '지난 학년 복습 · 포인트 없음' : u.before && !u.pointsEnabled ? '수업이 끝나면 열려요' : !u.pointsEnabled ? '포인트 없음' : '게임 ' + u.games.length + '개';
         var grid = h('div.game-grid');
         u.games.forEach(function (g) { grid.appendChild(gameCard(g, u, d)); });
         if (wide) {
@@ -4109,7 +4127,7 @@ function gameCard(g, u, d) {
   if (!g.rankingEnabled) badges.push(h('span.badge', '연습용'));
   if (g.category === 'puzzle') badges.push(h('span.badge', '퍼즐'));
   if (featureOn('tier') && g.tier) badges.unshift(tierBadge(g.tier));
-  var info = u.pointsEnabled ? ('1판 +' + d.pointsPerPlay + 'P · ' + (d.todayRemaining > 0 ? '오늘 ' + d.todayRemaining + 'P 더 받을 수 있어요' : '오늘 참여 포인트를 모두 받았어요')) : '수업 전이라 포인트가 없어요';
+  var info = u.pointsEnabled ? ('1판 +' + d.pointsPerPlay + 'P · ' + (d.todayRemaining > 0 ? '오늘 ' + d.todayRemaining + 'P 더 받을 수 있어요' : '오늘 참여 포인트를 모두 받았어요')) : u.lower ? '지난 학년 게임이라 포인트가 없어요 (복습용)' : '수업 전이라 포인트가 없어요';
   var infoEl = h('div.small.muted.ginfo', h('span.nw', info));   // 문장 단위로만 줄을 바꿔요 ('점'만 떨어지지 않게)
   if (g.myBest !== null && g.myBest !== undefined) infoEl.appendChild(h('span.nw', ' · 내 최고 ' + fmtScore(g.myBest, g.scoreType)));
   return h('div.card.tight.game-card',
@@ -4646,7 +4664,7 @@ route('/play/:gameId', function (app, prm) {
       info = d; gameGrade = d.game.gradeCode;
       titleEl.textContent = wide ? gradeName(d.game.gradeCode) + ' · ' + d.game.unitOrder + '단원 · ' + d.game.name : d.game.name;
       missionEl.textContent = d.mission ? '오늘의 미션 ' + d.mission.progress + ' / ' + d.mission.need + (d.mission.condition === 'plays' ? '판' : '') : '';
-      chipEl.textContent = d.unitPointsEnabled ? '오늘 +' + d.todayRemaining + 'P 남음' : '포인트 없음 (수업 전)';
+      chipEl.textContent = d.unitPointsEnabled ? '오늘 +' + d.todayRemaining + 'P 남음' : '포인트 없음 (복습)';
       chipEl.className = d.unitPointsEnabled ? 'chip' : 'chip neutral';
       ps.name = d.game.name; ps.since = Date.now();
       launch('play', d.playId);
@@ -4765,7 +4783,7 @@ route('/play/:gameId', function (app, prm) {
       if (pts.streak) lines.push('이번 주 개근 보너스 +' + pts.streak + ' P');
       if (pts.mission) lines.push('오늘의 미션 완료 +' + pts.mission + ' P');
       if (r.mission && !r.mission.done) lines.push(r.mission.condition === 'plays' ? '오늘의 미션 ' + r.mission.progress + ' / ' + r.mission.need + '판 · ' + (r.mission.need - r.mission.progress) + '판 더 하면 +' + r.mission.points + ' P' : '오늘의 미션 목표에 아직 닿지 않았어요 · 달성하면 +' + r.mission.points + ' P');
-      var reasons = { cap: '오늘 참여 포인트를 모두 받았어요', notTaught: '수업 전 단원이라 포인트가 없어요', bestUsed: '최고 기록 보너스는 오늘 다 받았어요' };
+      var reasons = { cap: '오늘 참여 포인트를 모두 받았어요', notTaught: '복습 게임이라 포인트가 없어요 (지난 학년 또는 수업 전 단원)', bestUsed: '최고 기록 보너스는 오늘 다 받았어요' };
       (r.reasons || []).forEach(function (x) { if (reasons[x]) lines.push(reasons[x]); });
       var list = h('div.card.tight', { style: 'width:100%;text-align:left' }, lines.map(function (l) { return h('div', { style: 'padding:4px 0' }, l); }), h('div.divider'), h('div.small.muted', '오늘 남은 참여 포인트 ' + r.todayRemaining + ' P'), r.seasonRank ? h('div.small.muted', '이번 시즌 내 학년 ' + r.seasonRank + '위') : null);
       body.appendChild(list);
@@ -5235,7 +5253,7 @@ route('/admin/content', function (app, p, q) {
       var nm = field({ label: '이름', max: 40, value: u ? u.name : '' });
       var vis = h('input', { type: 'checkbox', checked: u ? u.visible : true }), pts = h('input', { type: 'checkbox', checked: u ? u.pointsEnabled : false });
       formDialog({
-        title: u ? '단원 편집' : '단원 추가', body: [nm.el, h('label.check', vis, '학생에게 보이기'), h('label.check', pts, '수업 완료·포인트 지급'), h('div.help', '수업을 마친 뒤 켜 주세요. 켜면 이 단원 게임에서 포인트를 받아요.')],
+        title: u ? '단원 편집' : '단원 추가', body: [nm.el, h('label.check', vis, '학생에게 보이기'), h('label.check', pts, '수업 완료 (게임 열림 · 포인트 지급)'), h('div.help', '수업을 마친 뒤 켜 주세요. 켜면 이 학년 학생들이 이 단원 게임을 할 수 있고 포인트도 받아요. 끄면 이 학년 학생에게는 잠겨요. (윗학년 학생은 공개 게임을 복습으로 할 수 있지만 포인트는 없어요.)')],
         extra: u ? [{ label: '삭제', kind: 'danger-outline', onClick: function (dl) { api('admin.units.delete', { unitId: u.unitId }).then(function () { dl.close(); toast('단원을 삭제했어요.'); go('#/admin/content?grade=' + grade); render(); }).catch(errToast); return { then: 1 }; } }] : [],
         onSave: function () { return api('admin.units.save', { unit: { unitId: u ? u.unitId : null, gradeCode: grade, name: nm.value, visible: vis.checked, pointsEnabled: pts.checked } }).then(function () { toast(t('AD-90')); render(); }); },
         onError: function (e) { nm.error(e.message); }
@@ -5356,25 +5374,37 @@ function allGamesView(body, filter, bulk) {
     var count = { all: rows.length, public: 0, ready: 0, done: 0, hidden: 0, preparing: 0 };
     rows.forEach(function (r) { count[r.g.status] = (count[r.g.status] || 0) + 1; });
     var inQ = function (g) { return g.queue > 0 && (g.status === 'ready' || g.status === 'done'); };
-    var qRows = rows.filter(function (r) { return inQ(r.g); }).sort(function (a, b) { return a.g.queue - b.g.queue; });
+    var qRows = rows.filter(function (r) { return inQ(r.g); }).sort(function (a, b) { return CONTENT_GRADES.indexOf(a.g.gradeCode) - CONTENT_GRADES.indexOf(b.g.gradeCode) || a.uOrder - b.uOrder || a.g.queue - b.g.queue; });   // 공개 순서는 단원마다 1, 2, 3…
     count.queue = qRows.length;
     if (syncCatalog(list, filter)) return;
     if (bulk) { gamesBulkView(body, rows, filter); return; }
     var addBtn = h('div.row', { style: 'gap:8px' }, h('button.btn', { type: 'button', onclick: function () { go('#/admin/content?grade=ALL&status=' + filter + '&bulk=1'); } }, '✏️ 전체 편집'), h('button.btn.primary', { type: 'button', onclick: function () { addGameDialog(list); } }, icon('plus', 18), '게임 추가'));
     body.appendChild(h('div.row.between.wrap', { style: 'gap:8px' }, seg([['all', '전체 ' + count.all], ['public', '공개 ' + count.public], ['ready', '공개 대기 ' + count.ready], ['done', '제작 완료 ' + count.done], ['hidden', '제작 중 ' + count.hidden], ['preparing', '준비 중 ' + count.preparing], ['queue', '🔢 공개 순서 ' + count.queue]], filter, function (v) { go('#/admin/content?grade=ALL&status=' + v); }), addBtn));
-    // 다음 차례 공개: 공개 순서 1번 게임을 바로 공개해요
+    // 다음 차례 공개: 단원마다 공개 순서 1번 게임을 바로 공개해요
     if (qRows.length) {
-      var nx = qRows[0].g, nxBtn = h('button.btn.primary', { type: 'button' }, '🚀 다음 차례 공개');
-      nxBtn.addEventListener('click', function () {
-        confirmBox('‘' + nx.name + '’(' + gradeName(nx.gradeCode) + ') 게임을 지금 학생들에게 공개할까요?', '공개').then(function (ok) {
-          if (!ok) return; var done = busy(nxBtn, '공개 중…');
-          api('admin.games.releaseNext', {}).then(function (res) { done(); rows.forEach(function (x) { if (x.g.gameId === res.gameId) { x.g.status = 'public'; x.g.queue = 0; x.g.releaseAt = ''; commitContent(x.g.gradeCode, x.d); } else if (inQ(x.g)) { x.g.queue -= 1; commitContent(x.g.gradeCode, x.d); } }); toast('‘' + res.name + '’을(를) 공개했어요.' + (res.next ? ' 다음 차례는 ‘' + res.next.name + '’이에요.' : ' 공개 순서가 모두 끝났어요.')); redraw(); }).catch(function (e) { done(); errToast(e); });
+      var byU = [], seenU = {};
+      qRows.forEach(function (r) { var k = r.g.unitId; if (!seenU[k]) { seenU[k] = { u: r.unit, list: [] }; byU.push(seenU[k]); } seenU[k].list.push(r); });
+      var nq = h('div.card.nextq', h('div.small.muted', { style: 'margin-bottom:6px' }, '다음 차례 (단원마다 공개 순서 1번)'));
+      byU.forEach(function (grp) {
+        var nx = grp.list[0].g, nxBtn = h('button.btn.sm.primary', { type: 'button' }, '🚀 공개');
+        nxBtn.addEventListener('click', function () {
+          confirmBox('‘' + nx.name + '’(' + gradeName(nx.gradeCode) + ' · ' + (grp.u.name || '') + ') 게임을 지금 학생들에게 공개할까요?', '공개').then(function (ok) {
+            if (!ok) return; var done = busy(nxBtn, '공개 중…');
+            api('admin.games.releaseNext', { unitId: nx.unitId }).then(function (res) {
+              done();
+              rows.forEach(function (x) { if (x.g.gameId === res.gameId) { x.g.status = 'public'; x.g.queue = 0; x.g.releaseAt = ''; commitContent(x.g.gradeCode, x.d); } else if (inQ(x.g) && x.g.unitId === res.unitId) { x.g.queue -= 1; commitContent(x.g.gradeCode, x.d); } });
+              toast('‘' + res.name + '’을(를) 공개했어요.' + (res.next ? ' 이 단원의 다음 차례는 ‘' + res.next.name + '’이에요.' : ' 이 단원의 공개 순서가 끝났어요.')); redraw();
+            }).catch(function (e) { done(); errToast(e); });
+          });
         });
+        nq.appendChild(h('div.nqrow',
+          h('span.gtag', { style: 'background:' + (GRADE_COLORS[nx.gradeCode] || '#64748B') }, gradeName(nx.gradeCode)),
+          h('span.small.muted.nqunit', grp.u.name || '-'),
+          h('span.qnum', '1'), h('b', nx.name),
+          grp.list[1] ? h('span.small.muted.ellipsis', '그다음: ' + grp.list.slice(1, 3).map(function (r) { return r.g.queue + '. ' + r.g.name; }).join(' · ') + (grp.list.length > 3 ? ' …' : '')) : h('span'),
+          h('span.grow'), nxBtn));
       });
-      body.appendChild(h('div.card.nextq', h('div.row.between.wrap', { style: 'gap:10px' },
-        h('div', h('div.small.muted', '다음 차례 (공개 순서 1번)'), h('div', { style: 'display:flex;gap:8px;align-items:center;margin-top:4px' }, h('span.gtag', { style: 'background:' + (GRADE_COLORS[nx.gradeCode] || '#64748B') }, gradeName(nx.gradeCode)), h('b', nx.name), statusBadge(nx.status)),
-          qRows[1] ? h('div.small.muted', { style: 'margin-top:4px' }, '그다음: ' + qRows.slice(1, 4).map(function (r) { return r.g.queue + '. ' + r.g.name; }).join(' · ') + (qRows.length > 4 ? ' …' : '')) : null),
-        nxBtn)));
+      body.appendChild(nq);
     }
     var shown = filter === 'queue' ? qRows.slice() : rows.filter(function (r) { return filter === 'all' || r.g.status === filter; });
     if (filter !== 'queue') shown.sort(function (a, b) { return CONTENT_GRADES.indexOf(a.g.gradeCode) - CONTENT_GRADES.indexOf(b.g.gradeCode) || a.uOrder - b.uOrder || a.g.order - b.g.order; });
@@ -5435,12 +5465,12 @@ function allGamesView(body, filter, bulk) {
         h('td.gamecell', h('div', { style: 'font-weight:600' }, g.name), h('div.small.muted', g.gameId + (g.hasPlays ? ' · 기록 있음' : '')), memoCell),
         h('td', h('div.col', { style: 'gap:6px;align-items:flex-start' }, sel, qBox, relBox, g.releaseAt ? h('div.small.relbadge', '📅 ' + (+g.releaseAt.slice(5, 7)) + '/' + (+g.releaseAt.slice(8)) + ' 공개') : null)),
         h('td', h('div.col.small', { style: 'gap:6px' },
-          h('div.row', { style: 'gap:6px;white-space:nowrap' }, ptsSw, h('span', '포인트 ' + (u.pointsEnabled ? '켬' : '끔'))),
+          h('div.row', { style: 'gap:6px;white-space:nowrap' }, ptsSw, h('span', { title: '수업 완료: 이 학년 학생이 게임을 하고 포인트를 받아요 · 수업 전: 이 학년 학생에게는 잠겨요' }, u.pointsEnabled ? '수업 완료' : '수업 전 (잠김)')),
           h('div.row', { style: 'gap:6px;white-space:nowrap' }, rankSw, h('span', '랭킹 ' + (g.rankingEnabled ? '켬' : '끔'))))),
         h('td', h('div.col', { style: 'gap:6px' }, h('button.btn.sm.outline', { type: 'button', onclick: function () { previewGame(g.url, g.gameId); } }, '▶ 미리 해보기'), h('div.row', { style: 'gap:6px' }, editBtn, delBtn))));
     });
-    body.appendChild(h('div.card.mt16', h('p.small.muted', { style: 'margin:0 0 8px' }, '여러 게임을 한꺼번에 바꾸려면 [✏️ 전체 편집]을 누르세요 (상태·공개 순서·예약·랭킹·포인트·메모). 공개 순서를 붙여 두면 [다음 차례 공개]로 1번부터 차례로 공개할 수 있어요. 메모를 누르면 바로 적을 수 있고(Enter로 저장), 공개 예약 날짜를 고르면 그날부터 저절로 공개돼요. 포인트는 단원 단위라서 같은 단원의 게임에 모두 적용돼요(켬 = 수업 완료). 랭킹을 켜면 랭킹 화면에 순위표가 나와요.'),
-      tbl(['학년 · 단원', '게임 · 메모', '상태', '포인트 · 랭킹', ''], trs)));
+    body.appendChild(h('div.card.mt16', h('p.small.muted', { style: 'margin:0 0 8px' }, '여러 게임을 한꺼번에 바꾸려면 [✏️ 전체 편집]을 누르세요 (상태·공개 순서·예약·랭킹·수업 완료·메모). 공개 순서는 단원마다 1, 2, 3…으로 붙고, [🚀 공개]로 그 단원의 1번부터 공개할 수 있어요. 메모를 누르면 바로 적을 수 있고(Enter로 저장), 공개 예약 날짜를 고르면 그날부터 저절로 공개돼요. ‘수업 완료’는 단원 단위예요: 켜면 그 학년 학생이 게임을 하고 포인트를 받아요. 끄면 그 학년에게는 잠기고, 윗학년은 복습으로만 할 수 있어요(포인트 없음). 랭킹을 켜면 랭킹 화면에 순위표가 나와요.'),
+      tbl(['학년 · 단원', '게임 · 메모', '상태', '수업 · 랭킹', ''], trs)));
   }, { cache: 'allgames' });
 }
 /* 게임 삭제: 기록이 있으면 몇 명의 기록인지 보여 주고, 기록까지 함께 지울지 한 번 더 물어요 */
@@ -5495,15 +5525,27 @@ function gamesBulkView(body, rows, backFilter) {
   var drawQ = function () {
     Q = Q.filter(qable);
     clear(qBox);
-    qBox.appendChild(h('div.row.between.wrap', { style: 'gap:8px' }, h('div', h('b', '🔢 공개 순서'), h('span.small.muted', ' · [다음 차례 공개]를 누르면 1번부터 공개돼요. 아래 표에서 ＋를 눌러 넣어요.')), qChanged() ? h('span.badge.warn', '바뀜') : null));
+    qBox.appendChild(h('div.row.between.wrap', { style: 'gap:8px' }, h('div', h('b', '🔢 공개 순서'), h('span.small.muted', ' · 단원마다 따로 번호를 매겨요. [🚀 공개]를 누르면 그 단원의 1번부터 공개돼요. 아래 표에서 ＋를 눌러 넣어요.')), qChanged() ? h('span.badge.warn', '바뀜') : null));
     if (!Q.length) qBox.appendChild(h('div.small.muted', { style: 'padding:10px 2px' }, '아직 순서에 넣은 게임이 없어요. 아래 표의 공개 대기·제작 완료 게임에서 [＋ 순서]를 눌러 보세요.'));
-    else qBox.appendChild(h('ol.qlist', Q.map(function (id, i) {
-      var g = G[id].r.g;
-      return h('li', h('span.qnum', i + 1), h('span.gtag', { style: 'background:' + (GRADE_COLORS[g.gradeCode] || '#64748B') }, gradeName(g.gradeCode)), h('span.qname', g.name),
-        h('button.iconbtn.sm', { type: 'button', 'aria-label': '앞으로', disabled: i === 0, onclick: function () { move(Q, i, -1); refreshQ(); } }, icon('up', 16)),
-        h('button.iconbtn.sm', { type: 'button', 'aria-label': '뒤로', disabled: i === Q.length - 1, onclick: function () { move(Q, i, 1); refreshQ(); } }, icon('down', 16)),
-        h('button.iconbtn.sm', { type: 'button', 'aria-label': '순서에서 빼기', onclick: function () { Q.splice(i, 1); refreshQ(); } }, '✕'));
-    })));
+    else {
+      // 단원마다 따로 1, 2, 3… (▲▼는 같은 단원 안에서만 움직여요)
+      var units = [], seen = {};
+      rows.forEach(function (r) { var k = r.g.unitId; if (!seen[k] && Q.some(function (id) { return G[id].r.g.unitId === k; })) { seen[k] = 1; units.push(r); } });
+      var wrap = h('div.qunits');
+      units.forEach(function (ur) {
+        var ids = Q.filter(function (id) { return G[id].r.g.unitId === ur.g.unitId; });
+        wrap.appendChild(h('div.qunit', h('div.qunit-h', h('span.gtag', { style: 'background:' + (GRADE_COLORS[ur.g.gradeCode] || '#64748B') }, gradeName(ur.g.gradeCode)), h('b', ur.unit.name || '-')),
+          h('ol.qlist', ids.map(function (id, i) {
+            var g = G[id].r.g;
+            var swap = function (d) { var a = Q.indexOf(id), b2 = Q.indexOf(ids[i + d]); Q[a] = ids[i + d]; Q[b2] = id; refreshQ(); };
+            return h('li', h('span.qnum', i + 1), h('span.qname', g.name),
+              h('button.iconbtn.sm', { type: 'button', 'aria-label': '앞으로', disabled: i === 0, onclick: function () { swap(-1); } }, icon('up', 16)),
+              h('button.iconbtn.sm', { type: 'button', 'aria-label': '뒤로', disabled: i === ids.length - 1, onclick: function () { swap(1); } }, icon('down', 16)),
+              h('button.iconbtn.sm', { type: 'button', 'aria-label': '순서에서 빼기', onclick: function () { Q.splice(Q.indexOf(id), 1); refreshQ(); } }, '✕'));
+          }))));
+      });
+      qBox.appendChild(wrap);
+    }
   };
   var refreshQ = function () { drawQ(); Object.keys(rowRefs).forEach(function (id) { rowRefs[id].q(); }); bar.refresh(); };
   body.appendChild(qBox);
@@ -5520,8 +5562,8 @@ function gamesBulkView(body, rows, backFilter) {
     if (g.gradeCode !== lastGrade) { lastGrade = g.gradeCode; lastUnit = ''; trs.push(h('tr.bulkgrade-row', { 'data-grade': g.gradeCode }, h('td', { colspan: 6 }, h('div.bulkgrade', h('span.gtag', { style: 'background:' + (GRADE_COLORS[g.gradeCode] || '#64748B') }, gradeName(g.gradeCode)))))); }
     if (u.unitId && u.unitId !== lastUnit) {
       lastUnit = u.unitId; var uu = U[u.unitId];
-      var usw = sw(uu.c, function (on) { uu.c = on; utr.classList.toggle('chg', uu.c !== uu.o); ulab.textContent = on ? '포인트 켬 (수업 완료)' : '포인트 끔 (수업 전)'; bar.refresh(); }, u.name + ' 포인트');
-      var ulab = h('span.small', uu.c ? '포인트 켬 (수업 완료)' : '포인트 끔 (수업 전)');
+      var usw = sw(uu.c, function (on) { uu.c = on; utr.classList.toggle('chg', uu.c !== uu.o); ulab.textContent = on ? '수업 완료 (게임·포인트 열림)' : '수업 전 (이 학년은 잠김)'; bar.refresh(); }, u.name + ' 수업 완료');
+      var ulab = h('span.small', uu.c ? '수업 완료 (게임·포인트 열림)' : '수업 전 (이 학년은 잠김)');
       var utr = h('tr.bulkunit', { 'data-unit': u.unitId }, h('td', { colspan: 6 }, h('div.row', { style: 'gap:10px;align-items:center' }, h('span', '📘 ' + (u.name || '-')), h('span.grow'), usw, ulab)));
       trs.push(utr); unitRows.push(utr);
     }
@@ -5537,7 +5579,7 @@ function gamesBulkView(body, rows, backFilter) {
     var drawQCell = function () {
       clear(qCell);
       if (!qable(g.gameId)) { qCell.appendChild(h('span.small.muted', '—')); return; }
-      var i = Q.indexOf(g.gameId);
+      var i = Q.indexOf(g.gameId) < 0 ? -1 : Q.filter(function (id) { return G[id].r.g.unitId === g.unitId; }).indexOf(g.gameId);   // 단원 안에서 몇 번째
       if (i >= 0) qCell.appendChild(h('div.row', { style: 'gap:4px;flex-wrap:nowrap' }, h('span.qnum', i + 1), h('button.iconbtn.sm', { type: 'button', 'aria-label': '순서에서 빼기', title: '순서에서 빼기', onclick: function () { Q.splice(Q.indexOf(g.gameId), 1); refreshQ(); } }, '✕')));
       else qCell.appendChild(h('button.btn.sm.qadd', { type: 'button', onclick: function () { Q.push(g.gameId); refreshQ(); } }, '＋ 순서'));
     };
