@@ -746,7 +746,7 @@ function land() {
       col[col.length - 1] = term(s, it.v); renderCols();
       var tb = TB.els[c].stack.lastChild; if (tb) tb.classList.add('merge');
       floatText(c, eq + coefHtml(s, it.v, true), 'ok');
-      F.winWith(M * 0.5, '동류항끼리 합쳤어요', 600, true);
+      F.winWith(M * 0.8, '동류항끼리 합쳤어요', 600, true);
     }
     return;
   }
@@ -760,7 +760,7 @@ function land() {
     setTimeout(function () { if (!F.ended) F.finish(); }, 1300);
     return;
   }
-  F.winWith(0, could ? why + ' · 다른 칸 맨 위에 동류항이 있었어요' : why, 900, true);   // 쌓기는 0점 (다음 항을 보고 일부러 쌓는 것도 작전!)
+  F.winWith(M * 0.4, could ? why + ' · 다른 칸 맨 위에 동류항이 있었어요' : why, 900, true);   // 쌓기 40% (12/22 점수 올림 · 다음 항을 보고 일부러 쌓는 것도 작전!)
 }
 window.addEventListener('keydown', function (e) {
   if (!TB || !TB.card || F.busy) return;
@@ -773,7 +773,7 @@ window.addEventListener('keydown', function (e) {
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['떨어지는 항을 ◀ ▶(방향키)로 옮겨요. 칸을 눌러도 돼요. ▼는 빨리 내리기.', '<b>같은 종류의 항(동류항)</b> 위에 떨어지면 계수끼리 더해져 하나로 합쳐져요. 합이 <b>0</b>이면 사라져요!', '<b>다음</b> 칸에 다음 항이 미리 보여요. 어디에 둬야 다음 항으로 0을 만들 수 있을지 생각해 보세요!', '점수: 상자 없애기(0) 만점 · 합치기 절반 · 쌓기 0점. 한 칸이 빨간 선까지 차면 끝나요 · 항 ' + COUNT + '개'],
+  rules: ['떨어지는 항을 ◀ ▶(방향키)로 옮겨요. 칸을 눌러도 돼요. ▼는 빨리 내리기.', '<b>같은 종류의 항(동류항)</b> 위에 떨어지면 계수끼리 더해져 하나로 합쳐져요. 합이 <b>0</b>이면 사라져요!', '<b>다음</b> 칸에 다음 항이 미리 보여요. 어디에 둬야 다음 항으로 0을 만들 수 있을지 생각해 보세요!', '점수: 상자 없애기(0) 만점 · 합치기 80% · 쌓기 40%. 한 칸이 빨간 선까지 차면 끝나요 · 항 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () { TB = null; },
   scoring: function () { var L = LEVELS[F.level]; return { max: L.total / COUNT, top: L.top, full: L.full, drop: 0.1, min: 0.5, wrong: 0 }; },
@@ -791,7 +791,7 @@ var F = Frame({
   frame: function () { frameTick(); },
   endTitle: '식 정리 끝!',
   head: ['항', '결과'],
-  row: function (l) { var M = LEVELS[F.level].total / COUNT; return [l.info.text, l.score >= M - 0.01 ? '0 · 없앰' : l.score > 0 ? '합침' : '쌓임']; }
+  row: function (l) { var M = LEVELS[F.level].total / COUNT; return [l.info.text, l.score >= M - 0.01 ? '0 · 없앰' : l.score >= M * 0.6 ? '합침' : l.score > 0 ? '쌓임' : '넘침']; }
 });
 F.start();
 </script>
