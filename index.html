@@ -506,6 +506,19 @@ td > .switch,.tbl .switch{display:inline-block;vertical-align:middle}
 .qunit-h{display:flex;gap:6px;align-items:center;margin-bottom:4px;font-size:14px}
 .qunit .qlist{max-height:none;margin:0}
 
+.stgroups{display:flex;flex-direction:column;gap:12px}
+.stgroup{border:2px solid var(--c-border);border-left-width:8px;border-radius:12px;padding:4px 14px 6px;background:#fff}
+.stgroup-h{display:flex;align-items:center;gap:8px;padding:8px 0 6px;border-bottom:1px dashed var(--c-border);flex-wrap:wrap}
+.stgroup-h b{font-size:16px}
+.stdot{width:12px;height:12px;border-radius:50%;background:currentColor}
+.stcnt{font-size:13px;font-weight:800;padding:1px 8px;border-radius:999px;background:#F1F5F9}
+.strow{border-bottom:1px solid #F1F5F9}.strow:last-child{border-bottom:0}
+.stgroup.st-public{border-color:#86EFAC;border-left-color:#16A34A;background:#F0FDF4}.st-public .stgroup-h{color:#15803D}
+.stgroup.st-ready{border-color:#93C5FD;border-left-color:#2563EB;background:#EFF6FF}.st-ready .stgroup-h{color:#1D4ED8}
+.stgroup.st-done{border-color:#C4B5FD;border-left-color:#7C3AED;background:#F5F3FF}.st-done .stgroup-h{color:#6D28D9}
+.stgroup.st-hidden{border-color:#E2E8F0;border-left-color:#94A3B8;background:#F8FAFC}.st-hidden .stgroup-h{color:#475569}
+.stgroup.st-preparing{border-color:#FCD34D;border-left-color:#D97706;background:#FFFBEB}.st-preparing .stgroup-h{color:#B45309}
+.stgroup-h .muted{color:var(--c-text-2);font-weight:400}
 </style>
 </head>
 <body>
@@ -5266,15 +5279,23 @@ route('/admin/content', function (app, p, q) {
       var games = d.games.filter(function (g) { return g.unitId === unitId; }).sort(function (a, b) { return a.order - b.order; });
       right.appendChild(h('h2.h2', { style: 'margin-bottom:8px' }, u.name + ' · 게임'));
       if (!games.length) right.appendChild(h('p.muted', '아직 게임이 없어요.'));
-      var list = h('div.list');
-      games.forEach(function (g, i) {
-        list.appendChild(h('div.listrow', h('span.game-ico', { style: 'width:40px;height:40px;font-size:16px' }, firstChar(g.name)), h('div.grow', h('div', { style: 'font-weight:600' }, g.name), g.memo ? h('div.small.memo', '📝 ' + g.memo) : null, h('div.small.muted', g.gameId)),
-          statusBadge(g.status),
-          h('button.iconbtn', { type: 'button', 'aria-label': '위로', disabled: i === 0, onclick: function () { move(games, i, -1); games.forEach(function (x, j) { x.order = j + 1; }); commitContent(grade, d); api('admin.games.reorder', { unitId: unitId, gameIds: games.map(function (x) { return x.gameId; }) }).then(drawGames).catch(errToast); } }, icon('up', 18)),
-          h('button.iconbtn', { type: 'button', 'aria-label': '아래로', disabled: i === games.length - 1, onclick: function () { move(games, i, 1); games.forEach(function (x, j) { x.order = j + 1; }); commitContent(grade, d); api('admin.games.reorder', { unitId: unitId, gameIds: games.map(function (x) { return x.gameId; }) }).then(drawGames).catch(errToast); } }, icon('down', 18)),
-          h('button.btn.sm.outline', { type: 'button', onclick: function () { previewGame(g.url, g.gameId); } }, '▶ 미리 해보기'),
-          h('button.btn.sm', { type: 'button', onclick: function () { gameForm(g); } }, '편집'),
-          h('button.btn.sm.danger-outline', { type: 'button', onclick: function () { confirmBox('‘' + g.name + '’ 게임을 삭제할까요?', '삭제', 'danger').then(function (ok) { if (ok) deleteGame(g).then(function () { d.games = d.games.filter(function (x) { return x.gameId !== g.gameId; }); commitContent(grade, d); toast('게임을 삭제했어요.'); drawGames(); }).catch(errToast); }); } }, '삭제')));
+      // 상태별로 칸을 나눠요: 공개 · 공개 대기 · 제작 완료 · 제작 중 · 준비 중
+      var list = h('div.stgroups');
+      var reorder = function () { games.forEach(function (x, j) { x.order = j + 1; }); commitContent(grade, d); api('admin.games.reorder', { unitId: unitId, gameIds: games.map(function (x) { return x.gameId; }) }).catch(errToast); drawGames(); };
+      GAME_STATUS.forEach(function (st) {
+        var grp = games.filter(function (g) { return (g.status || 'hidden') === st[0]; });
+        if (!grp.length) return;
+        var box = h('div.stgroup.st-' + st[0], h('div.stgroup-h', h('span.stdot'), h('b', st[1]), h('span.stcnt', grp.length + '개'), h('span.small.muted.grow', GAME_STATUS_HELP[st[0]] || '')));
+        grp.forEach(function (g, k) {
+          var swap = function (dd) { var o = grp[k + dd], a1 = games.indexOf(g), b1 = games.indexOf(o); games[a1] = o; games[b1] = g; reorder(); };
+          box.appendChild(h('div.listrow.strow', h('span.game-ico', { style: 'width:40px;height:40px;font-size:16px' }, firstChar(g.name)), h('div.grow', h('div', { style: 'font-weight:600' }, g.name), g.memo ? h('div.small.memo', '📝 ' + g.memo) : null, h('div.small.muted', g.gameId)),
+            h('button.iconbtn', { type: 'button', 'aria-label': '위로', disabled: k === 0, onclick: function () { swap(-1); } }, icon('up', 18)),
+            h('button.iconbtn', { type: 'button', 'aria-label': '아래로', disabled: k === grp.length - 1, onclick: function () { swap(1); } }, icon('down', 18)),
+            h('button.btn.sm.outline', { type: 'button', onclick: function () { previewGame(g.url, g.gameId); } }, '▶ 미리 해보기'),
+            h('button.btn.sm', { type: 'button', onclick: function () { gameForm(g); } }, '편집'),
+            h('button.btn.sm.danger-outline', { type: 'button', onclick: function () { confirmBox('‘' + g.name + '’ 게임을 삭제할까요?', '삭제', 'danger').then(function (ok) { if (ok) deleteGame(g).then(function () { d.games = d.games.filter(function (x) { return x.gameId !== g.gameId; }); commitContent(grade, d); toast('게임을 삭제했어요.'); drawGames(); }).catch(errToast); }); } }, '삭제')));
+        });
+        list.appendChild(box);
       });
       right.appendChild(list);
       right.appendChild(h('button.btn.mt12', { type: 'button', onclick: function () { gameForm(null); } }, icon('plus', 18), '게임 추가'));
