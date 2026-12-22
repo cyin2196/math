@@ -5272,7 +5272,9 @@ route('/admin/content', function (app, p, q) {
           statusBadge(g.status),
           h('button.iconbtn', { type: 'button', 'aria-label': '위로', disabled: i === 0, onclick: function () { move(games, i, -1); games.forEach(function (x, j) { x.order = j + 1; }); commitContent(grade, d); api('admin.games.reorder', { unitId: unitId, gameIds: games.map(function (x) { return x.gameId; }) }).then(drawGames).catch(errToast); } }, icon('up', 18)),
           h('button.iconbtn', { type: 'button', 'aria-label': '아래로', disabled: i === games.length - 1, onclick: function () { move(games, i, 1); games.forEach(function (x, j) { x.order = j + 1; }); commitContent(grade, d); api('admin.games.reorder', { unitId: unitId, gameIds: games.map(function (x) { return x.gameId; }) }).then(drawGames).catch(errToast); } }, icon('down', 18)),
-          h('button.btn.sm', { type: 'button', onclick: function () { gameForm(g); } }, '편집')));
+          h('button.btn.sm.outline', { type: 'button', onclick: function () { previewGame(g.url, g.gameId); } }, '▶ 미리 해보기'),
+          h('button.btn.sm', { type: 'button', onclick: function () { gameForm(g); } }, '편집'),
+          h('button.btn.sm.danger-outline', { type: 'button', onclick: function () { confirmBox('‘' + g.name + '’ 게임을 삭제할까요?', '삭제', 'danger').then(function (ok) { if (ok) deleteGame(g).then(function () { d.games = d.games.filter(function (x) { return x.gameId !== g.gameId; }); commitContent(grade, d); toast('게임을 삭제했어요.'); drawGames(); }).catch(errToast); }); } }, '삭제')));
       });
       right.appendChild(list);
       right.appendChild(h('button.btn.mt12', { type: 'button', onclick: function () { gameForm(null); } }, icon('plus', 18), '게임 추가'));
