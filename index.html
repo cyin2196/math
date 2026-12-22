@@ -519,6 +519,7 @@ td > .switch,.tbl .switch{display:inline-block;vertical-align:middle}
 .stgroup.st-hidden{border-color:#E2E8F0;border-left-color:#94A3B8;background:#F8FAFC}.st-hidden .stgroup-h{color:#475569}
 .stgroup.st-preparing{border-color:#FCD34D;border-left-color:#D97706;background:#FFFBEB}.st-preparing .stgroup-h{color:#B45309}
 .stgroup-h .muted{color:var(--c-text-2);font-weight:400}
+.sthelp{line-height:1.5;color:var(--c-text);font-weight:400}.sthelp b{font-weight:800;margin-right:2px}
 </style>
 </head>
 <body>
@@ -5285,7 +5286,7 @@ route('/admin/content', function (app, p, q) {
       GAME_STATUS.forEach(function (st) {
         var grp = games.filter(function (g) { return (g.status || 'hidden') === st[0]; });
         if (!grp.length) return;
-        var box = h('div.stgroup.st-' + st[0], h('div.stgroup-h', h('span.stdot'), h('b', st[1]), h('span.stcnt', grp.length + '개'), h('span.small.muted.grow', GAME_STATUS_HELP[st[0]] || '')));
+        var box = h('div.stgroup.st-' + st[0], h('div.stgroup-h', h('span.stdot'), h('b', st[1]), h('span.stcnt', grp.length + '개'), stHelp(st[0], grade)));
         grp.forEach(function (g, k) {
           var swap = function (dd) { var o = grp[k + dd], a1 = games.indexOf(g), b1 = games.indexOf(o); games[a1] = o; games[b1] = g; reorder(); };
           box.appendChild(h('div.listrow.strow', h('span.game-ico', { style: 'width:40px;height:40px;font-size:16px' }, firstChar(g.name)), h('div.grow', h('div', { style: 'font-weight:600' }, g.name), g.memo ? h('div.small.memo', '📝 ' + g.memo) : null, h('div.small.muted', g.gameId)),
@@ -5369,6 +5370,23 @@ route('/admin/content', function (app, p, q) {
 // 상태: 공개 · 공개 대기(완성됐지만 아직 학생에게 안 보임) · 제작 중(비공개) · 준비 중(학생에게 '준비 중' 카드로 보임)
 var GAME_STATUS = [['public', '공개'], ['ready', '공개 대기'], ['done', '제작 완료'], ['hidden', '제작 중'], ['preparing', '준비 중']];
 var GAME_STATUS_HELP = { public: '학생에게 보이고 할 수 있어요.', ready: '완성됐지만 아직 학생에게 안 보여요. 공개할 때 공개로 바꿔요. 공개 예약 날짜를 정하면 그날 저절로 공개돼요.', done: '다 만들어서 등록까지 된 게임이에요. 학생에게는 안 보여요. 해 보고 공개 대기나 공개로 옮겨요.', hidden: '아직 만드는 중이라 학생에게 안 보여요.', preparing: '학생 화면에 "준비 중" 카드로 보이고, 할 수는 없어요.' };
+/* 학년별 화면: 상태 칸 설명 (그 학년 학생 · 윗학년 학생에게 각각 어떻게 되는지) */
+function stHelp(st, grade) {
+  var me = gradeName(grade), ups = GRADES.slice(GRADES.indexOf(grade) + 1), upTxt = !ups.length ? '' : ups.length >= 3 ? gradeName(ups[0]) + '~' + gradeName(ups[ups.length - 1]) : ups.map(gradeName).join('·');
+  var line = function (who, txt) { return h('div', h('b', who), ' ' + txt); };
+  var box = function () { return h('div.small.sthelp.grow', [].slice.call(arguments)); };
+  if (grade === 'E') {
+    if (st === 'public') return box(line('모든 학생:', '언제든 게임을 할 수 있어요. 포인트는 이 단원이 ‘수업 완료’일 때만 받아요.'));
+    if (st === 'ready') return box(line('모든 학생:', '아직 못 해요. 공개로 바꾸면 열려요. 공개 예약 날짜를 정하면 그날 저절로 공개돼요.'));
+  }
+  if (st === 'public') return box(
+    line(me + ' 학생:', '이 단원이 ‘수업 완료’가 되면 게임을 할 수 있고 포인트도 받아요. 수업 전이면 잠겨 있어요.'),
+    upTxt ? line(upTxt + ' 학생:', '수업 완료와 상관없이 게임은 할 수 있지만 포인트는 받지 못해요 (복습).') : null);
+  if (st === 'ready') return box(
+    line(me + ' 학생:', '아직 못 해요. 공개로 바꾸면 열려요 (공개 예약 날짜를 정하면 그날 저절로 공개).'),
+    upTxt ? line(upTxt + ' 학생:', '게임은 할 수 있지만 포인트는 받지 못해요 (복습).') : null);
+  return h('span.small.muted.grow', GAME_STATUS_HELP[st] || '');
+}
 function statusBadge(st) { return st === 'public' ? h('span.badge.ok', '공개') : st === 'ready' ? h('span.badge.info', '공개 대기') : st === 'done' ? h('span.badge.done', '제작 완료') : st === 'preparing' ? h('span.badge.accent', '준비 중') : h('span.badge', '제작 중'); }
 /* 게임 목록(GAME_CATALOG, README 표에서 만들어져요)에 있는데 아직 안 들어온 게임 → 서버가 '제작 완료'로 등록 */
 var CATALOG_TRIED = false;
