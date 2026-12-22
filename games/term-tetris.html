@@ -136,6 +136,22 @@
   .tfloat i{font-family:'Times New Roman',serif}
   @keyframes tfl{0%{opacity:0;transform:translate(-50%,6px)}15%{opacity:1;transform:translate(-50%,0)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-14px)}}
   .tblk sup,.tcard sup{font-size:.6em}
+  /* 다음 항 미리 보기 · 없앤 상자 */
+  .twrap.mt{flex-direction:row;gap:10px;align-items:stretch}
+  .twrap.mt .tboard{flex:1}
+  .tside{width:clamp(88px,13vw,130px);display:flex;flex-direction:column;gap:10px;flex:none}
+  .tnext,.tclr{background:#fff;border:2px solid #CBD5E1;border-radius:12px;padding:8px 6px;text-align:center}
+  .tside-h{font-size:13px;font-weight:900;color:#64748B;margin-bottom:6px}
+  .tnext-v{min-height:46px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:#FEF3C7;border:2px dashed #D97706;font-size:clamp(17px,3.6vh,22px);font-weight:900;color:#422006;white-space:nowrap;padding:0 4px}
+  .tnext-v i{font-family:'Times New Roman',serif;font-style:italic}
+  .tnext-v sup{font-size:.6em}
+  .tnext-v .tend{font-size:14px;color:#94A3B8}
+  .tclr-v{font-size:clamp(24px,5vh,34px);font-weight:900;color:#16A34A}
+  .tclr-v.pop{animation:tmerge .5s}
+  #game.portrait .twrap.mt{flex-direction:column-reverse}
+  #game.portrait .tside{width:100%;flex-direction:row}
+  #game.portrait .tnext,#game.portrait .tclr{flex:1;display:flex;align-items:center;gap:8px;justify-content:center;padding:4px 8px}
+  #game.portrait .tside-h{margin:0}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -630,11 +646,12 @@ function randCoef(L, v) {
   return Q(nz(v === '1' ? 9 : 6));
 }
 // 다음 항: 맨 위 블록과 같은 종류가 자주 나오고, 가끔은 더하면 0이 되는 항이 나와요
-function nextTerm() {
+function nextTerm(cur) {   // cur: 지금 떨어지는 항 (다음 항이 이것과 짝이 되어 0을 만들 수도 있어요)
   var L = LEVELS[F.level], tops = TB.cols.map(function (c) { return c[c.length - 1]; }).filter(Boolean);
-  if (tops.length && Math.random() < 0.7) {
+  if (cur) tops.push(cur);
+  if (tops.length && Math.random() < 0.75) {
     var tp = tops[rint(0, tops.length - 1)];
-    if (Math.random() < 0.4) return term(Q(-tp.c[0], tp.c[1]), tp.v);
+    if (Math.random() < 0.5) return term(Q(-tp.c[0], tp.c[1]), tp.v);
     return term(randCoef(L, tp.v), tp.v);
   }
   var v = L.vars[rint(0, L.vars.length - 1)];
@@ -645,7 +662,7 @@ function nextTerm() {
 var TB = null;
 function buildBoard() {
   var L = LEVELS[F.level];
-  TB = { cols: [], els: [], y: 0, col: 0, card: null, fast: false, item: null };
+  TB = { cols: [], els: [], y: 0, col: 0, card: null, fast: false, item: null, next: null, cleared: 0 };
   var wrap = el('div', 'twrap mt'), board = el('div', 'tboard'), cols = el('div', 'tcols');
   for (var c = 0; c < L.cols; c++) {
     var col = el('button', 'tcol'); col.type = 'button';
@@ -655,6 +672,11 @@ function buildBoard() {
   }
   var line = el('div', 'tdanger'); board.appendChild(line); TB.line = line;
   board.appendChild(cols); wrap.appendChild(board);
+  // 옆 상자: 다음 항 미리 보기 + 없앤 상자 수
+  var side = el('div', 'tside'), nb = el('div', 'tnext'), cb = el('div', 'tclr');
+  nb.appendChild(el('div', 'tside-h', '다음')); TB.nextEl = el('div', 'tnext-v'); nb.appendChild(TB.nextEl);
+  cb.appendChild(el('div', 'tside-h', '없앤 상자')); TB.clrEl = el('div', 'tclr-v', '0'); cb.appendChild(TB.clrEl);
+  side.appendChild(nb); side.appendChild(cb); wrap.appendChild(side);
   TB.wrap = wrap; TB.board = board;
   // 처음 판: 칸마다 1~2개
   for (c = 0; c < L.cols; c++) { var n = rint(1, 2); for (var k = 0; k < n; k++) { var v = L.vars[rint(0, L.vars.length - 1)]; TB.cols[c].push(term(randCoef(L, v), v)); } }
@@ -668,6 +690,7 @@ function renderCols() {
   });
   if (TB.line) TB.line.style.bottom = (MAXR * bh()) + 'px';
 }
+function showCleared() { if (TB.clrEl) { TB.clrEl.textContent = TB.cleared; TB.clrEl.classList.remove('pop'); void TB.clrEl.offsetWidth; TB.clrEl.classList.add('pop'); } }
 function bh() { var b = TB.board.querySelector('.tblk'); return b ? b.offsetHeight : 28; }
 function landY(c) { return TB.board.clientHeight - TB.els[c].stack.offsetHeight - TB.card.offsetHeight; }
 function place() { var e = TB.els[TB.col].el; TB.card.style.left = (e.offsetLeft + e.offsetWidth / 2) + 'px'; TB.card.style.width = Math.max(e.offsetWidth - 6, 40) + 'px'; TB.card.style.top = TB.y + 'px'; hiTarget(); }
@@ -717,12 +740,13 @@ function land() {
     if (s[0] === 0) {
       col.pop(); renderCols();
       floatText(c, eq + '<b>0</b> ✨', 'zero');
-      F.winWith(M, '0이 돼서 사라졌어요!', 700, true);
+      TB.cleared++; showCleared();
+      F.winWith(M, '0이 돼서 상자가 사라졌어요!', 700, true);
     } else {
       col[col.length - 1] = term(s, it.v); renderCols();
       var tb = TB.els[c].stack.lastChild; if (tb) tb.classList.add('merge');
       floatText(c, eq + coefHtml(s, it.v, true), 'ok');
-      F.win('동류항끼리 합쳤어요', 600);
+      F.winWith(M * 0.5, '동류항끼리 합쳤어요', 600, true);
     }
     return;
   }
@@ -736,8 +760,7 @@ function land() {
     setTimeout(function () { if (!F.ended) F.finish(); }, 1300);
     return;
   }
-  if (could) F.winWith(0, why + ' · 다른 칸 맨 위에 동류항이 있었어요', 1100, false);
-  else F.winWith(M * 0.6, '합칠 곳이 없어서 쌓았어요', 800, true);
+  F.winWith(0, could ? why + ' · 다른 칸 맨 위에 동류항이 있었어요' : why, 900, true);   // 쌓기는 0점 (다음 항을 보고 일부러 쌓는 것도 작전!)
 }
 window.addEventListener('keydown', function (e) {
   if (!TB || !TB.card || F.busy) return;
@@ -750,7 +773,7 @@ window.addEventListener('keydown', function (e) {
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['떨어지는 항을 ◀ ▶(방향키)로 옮겨요. 칸을 눌러도 돼요. ▼는 빨리 내리기.', '<b>같은 종류의 항(동류항)</b> 위에 떨어지면 계수끼리 더해져 하나로 합쳐져요. 합이 <b>0</b>이면 사라져요!', '다른 종류 위에 떨어지면 그냥 쌓여요. 한 칸이 빨간 선까지 차면 끝나요 · 항 ' + COUNT + '개'],
+  rules: ['떨어지는 항을 ◀ ▶(방향키)로 옮겨요. 칸을 눌러도 돼요. ▼는 빨리 내리기.', '<b>같은 종류의 항(동류항)</b> 위에 떨어지면 계수끼리 더해져 하나로 합쳐져요. 합이 <b>0</b>이면 사라져요!', '<b>다음</b> 칸에 다음 항이 미리 보여요. 어디에 둬야 다음 항으로 0을 만들 수 있을지 생각해 보세요!', '점수: 상자 없애기(0) 만점 · 합치기 절반 · 쌓기 0점. 한 칸이 빨간 선까지 차면 끝나요 · 항 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () { TB = null; },
   scoring: function () { var L = LEVELS[F.level]; return { max: L.total / COUNT, top: L.top, full: L.full, drop: 0.1, min: 0.5, wrong: 0 }; },
@@ -758,14 +781,17 @@ var F = Frame({
   round: function (i, F) {
     if (!TB) buildBoard();
     F.ui.stage.appendChild(TB.wrap);
-    var it = nextTerm(); F.info = it;
+    var it = TB.next || nextTerm(); F.info = it;
+    TB.next = i + 1 < COUNT ? nextTerm(it) : null;   // 다음 항을 미리 보여 줘요
+    TB.nextEl.innerHTML = TB.next ? TB.next.html : '<span class="tend">끝</span>';
+    TB.nextEl.dataset.v = TB.next ? TB.next.v : '';
     F.ui.prompt.innerHTML = '<span class="sub">같은 종류 위에 떨어뜨려요 · 0이 되면 사라져요</span><span class="big tt">' + it.html + '</span>';
     spawn(it);
   },
   frame: function () { frameTick(); },
   endTitle: '식 정리 끝!',
   head: ['항', '결과'],
-  row: function (l) { return [l.info.text, l.score > 0 ? '합침' : '쌓임']; }
+  row: function (l) { var M = LEVELS[F.level].total / COUNT; return [l.info.text, l.score >= M - 0.01 ? '0 · 없앰' : l.score > 0 ? '합침' : '쌓임']; }
 });
 F.start();
 </script>
