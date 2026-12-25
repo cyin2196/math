@@ -275,7 +275,7 @@ function onPick(p) {
   var Q = G.qs[G.idx], u = G.ui;
   if (p.x === Q.x && p.y === Q.y) {
     G.busy = true; u.plane.enable(false); cancelAnimationFrame(G.raf);
-    var sec = (performance.now() - G.qStart) / 1000, t = sec + G.wrongThis * WRONG_PENALTY_SEC, s = qScore(t);
+    var sec = (performance.now() - G.qStart) / 1000, t = sec + G.wrongThis * WRONG_PENALTY_SEC, s = Math.round(qScore(t) * Math.pow(0.7, G.wrongThis));   // 틀릴 때마다 30%씩 깎여요
     G.total += s; G.log.push({ q: Q, sec: sec, wrong: G.wrongThis, score: s, ok: true });
     var d = u.plane.dot(p, 'var(--c-success)', 0.42);
     u.sc.textContent = Math.round(G.total) + '점'; u.gain.className = 'gain'; u.gain.textContent = '+' + p1(s);

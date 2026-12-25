@@ -124,9 +124,9 @@ var SCORE_TYPE = 'high';
 var COUNT = 4;
 var LEVELS = {
   // N: 크기 · given: 처음에 채워 둔 칸 수 (답이 하나가 될 때까지 더 늘어날 수 있어요)
-  easy:   { name: '하', total: 600,  count: 4, N: 3, given: 4, shift: [0],        max: 150, top: 20, full: 70 },
-  normal: { name: '중', total: 800,  count: 3, N: 3, given: 2, shift: [-1, 1, 2],  max: 266.6, top: 35, full: 110 },
-  hard:   { name: '상', total: 1000, count: 2, N: 4, given: 6, shift: [0],        max: 500, top: 70, full: 220 }
+  easy:   { name: '하', total: 600,  N: 3, given: 4, shift: [0],        max: 150, top: 20, full: 70 },
+  normal: { name: '중', total: 800,  N: 3, given: 2, shift: [-1, 1, 2],  max: 200, top: 35, full: 110 },
+  hard:   { name: '상', total: 1000, N: 4, given: 6, shift: [0],        max: 250, top: 70, full: 220 }
 };
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
@@ -355,7 +355,7 @@ function Frame(o) {
     if (F.busy) return;
     F.busy = true; cancelAnimationFrame(F.raf);
     var c = sc(F.idx), sec = F.sec();
-    var s = Math.max(0, r1(c.max * timeRate(sec, c.top, c.full, c.drop, c.min) - (c.wrong || 0) * F.wrong));
+    var s = Math.max(0, r1(c.max * timeRate(sec, c.top, c.full, c.drop, c.min) * Math.pow(0.7, F.wrong) - (c.wrong || 0) * F.wrong));   // 틀릴 때마다 이번 문제 점수 30%씩 깎여요 (빨라도 틀리면 손해)
     F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: true });
     F.ui.sc.textContent = Math.round(F.total) + '점';
     F.ui.gain.className = 'gain'; F.ui.gain.textContent = (text ? text + ' · ' : '') + '+' + p1(s);
@@ -373,7 +373,7 @@ function Frame(o) {
   F.miss = function (msg) {
     if (F.busy) return;
     var c = sc(F.idx); F.wrong++; F.wrongTotal++;
-    F.ui.gain.className = 'gain miss'; F.ui.gain.textContent = (msg || '아니에요') + (c.wrong ? ' · −' + c.wrong : '');
+    F.ui.gain.className = 'gain miss'; F.ui.gain.textContent = (msg || '아니에요') + ' · 이번 문제 −30%';
     var st = F.ui.stage; st.classList.remove('shake'); void st.offsetWidth; st.classList.add('shake');
   };
   F.finish = function () { F.busy = true; cancelAnimationFrame(F.raf); end(); };   // 목숨이 다 떨어졌을 때처럼 일찍 끝내기
@@ -707,12 +707,12 @@ function place(t, k) {
 }
 
 /* ==================== 게임 ==================== */
-var OPT = {
+var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['아래에 있는 수를 빈칸에 하나씩 모두 넣어요. 수는 <b>한 번씩만</b> 쓸 수 있어요.', '<b>가로줄, 세로줄, 대각선</b>의 합이 모두 위에 적힌 값과 같아야 해요. 줄 옆의 작은 수가 지금 합이에요 (초록이면 맞음).', '칸을 누르고 수를 누르거나, 수를 누르고 칸을 눌러요. 채운 칸을 다시 누르면 빠져요. 키보드: 방향키, 숫자(음수는 − 먼저), Backspace · 문제 하 4개 · 중 3개 · 상 2개'],
+  rules: ['아래에 있는 수를 빈칸에 하나씩 모두 넣어요. 수는 <b>한 번씩만</b> 쓸 수 있어요.', '<b>가로줄, 세로줄, 대각선</b>의 합이 모두 위에 적힌 값과 같아야 해요. 줄 옆의 작은 수가 지금 합이에요 (초록이면 맞음).', '칸을 누르고 수를 누르거나, 수를 누르고 칸을 눌러요. 채운 칸을 다시 누르면 빠져요. 키보드: 방향키, 숫자(음수는 − 먼저), Backspace · 문제 ' + COUNT + '개'],
   count: COUNT,
-  prepare: function () { OPT.count = LEVELS[F.level].count; QS = []; for (var k = 0; k < OPT.count; k++) QS.push(makePuzzle(F.level)); },   // 난이도마다 판 수가 달라요 (하 4 · 중 3 · 상 2)
+  prepare: function () { QS = []; for (var k = 0; k < COUNT; k++) QS.push(makePuzzle(F.level)); },
   scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.02, min: 0.3, wrong: 0 }; },
   limit: function () { return LEVELS[F.level].full + 90; },
   round: function (i, F) {
@@ -735,8 +735,7 @@ var OPT = {
   endTitle: '마방진 끝!',
   head: ['마방진', '줄의 합'],
   row: function (l) { return [l.info.N + '×' + l.info.N, sgn(l.info.target)]; }
-};
-var F = Frame(OPT);
+});
 window.addEventListener('keydown', function (e) {
   if (!C || F.busy) return;
   var N = C.P.N, d = { ArrowUp: -N, ArrowDown: N, ArrowLeft: -1, ArrowRight: 1 }[e.key];

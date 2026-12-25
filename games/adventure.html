@@ -895,6 +895,51 @@ function raster(im, w, h, scale) {
   if (im) c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
   c.s = scale; return c;
 }
+/* ==================== 도트 그래픽 (정밀 도트) ====================
+ * 매끈한 그림을 작은 캔버스로 줄인 뒤 색을 몇 단계로 나누고(디더링), 가장자리를 어둡게 칠해 도트처럼 만들어요.
+ * 그릴 때는 이미지 보간을 꺼서 점이 또렷하게 보여요. 한 번 만든 그림은 저장해 두고 다시 써요.
+ */
+var PIXC = {};
+var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+function pixelize(src, w, h, opt) {
+  opt = opt || {}; w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
+  var c = document.createElement('canvas'); c.width = w; c.height = h;
+  var x = c.getContext('2d', { willReadFrequently: true });
+  x.imageSmoothingEnabled = true; if ('imageSmoothingQuality' in x) x.imageSmoothingQuality = 'high';
+  if (src) x.drawImage(src, 0, 0, w, h);
+  var d; try { d = x.getImageData(0, 0, w, h); } catch (e) { return c; }
+  var p = d.data, n = w * h, A = new Uint8Array(n), st = opt.step || 20, amp = opt.dither == null ? 6 : opt.dither, i, yy, xx, k;
+  for (yy = 0; yy < h; yy++) for (xx = 0; xx < w; xx++) {
+    i = yy * w + xx; k = i * 4;
+    if (p[k + 3] < 110) { p[k] = p[k + 1] = p[k + 2] = p[k + 3] = 0; continue; }
+    A[i] = 1; var t = (BAYER[(yy & 3) * 4 + (xx & 3)] / 16 - 0.47) * amp;
+    for (var ch = 0; ch < 3; ch++) { var v = Math.round((p[k + ch] + t) / st) * st; p[k + ch] = v < 0 ? 0 : v > 255 ? 255 : v; }
+    p[k + 3] = 255;
+  }
+  if (opt.shade) {   // 왼쪽 위에서 빛이 오는 것처럼: 왼쪽 위 가장자리는 밝게, 오른쪽 아래 가장자리는 어둡게
+    var q = new Uint8ClampedArray(p);
+    for (yy = 1; yy < h - 2; yy++) for (xx = 1; xx < w - 2; xx++) {
+      i = yy * w + xx; if (!A[i]) continue; k = i * 4;
+      var lit = !A[i - w - 1] || !A[i - w] && !A[i - 1], dark = !A[i + w + 2] || !A[i + 2 * w + 1];
+      if (lit && A[i + 1] && A[i + w]) { q[k] = p[k] + (255 - p[k]) * 0.3; q[k + 1] = p[k + 1] + (255 - p[k + 1]) * 0.3; q[k + 2] = p[k + 2] + (255 - p[k + 2]) * 0.3; }
+      else if (dark) { q[k] = p[k] * 0.8; q[k + 1] = p[k + 1] * 0.8; q[k + 2] = p[k + 2] * 0.86; }
+    }
+    p.set(q);
+  }
+  if (opt.outline !== false) {   // 바깥 테두리 점은 이웃 색을 어둡게 (선택적 외곽선)
+    var OR = 42, OG = 29, OB = 51, f = opt.outline || 0.58;
+    for (yy = 0; yy < h; yy++) for (xx = 0; xx < w; xx++) {
+      i = yy * w + xx; if (!A[i]) continue;
+      if (xx > 0 && A[i - 1] && xx < w - 1 && A[i + 1] && yy > 0 && A[i - w] && yy < h - 1 && A[i + w]) continue;
+      k = i * 4; p[k] += (OR - p[k]) * f; p[k + 1] += (OG - p[k + 1]) * f; p[k + 2] += (OB - p[k + 2]) * f;
+    }
+  }
+  x.putImageData(d, 0, 0); c.pix = 1; return c;
+}
+function pixOf(key, src, w, h, opt) {   // 같은 그림·같은 크기면 저장해 둔 도트 그림을 써요
+  var k = key + '@' + Math.round(w) + 'x' + Math.round(h);
+  return PIXC[k] || (PIXC[k] = pixelize(src, w, h, opt || { shade: true }));
+}
 function lookKey(l) { return JSON.stringify(CHAR.norm(l)); }
 var POSES = ['s', 'a', 'b', 'j', 'k', 'ba', 'bb'];
 function loadLook(l) {   // 서기·걷기·점프·공격·뒷모습을 한 번에 그려 둬요
@@ -912,9 +957,9 @@ function loadMon(kind) {
 function loadBg(name) {
   if (IMG.bg[name]) return Promise.resolve(IMG.bg[name]);
   var svg = ART[name], m = svg.match(/width="(\d+)" height="(\d+)"/), w = +m[1], h = +m[2];
-  var sc = Math.min(window.devicePixelRatio || 1, 1.4, 4000 / w);
+  var sc = 0.5;   // 배경은 도트 1칸 = 화면 2칸 (캐릭터는 1칸)
   return svgImg(svg).then(function (im) {   // 큰 그림 한 장 대신 1024px 조각으로 나눠 두면 저사양 기기에서도 덜 끊겨요
-    var full = raster(im, w, h, sc), TW = 1024, tiles = [];
+    var full = pixelize(raster(im, w, h, Math.min(window.devicePixelRatio || 1, 1.4, 4000 / w)), w * sc, h * sc, { outline: false, step: 16, dither: 4 }), TW = 1024, tiles = [];
     for (var x0 = 0; x0 < full.width; x0 += TW) {
       var tw = Math.min(TW + 2, full.width - x0), t = document.createElement('canvas'); t.width = tw; t.height = full.height;
       t.getContext('2d').drawImage(full, x0, 0, tw, full.height, 0, 0, tw, full.height); tiles.push({ x: x0, c: t });
@@ -1355,7 +1400,7 @@ function drawBossMarks(m) {   // 월드 좌표: 보스 머리 위
     var k = m.counter.t / m.counter.max, sc2 = 1 + 0.15 * Math.abs(Math.sin(T * 12));
     ctx.save(); ctx.translate(b.x, top - 10); ctx.scale(sc2, sc2);
     ctx.fillStyle = '#FACC15'; ctx.strokeStyle = '#7C2D12'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, 24, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.font = '900 30px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#7C2D12'; ctx.fillText('!', 0, 11); ctx.restore();
+    ctx.font = '700 30px Galmuri14, Jua, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#7C2D12'; ctx.fillText('!', 0, 11); ctx.restore();
     ctx.strokeStyle = '#FACC15'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(b.x, top - 10, 31, -Math.PI / 2, -Math.PI / 2 + 6.283 * k); ctx.stroke();
     hint(b.x, top - 74, '⚔ 카운터 찬스!');
   }
@@ -1449,7 +1494,7 @@ function openDex() {
     kinds.forEach(function (k) {
       var d = S.dex[k] || { k: 0, c: 0 }, cell = el('div', 'adexcell' + (d.c ? ' card' : '') + (d.k ? '' : ' unknown'));
       var cvs = el('canvas'); cvs.width = 120; cvs.height = 120; cell.appendChild(cvs);
-      loadMon(k).then(function (im) { var c2 = cvs.getContext('2d'); if (!d.k) c2.filter = 'brightness(0) opacity(.35)'; c2.drawImage(im, 0, 0, 120, 120); });
+      loadMon(k).then(function (im) { var c2 = cvs.getContext('2d'); if (!d.k) c2.filter = 'brightness(0) opacity(.35)'; c2.imageSmoothingEnabled = false; c2.drawImage(pixOf('M' + k, im, 80, 80), 0, 0, 120, 120); });
       cell.appendChild(el('b', '', d.k ? (names[k] || MON_NAME[k]) : '???'));
       cell.appendChild(el('span', 'asmall', d.k ? '처치 ' + d.k + (d.c ? ' · ✨카드 ' + d.c : '') : '아직 못 만났어요'));
       grid.appendChild(cell);
@@ -1469,7 +1514,7 @@ function dust(x, y, n) { for (var i = 0; i < n; i++) W.fx.push({ kind: 'spark', 
 function floatText(x, y, s, col) { W.fx.push({ kind: 'text', x: x, y: y, t: 0, life: 1.2, s: s, col: col }); }
 function render() {
   var dpr = window.devicePixelRatio || 1, sc = cv.width / VW;
-  ctx.setTransform(sc, 0, 0, sc, 0, 0);
+  ctx.setTransform(sc, 0, 0, sc, 0, 0); ctx.imageSmoothingEnabled = false;
   var cam = W.cam, shk = W.shake ? (Math.random() - 0.5) * 8 * W.shake : 0; W.shake = Math.max(0, (W.shake || 0) - 0.05);
   var cx = Math.round(cam.x * sc) / sc, cy = Math.round(cam.y * sc) / sc;   // 화면 픽셀에 맞춰 배경과 캐릭터가 함께 움직여요
   var bg = IMG.bg[W.art];
@@ -1533,15 +1578,16 @@ function drawLook(look, x, y, h, face, H) {
   if (H && H.rope) face = 1;
   if (H && H.inv > 0 && Math.floor(H.inv * 12) % 2) return;
   var u = h / 110, bob = H && H.ground && Math.abs(H.vx) > 20 ? Math.abs(Math.sin(H.walk)) * -2 : 0;
-  ctx.save(); ctx.translate(x, y + bob); ctx.scale(face, 1);
-  ctx.drawImage(im, -52 * u, -124 * u, 130 * u, 124 * u); ctx.restore();
+  var pw = Math.round(130 * u), ph = Math.round(124 * u), pim = pixOf('L' + lookKey(look) + '#' + pose, im, pw, ph);
+  ctx.save(); ctx.translate(Math.round(x), Math.round(y + bob)); ctx.scale(face, 1);
+  ctx.drawImage(pim, -Math.round(52 * u), -ph, pw, ph); ctx.restore();
 }
 function drawTown() {
   var G = W.G;
   W.objs.forEach(function (o) {
     if (!o.label) return;
     var y = { forge: G - 336, potion: G - 360, wardrobe: G - 300, board: G - 218, elder: G - 440, portal: G - 176 }[o.kind] || G - 200;
-    ctx.font = '20px Jua, sans-serif'; var w = ctx.measureText(o.label).width + 22;
+    ctx.font = '16px Galmuri11, Jua, sans-serif'; var w = ctx.measureText(o.label).width + 22;
     ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = o.col; ctx.lineWidth = 2.5; rr(o.x - w / 2, y, w, 30, 9); ctx.fill(); ctx.stroke();
     ctx.fillStyle = o.col; ctx.textAlign = 'center'; ctx.fillText(o.label, o.x, y + 22);
   });
@@ -1560,17 +1606,18 @@ function drawMob(m) {
   var im = IMG.mon[m.kind]; if (!im) return;
   var b = mobBox(m), s = m.size, sq = Math.sin(m.t * 6) * 0.05;
   if (b.x < W.cam.x - 200 || b.x > W.cam.x + VW + 200) return;
-  ctx.save(); ctx.translate(b.x, b.y);
+  ctx.save(); ctx.translate(Math.round(b.x), Math.round(b.y));
   if (m.dead) { ctx.globalAlpha = 1 - m.dead / 0.6; ctx.scale(1 + m.dead, 1 - m.dead); }
   if (m.hurt > 0 && Math.floor(m.hurt * 20) % 2) ctx.globalAlpha = 0.4;
   if (m.boss && m.stun > 0) ctx.rotate(Math.sin(T * 8) * 0.06);
   if (m.boss && (m.counter || (m.pat === 'dash' && m.tele > 0))) ctx.translate(Math.sin(T * 60) * 3, 0);
-  ctx.scale(m.dir > 0 ? -1 : 1, 1 + sq); ctx.drawImage(im, -s / 2, -s * 0.97, s, s);
+  var ps = Math.round(s), pim = pixOf('M' + m.kind, im, ps, ps);
+  ctx.scale(m.dir > 0 ? -1 : 1, 1 + sq); ctx.drawImage(pim, -ps / 2, -ps * 0.97, ps, ps);
   ctx.restore();
   if (m.dead) return;
   var hits = mobHits(m), d = m.lv - S.lv, col = m.boss ? ['#EDE9FE', '#5B21B6'] : d <= 0 ? ['#DCFCE7', '#166534'] : d <= 2 ? ['#FEF9C3', '#854D0E'] : ['#FEE2E2', '#B91C1C'];
   var t = m.name + ' Lv ' + m.lv + (m.boss ? '' : ' · ' + hits + '번');
-  ctx.font = '800 12px "Noto Sans KR", sans-serif'; var w = ctx.measureText(t).width + 14, ty = b.y - s * 0.97 - 22;
+  ctx.font = '12px Galmuri9, "Noto Sans KR", sans-serif'; var w = ctx.measureText(t).width + 14, ty = b.y - s * 0.97 - 22;
   ctx.fillStyle = col[0]; rr(b.x - w / 2, ty, w, 18, 6); ctx.fill(); ctx.fillStyle = col[1]; ctx.textAlign = 'center'; ctx.fillText(t, b.x, ty + 13);
   if (!m.boss && m.hp && m.hp < hits) { for (var i = 0; i < hits; i++) { ctx.fillStyle = i < m.hp ? '#EF4444' : 'rgba(0,0,0,.25)'; ctx.fillRect(b.x - hits * 9 + i * 18, ty - 9, 15, 6); } }
 }
@@ -1579,8 +1626,8 @@ function drawFx(f) {
   if (f.kind === 'spark') { ctx.fillStyle = f.col; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill(); }
   else if (f.kind === 'coin') { ctx.fillStyle = '#FACC15'; ctx.strokeStyle = '#A16207'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(f.x, f.y, 6 * Math.abs(Math.cos(f.t * 8)) + 1, 6, 0, 0, 7); ctx.fill(); ctx.stroke(); }
   else if (f.kind === 'swing') { ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(f.x - f.face * 20, f.y, 34, f.face > 0 ? -1.2 : Math.PI - 0.6, f.face > 0 ? 0.6 : Math.PI + 1.2); ctx.stroke(); }
-  else if (f.kind === 'text') { ctx.font = '900 20px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = '#FFFFFF'; ctx.strokeText(f.s, f.x, f.y); ctx.fillStyle = f.col; ctx.fillText(f.s, f.x, f.y); }
-  else if (f.kind === 'crit') { ctx.font = '900 30px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = '#7C2D12'; ctx.strokeText(f.s || 'CRITICAL!', f.x, f.y - f.t * 30); ctx.fillStyle = '#FDE047'; ctx.fillText(f.s || 'CRITICAL!', f.x, f.y - f.t * 30); }
+  else if (f.kind === 'text') { ctx.font = '700 20px Galmuri11, Jua, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = '#FFFFFF'; ctx.strokeText(f.s, f.x, f.y); ctx.fillStyle = f.col; ctx.fillText(f.s, f.x, f.y); }
+  else if (f.kind === 'crit') { ctx.font = '700 30px Galmuri14, Jua, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = '#7C2D12'; ctx.strokeText(f.s || 'CRITICAL!', f.x, f.y - f.t * 30); ctx.fillStyle = '#FDE047'; ctx.fillText(f.s || 'CRITICAL!', f.x, f.y - f.t * 30); }
   ctx.globalAlpha = 1;
 }
 function drawMinimap() {
@@ -1598,6 +1645,7 @@ function drawMinimap() {
 function buildUI() {
   document.body.textContent = '';
   var fl = document.createElement('link'); fl.rel = 'stylesheet'; fl.href = 'https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700;900&display=swap'; document.head.appendChild(fl);
+  var gl = document.createElement('link'); gl.rel = 'stylesheet'; gl.href = 'https://cdn.jsdelivr.net/npm/galmuri@2.39.3/dist/galmuri.css'; document.head.appendChild(gl);
   wrap = el('div', 'awrap'); document.body.appendChild(wrap);
   cv = el('canvas', 'acv'); ctx = cv.getContext('2d'); wrap.appendChild(cv);
   // HUD
@@ -1773,7 +1821,7 @@ function openWardrobe(tab) {   // 옷장(꾸미기 상점) · 대장간(무기)
   var TABS = [['face', '얼굴'], ['hair', '머리'], ['outfit', '옷'], ['hat', '모자'], ['cape', '망토·날개'], ['weapon', '무기']];
   var poseI = 0;
   function draw() {
-    loadLook(cur).then(function () { var im = IMG.look[lookKey(cur) + '#' + ['s', 'k'][poseI]] || IMG.look[lookKey(cur)]; var c = pv.getContext('2d'); c.clearRect(0, 0, 260, 248); c.drawImage(im, 0, 0, 260, 248); });
+    loadLook(cur).then(function () { var im = IMG.look[lookKey(cur) + '#' + ['s', 'k'][poseI]] || IMG.look[lookKey(cur)]; var c = pv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, 260, 248); c.drawImage(pixOf('W' + lookKey(cur) + poseI, im, 87, 83), 0, 0, 260, 248); });
     var cost = costOf(); goldL.textContent = '💰 ' + fmt(S.gold) + (cost ? ' · 살 것 ' + fmt(cost) + 'G' : '');
     okBtn.textContent = cost ? (first ? '골드가 필요한 물건이 있어요' : '사고 입기 (' + fmt(cost) + 'G)') : (first ? '모험 시작' : '이걸로 할래요');
     okBtn.disabled = cost > S.gold || (first && cost > 0);
@@ -1839,7 +1887,7 @@ function openJobs() {   // 직업 고르기 (처음은 무료, 바꾸면 300G)
     var b = el('button', 'ajob' + (S.job === j[0] ? ' on' : '')); b.type = 'button';
     var pv = el('canvas', 'ajpv'); pv.width = 130; pv.height = 124; b.appendChild(pv);
     var lk = CHAR.norm(Object.assign({}, S.look, { weapon: j[4] }));
-    loadLook(lk).then(function () { var im = IMG.look[lookKey(lk) + '#k']; pv.getContext('2d').drawImage(im, 0, 0, 130, 124); });
+    loadLook(lk).then(function () { var im = IMG.look[lookKey(lk) + '#k']; var c2 = pv.getContext('2d'); c2.imageSmoothingEnabled = false; c2.drawImage(pixOf('W' + lookKey(lk) + 'k', im, 87, 83), 0, 0, 130, 124); });
     b.appendChild(el('b', '', j[2] + ' ' + j[1])); b.appendChild(el('em', '', j[3])); b.appendChild(el('span', 'asmall', JOB_INFO[j[0]].desc));
     b.disabled = S.job === j[0];
     b.addEventListener('click', function () {

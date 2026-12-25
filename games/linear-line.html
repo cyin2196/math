@@ -357,7 +357,7 @@ function onPick(p) {
   u.undo.disabled = true;
   if (onLine(F, a) && onLine(F, p)) {
     G.busy = true; u.plane.enable(false); cancelAnimationFrame(G.raf);
-    var sec = (performance.now() - G.qStart) / 1000, s = qScore(sec + G.wrongThis * WRONG_PENALTY_SEC, G.max);
+    var sec = (performance.now() - G.qStart) / 1000, s = Math.round(qScore(sec + G.wrongThis * WRONG_PENALTY_SEC, G.max) * Math.pow(0.7, G.wrongThis) * 10) / 10;   // 틀릴 때마다 30%씩 깎여요
     G.total += s; G.log.push({ f: F, sec: sec, wrong: G.wrongThis, score: s, ok: true });
     var ln = u.plane.line(a, p, 'var(--c-success)'); ln.parentNode.insertBefore(ln, ln.parentNode.firstChild);
     G.firstDot.setAttribute('fill', 'var(--c-success)'); d2.setAttribute('fill', 'var(--c-success)');

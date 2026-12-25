@@ -402,7 +402,7 @@ function Frame(o) {
     if (F.busy) return;
     F.busy = true; cancelAnimationFrame(F.raf);
     var c = sc(F.idx), sec = F.sec();
-    var s = Math.max(0, r1(c.max * timeRate(sec, c.top, c.full, c.drop, c.min) - (c.wrong || 0) * F.wrong));
+    var s = Math.max(0, r1(c.max * timeRate(sec, c.top, c.full, c.drop, c.min) * Math.pow(0.7, F.wrong) - (c.wrong || 0) * F.wrong));   // 틀릴 때마다 이번 문제 점수 30%씩 깎여요 (빨라도 틀리면 손해)
     F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: true });
     F.ui.sc.textContent = Math.round(F.total) + '점';
     F.ui.gain.className = 'gain'; F.ui.gain.textContent = (text ? text + ' · ' : '') + '+' + p1(s);
@@ -420,7 +420,7 @@ function Frame(o) {
   F.miss = function (msg) {
     if (F.busy) return;
     var c = sc(F.idx); F.wrong++; F.wrongTotal++;
-    F.ui.gain.className = 'gain miss'; F.ui.gain.textContent = (msg || '아니에요') + (c.wrong ? ' · −' + c.wrong : '');
+    F.ui.gain.className = 'gain miss'; F.ui.gain.textContent = (msg || '아니에요') + ' · 이번 문제 −30%';
     var st = F.ui.stage; st.classList.remove('shake'); void st.offsetWidth; st.classList.add('shake');
   };
   F.finish = function () { F.busy = true; cancelAnimationFrame(F.raf); end(); };   // 목숨이 다 떨어졌을 때처럼 일찍 끝내기

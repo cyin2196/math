@@ -142,7 +142,7 @@ var RANGE = 10;
 var LEVELS = {
   easy:   { name: '하', total: 600,  knives: [2, 3, 5, 7],                 max: 60,  top: 4, full: 8 },
   normal: { name: '중', total: 800,  knives: [2, 3, 5, 7, 11],             max: 80,  top: 6, full: 11 },
-  hard:   { name: '상', total: 1000, knives: [2, 3, 5, 7, 11, 13, 17],     max: 100, top: 8, full: 14 }
+  hard:   { name: '상', total: 1000, knives: [2, 3, 5, 7, 11, 13],     max: 100, top: 8, full: 14 }
 };
 
 /* ==================== 연결 코드 (여기는 고치지 마세요) ==================== */
@@ -371,7 +371,7 @@ function Frame(o) {
     if (F.busy) return;
     F.busy = true; cancelAnimationFrame(F.raf);
     var c = sc(F.idx), sec = F.sec();
-    var s = Math.max(0, r1(c.max * timeRate(sec, c.top, c.full, c.drop, c.min) - (c.wrong || 0) * F.wrong));
+    var s = Math.max(0, r1(c.max * timeRate(sec, c.top, c.full, c.drop, c.min) * Math.pow(0.7, F.wrong) - (c.wrong || 0) * F.wrong));   // 틀릴 때마다 이번 문제 점수 30%씩 깎여요 (빨라도 틀리면 손해)
     F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: true });
     F.ui.sc.textContent = Math.round(F.total) + '점';
     F.ui.gain.className = 'gain'; F.ui.gain.textContent = (text ? text + ' · ' : '') + '+' + p1(s);
@@ -389,7 +389,7 @@ function Frame(o) {
   F.miss = function (msg) {
     if (F.busy) return;
     var c = sc(F.idx); F.wrong++; F.wrongTotal++;
-    F.ui.gain.className = 'gain miss'; F.ui.gain.textContent = (msg || '아니에요') + (c.wrong ? ' · −' + c.wrong : '');
+    F.ui.gain.className = 'gain miss'; F.ui.gain.textContent = (msg || '아니에요') + ' · 이번 문제 −30%';
     var st = F.ui.stage; st.classList.remove('shake'); void st.offsetWidth; st.classList.add('shake');
   };
   F.finish = function () { F.busy = true; cancelAnimationFrame(F.raf); end(); };   // 목숨이 다 떨어졌을 때처럼 일찍 끝내기
@@ -599,17 +599,13 @@ function Grid(w, h, pad) {
 function prod(a) { return a.reduce(function (x, y) { return x * y; }, 1); }
 function pickFrom(a) { return a[rint(0, a.length - 1)]; }
 function oneNum(level, k) {
-  var f, lim, lo;
-  if (level === 'easy') {
-    if (k < 5) { f = []; var n = rint(2, 3); for (var i = 0; i < n; i++) f.push(pickFrom([2, 2, 3, 3, 5])); lim = 60; lo = 10; }
-    else { f = []; var m = rint(3, 4); for (var j = 0; j < m; j++) f.push(pickFrom([2, 2, 3, 3, 5, 7])); lim = 200; lo = 40; }
-  } else if (level === 'normal') {
-    if (k < 4) { f = []; var n2 = 4; for (var a = 0; a < n2; a++) f.push(pickFrom([2, 2, 3, 3, 5, 7])); lim = 400; lo = 60; }
-    else { f = [pickFrom([7, 11])]; var m2 = rint(3, 4); for (var b = 0; b < m2; b++) f.push(pickFrom([2, 2, 3, 3, 5, 7])); lim = 1000; lo = 150; }
-  } else {
-    if (k < 4) { f = [pickFrom([7, 11, 13])]; var n3 = rint(4, 5); for (var c = 0; c < n3; c++) f.push(pickFrom([2, 2, 3, 3, 5, 7])); lim = 3000; lo = 400; }
-    else { f = [pickFrom([11, 13, 17]), pickFrom([7, 11, 13])]; var m3 = rint(2, 3); for (var d = 0; d < m3; d++) f.push(pickFrom([2, 3, 3, 5, 7])); lim = 5000; lo = 500; }
-  }
+  // 12/25: 큰 수도 작은 칼(2·3·5)로 차례로 자르다 보면 쉬워지게, 7 이상인 소수는 한 번만 들어가요
+  var f = [], lim, lo, small, n, big = null;
+  if (level === 'easy') { small = [2, 2, 3, 3, 5]; n = k < 5 ? rint(2, 3) : rint(3, 4); if (k >= 5 && Math.random() < 0.5) big = 7; lim = k < 5 ? 60 : 200; lo = k < 5 ? 10 : 40; }
+  else if (level === 'normal') { small = [2, 2, 3, 3, 5]; n = k < 4 ? rint(3, 4) : rint(4, 5); if (k >= 4 || Math.random() < 0.4) big = pickFrom([7, 11]); lim = k < 4 ? 400 : 1000; lo = k < 4 ? 60 : 150; }
+  else { small = [2, 2, 2, 3, 3, 5, 5]; n = k < 4 ? rint(4, 5) : rint(5, 6); big = pickFrom(k < 4 ? [7, 11] : [11, 13]); lim = k < 4 ? 3000 : 6000; lo = k < 4 ? 300 : 800; }
+  for (var i = 0; i < n; i++) f.push(pickFrom(small));
+  if (big) f.push(big);
   var v = prod(f);
   if (v > lim || v < lo || f.every(function (x) { return x === f[0]; })) return null;
   return v;
@@ -631,7 +627,7 @@ var NUMS = [], T = null;
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['아래의 소수 칼을 잡고 끌어서, 노란 수 블록 위를 쓱 그어요.', '나누어떨어지면 수가 싹둑 잘려 둘로 나뉘어요. 모두 소수가 될 때까지 잘라요.', '나누어떨어지지 않는 칼로 그으면 칼이 튕겨 나가고 점수가 깎여요 · 문제 ' + COUNT + '개'],
+  rules: ['아래의 소수 칼을 잡고 끌어서, 노란 수 블록 위를 쓱 그어요.', '나누어떨어지면 수가 싹둑 잘려 둘로 나뉘어요. 모두 소수가 될 때까지 잘라요.', '💡 큰 수는 작은 칼 <b>2 → 3 → 5</b>부터 차례로 써 보세요. 자를수록 수가 작아져서 마지막에 남은 수가 보여요.', '나누어떨어지지 않는 칼로 그으면 칼이 튕겨 나가고 점수가 깎여요 · 문제 ' + COUNT + '개'],
   count: COUNT,
   prepare: function () { NUMS = makeNums(F.level); },
   scoring: function () { var L = LEVELS[F.level]; return { max: L.max, top: L.top, full: L.full, drop: 0.05, min: 0.3, wrong: r1(L.max * 0.12) }; },
