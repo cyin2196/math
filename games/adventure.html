@@ -934,7 +934,17 @@ function pixelize(src, w, h, opt) {
       k = i * 4; p[k] += (OR - p[k]) * f; p[k + 1] += (OG - p[k + 1]) * f; p[k + 2] += (OB - p[k + 2]) * f;
     }
   }
-  x.putImageData(d, 0, 0); c.pix = 1; return c;
+  x.putImageData(d, 0, 0);
+  // 12/25: 픽셀을 읽은 캔버스는 CPU 쪽에 있어서 매 프레임 그리면 느려져요 → 보통 캔버스에 옮겨 담아요
+  var o = document.createElement('canvas'); o.width = w; o.height = h; o.getContext('2d').drawImage(c, 0, 0); o.pix = 1; return o;
+}
+/* 도트 모드 (12/25): fine 촘촘(기본, 화면 픽셀 크기의 점) · big 크게(눈에 보이는 큰 점) · off 끄기(예전 매끈한 그림) */
+var DOT = (function () { try { var v = localStorage.getItem('adv_dot'); return v === 'big' || v === 'off' ? v : 'fine'; } catch (e) { return 'fine'; } })();
+var DOT_NAME = { fine: '촘촘', big: '크게', off: '끄기' };
+function dotK() { return DOT === 'big' ? 1 : Math.max(1, cv ? cv.width / VW : 1); }   // 게임 1칸에 점 몇 개
+function setDot(v) {
+  DOT = v; try { localStorage.setItem('adv_dot', v); } catch (e) { }
+  PIXC = {}; var arts = Object.keys(IMG.bg); IMG.bg = {}; if (W && W.art) loadBg(W.art);
 }
 function pixOf(key, src, w, h, opt) {   // 같은 그림·같은 크기면 저장해 둔 도트 그림을 써요
   var k = key + '@' + Math.round(w) + 'x' + Math.round(h);
@@ -957,9 +967,9 @@ function loadMon(kind) {
 function loadBg(name) {
   if (IMG.bg[name]) return Promise.resolve(IMG.bg[name]);
   var svg = ART[name], m = svg.match(/width="(\d+)" height="(\d+)"/), w = +m[1], h = +m[2];
-  var sc = 0.5;   // 배경은 도트 1칸 = 화면 2칸 (캐릭터는 1칸)
+  var hi = Math.min(window.devicePixelRatio || 1, 1.4, 4000 / w), sc = DOT === 'big' ? 0.5 : hi;   // 크게: 배경 점 1개 = 게임 2칸
   return svgImg(svg).then(function (im) {   // 큰 그림 한 장 대신 1024px 조각으로 나눠 두면 저사양 기기에서도 덜 끊겨요
-    var full = pixelize(raster(im, w, h, Math.min(window.devicePixelRatio || 1, 1.4, 4000 / w)), w * sc, h * sc, { outline: false, step: 16, dither: 4 }), TW = 1024, tiles = [];
+    var src = raster(im, w, h, hi), full = DOT === 'off' ? src : pixelize(src, w * sc, h * sc, { outline: false, step: DOT === 'big' ? 16 : 12, dither: DOT === 'big' ? 4 : 3 }), TW = 1024, tiles = [];
     for (var x0 = 0; x0 < full.width; x0 += TW) {
       var tw = Math.min(TW + 2, full.width - x0), t = document.createElement('canvas'); t.width = tw; t.height = full.height;
       t.getContext('2d').drawImage(full, x0, 0, tw, full.height, 0, 0, tw, full.height); tiles.push({ x: x0, c: t });
@@ -1494,7 +1504,7 @@ function openDex() {
     kinds.forEach(function (k) {
       var d = S.dex[k] || { k: 0, c: 0 }, cell = el('div', 'adexcell' + (d.c ? ' card' : '') + (d.k ? '' : ' unknown'));
       var cvs = el('canvas'); cvs.width = 120; cvs.height = 120; cell.appendChild(cvs);
-      loadMon(k).then(function (im) { var c2 = cvs.getContext('2d'); if (!d.k) c2.filter = 'brightness(0) opacity(.35)'; c2.imageSmoothingEnabled = false; c2.drawImage(pixOf('M' + k, im, 80, 80), 0, 0, 120, 120); });
+      loadMon(k).then(function (im) { var c2 = cvs.getContext('2d'); if (!d.k) c2.filter = 'brightness(0) opacity(.35)'; c2.imageSmoothingEnabled = DOT !== 'big'; c2.drawImage(DOT === 'off' ? im : pixOf('M' + k, im, DOT === 'big' ? 80 : 120, DOT === 'big' ? 80 : 120), 0, 0, 120, 120); });
       cell.appendChild(el('b', '', d.k ? (names[k] || MON_NAME[k]) : '???'));
       cell.appendChild(el('span', 'asmall', d.k ? '처치 ' + d.k + (d.c ? ' · ✨카드 ' + d.c : '') : '아직 못 만났어요'));
       grid.appendChild(cell);
@@ -1514,7 +1524,7 @@ function dust(x, y, n) { for (var i = 0; i < n; i++) W.fx.push({ kind: 'spark', 
 function floatText(x, y, s, col) { W.fx.push({ kind: 'text', x: x, y: y, t: 0, life: 1.2, s: s, col: col }); }
 function render() {
   var dpr = window.devicePixelRatio || 1, sc = cv.width / VW;
-  ctx.setTransform(sc, 0, 0, sc, 0, 0); ctx.imageSmoothingEnabled = false;
+  ctx.setTransform(sc, 0, 0, sc, 0, 0); ctx.imageSmoothingEnabled = DOT !== 'big';
   var cam = W.cam, shk = W.shake ? (Math.random() - 0.5) * 8 * W.shake : 0; W.shake = Math.max(0, (W.shake || 0) - 0.05);
   var cx = Math.round(cam.x * sc) / sc, cy = Math.round(cam.y * sc) / sc;   // 화면 픽셀에 맞춰 배경과 캐릭터가 함께 움직여요
   var bg = IMG.bg[W.art];
@@ -1574,13 +1584,14 @@ function drawLook(look, x, y, h, face, H) {
   else if (H && H.cast > 0) pose = 'k';
   else if (H && H.ground && Math.abs(H.vx) > 20) pose = ['a', 's', 'b', 's'][Math.floor(H.walk / 1.7) % 4];
   else if (H && !H.ground) pose = 'j';
-  var im = IMG.look[lookKey(look) + '#' + pose] || IMG.look[lookKey(look)]; if (!im) return;
+  var lk = lookKey(look), ik = IMG.look[lk + '#' + pose] ? lk + '#' + pose : lk, im = IMG.look[ik]; if (!im) return;
   if (H && H.rope) face = 1;
   if (H && H.inv > 0 && Math.floor(H.inv * 12) % 2) return;
   var u = h / 110, bob = H && H.ground && Math.abs(H.vx) > 20 ? Math.abs(Math.sin(H.walk)) * -2 : 0;
-  var pw = Math.round(130 * u), ph = Math.round(124 * u), pim = pixOf('L' + lookKey(look) + '#' + pose, im, pw, ph);
   ctx.save(); ctx.translate(Math.round(x), Math.round(y + bob)); ctx.scale(face, 1);
-  ctx.drawImage(pim, -Math.round(52 * u), -ph, pw, ph); ctx.restore();
+  if (DOT === 'off') ctx.drawImage(im, -52 * u, -124 * u, 130 * u, 124 * u);
+  else { var k = dotK(), pw = Math.round(130 * u * k), ph = Math.round(124 * u * k); ctx.drawImage(pixOf('L' + ik, im, pw, ph), -Math.round(52 * u), -ph / k, pw / k, ph / k); }
+  ctx.restore();
 }
 function drawTown() {
   var G = W.G;
@@ -1611,8 +1622,9 @@ function drawMob(m) {
   if (m.hurt > 0 && Math.floor(m.hurt * 20) % 2) ctx.globalAlpha = 0.4;
   if (m.boss && m.stun > 0) ctx.rotate(Math.sin(T * 8) * 0.06);
   if (m.boss && (m.counter || (m.pat === 'dash' && m.tele > 0))) ctx.translate(Math.sin(T * 60) * 3, 0);
-  var ps = Math.round(s), pim = pixOf('M' + m.kind, im, ps, ps);
-  ctx.scale(m.dir > 0 ? -1 : 1, 1 + sq); ctx.drawImage(pim, -ps / 2, -ps * 0.97, ps, ps);
+  ctx.scale(m.dir > 0 ? -1 : 1, 1 + sq);
+  if (DOT === 'off') ctx.drawImage(im, -s / 2, -s * 0.97, s, s);
+  else { var k = dotK(), ps = Math.round(s * k); ctx.drawImage(pixOf('M' + m.kind, im, ps, ps), -s / 2, -s * 0.97, s, s); }
   ctx.restore();
   if (m.dead) return;
   var hits = mobHits(m), d = m.lv - S.lv, col = m.boss ? ['#EDE9FE', '#5B21B6'] : d <= 0 ? ['#DCFCE7', '#166534'] : d <= 2 ? ['#FEF9C3', '#854D0E'] : ['#FEE2E2', '#B91C1C'];
@@ -1668,6 +1680,9 @@ function buildUI() {
   var townB = el('button', 'atool', '🏠 마을'); townB.type = 'button'; townB.addEventListener('click', function () { if (B || !W || W.area === 'town') return; showDialog('마을로 돌아갈까요?', '마을로 가면 하트가 모두 차요.', [['마을로', function () { enter(W.gi, 'town'); }], ['그대로 있기']]); }); tools.appendChild(townB);
   ui.questB = el('button', 'atool', '📜 퀘스트'); ui.questB.type = 'button'; ui.questB.addEventListener('click', openQuests); tools.appendChild(ui.questB);
   var dexB = el('button', 'atool', '📖 도감'); dexB.type = 'button'; dexB.addEventListener('click', openDex); tools.appendChild(dexB);
+  var dotB = el('button', 'atool', '🔲 도트: ' + DOT_NAME[DOT]); dotB.type = 'button'; dotB.title = '그림의 점 크기를 바꿔요 (촘촘 → 크게 → 끄기)';
+  dotB.addEventListener('click', function () { setDot({ fine: 'big', big: 'off', off: 'fine' }[DOT]); dotB.textContent = '🔲 도트: ' + DOT_NAME[DOT]; dotB.blur(); });
+  tools.appendChild(dotB);
   ui.saved = el('div', 'asaved'); wrap.appendChild(ui.saved);
   // 조작 단추
   var L = el('div', 'apad left'), R = el('div', 'apad right');
@@ -1821,7 +1836,7 @@ function openWardrobe(tab) {   // 옷장(꾸미기 상점) · 대장간(무기)
   var TABS = [['face', '얼굴'], ['hair', '머리'], ['outfit', '옷'], ['hat', '모자'], ['cape', '망토·날개'], ['weapon', '무기']];
   var poseI = 0;
   function draw() {
-    loadLook(cur).then(function () { var im = IMG.look[lookKey(cur) + '#' + ['s', 'k'][poseI]] || IMG.look[lookKey(cur)]; var c = pv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, 260, 248); c.drawImage(pixOf('W' + lookKey(cur) + poseI, im, 87, 83), 0, 0, 260, 248); });
+    loadLook(cur).then(function () { var im = IMG.look[lookKey(cur) + '#' + ['s', 'k'][poseI]] || IMG.look[lookKey(cur)]; var c = pv.getContext('2d'); c.imageSmoothingEnabled = DOT !== 'big'; c.clearRect(0, 0, 260, 248); c.drawImage(DOT === 'off' ? im : pixOf('W' + lookKey(cur) + poseI, im, DOT === 'big' ? 87 : 260, DOT === 'big' ? 83 : 248), 0, 0, 260, 248); });
     var cost = costOf(); goldL.textContent = '💰 ' + fmt(S.gold) + (cost ? ' · 살 것 ' + fmt(cost) + 'G' : '');
     okBtn.textContent = cost ? (first ? '골드가 필요한 물건이 있어요' : '사고 입기 (' + fmt(cost) + 'G)') : (first ? '모험 시작' : '이걸로 할래요');
     okBtn.disabled = cost > S.gold || (first && cost > 0);
@@ -1887,7 +1902,7 @@ function openJobs() {   // 직업 고르기 (처음은 무료, 바꾸면 300G)
     var b = el('button', 'ajob' + (S.job === j[0] ? ' on' : '')); b.type = 'button';
     var pv = el('canvas', 'ajpv'); pv.width = 130; pv.height = 124; b.appendChild(pv);
     var lk = CHAR.norm(Object.assign({}, S.look, { weapon: j[4] }));
-    loadLook(lk).then(function () { var im = IMG.look[lookKey(lk) + '#k']; var c2 = pv.getContext('2d'); c2.imageSmoothingEnabled = false; c2.drawImage(pixOf('W' + lookKey(lk) + 'k', im, 87, 83), 0, 0, 130, 124); });
+    loadLook(lk).then(function () { var im = IMG.look[lookKey(lk) + '#k']; var c2 = pv.getContext('2d'); c2.imageSmoothingEnabled = DOT !== 'big'; c2.drawImage(DOT === 'off' ? im : pixOf('W' + lookKey(lk) + 'k', im, DOT === 'big' ? 87 : 130, DOT === 'big' ? 83 : 124), 0, 0, 130, 124); });
     b.appendChild(el('b', '', j[2] + ' ' + j[1])); b.appendChild(el('em', '', j[3])); b.appendChild(el('span', 'asmall', JOB_INFO[j[0]].desc));
     b.disabled = S.job === j[0];
     b.addEventListener('click', function () {

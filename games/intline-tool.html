@@ -103,6 +103,7 @@
   .ilshaft{stroke-width:5;fill:none;stroke-linecap:round}
   .ilguide{stroke:#94A3B8;stroke-width:1.5;stroke-dasharray:4 4}
   .illab{font-size:17px;font-weight:900}
+  .ilbig{font-size:38px;font-weight:900;fill:var(--c-text)}.ilbig2{font-size:26px;font-weight:800;fill:#475569}
   .ilstart{fill:#fff;stroke:#2563EB;stroke-width:3}
   .ilst{font-size:14px;font-weight:800;fill:#2563EB}
   .ilnow{fill:#EA580C;stroke:#fff;stroke-width:3}
@@ -594,7 +595,7 @@ function Grid(w, h, pad) {
 // 정수의 덧셈·뺄셈을 수직선 위 화살표로 한 단계씩 보여 줘요.
 // 빼기는 "반대 부호의 수를 더하기"로 바꿔 보여 줘요: −(−3) = +(+3)
 var W = 760, H = 330, Y0 = 250, PADX = 34;
-var S = { start: 2, terms: [{ op: '−', v: -3 }, { op: '+', v: 4 }], step: 0, busy: false };
+var S = { start: 2, terms: [{ op: '−', v: -3 }], step: 0, busy: false };   // 12/25: 정수 2개의 덧셈·뺄셈만
 var F = ToolFrame({ title: '정수 수직선 (수업 자료)' });
 var U = {};
 var COLORS = ['#2563EB', '#EA580C', '#16A34A', '#9333EA'];
@@ -613,7 +614,7 @@ function build() {
     sv('line', { x1: X(v), y1: Y0 - (v === 0 ? 11 : 7), x2: X(v), y2: Y0 + (v === 0 ? 11 : 7), class: 'iltick' + (v === 0 ? ' z' : '') }, svg);
     var t = sv('text', { x: X(v), y: Y0 + 32, 'text-anchor': 'middle', class: 'ilnum' + (v === 0 ? ' z' : v < 0 ? ' n' : '') }, svg); t.textContent = num(v);
   }
-  U.arrows = sv('g', {}, svg); U.dots = sv('g', {}, svg);
+  U.expr = sv('g', {}, svg); U.arrows = sv('g', {}, svg); U.dots = sv('g', {}, svg);
   F.ui.stage.innerHTML = ''; F.ui.stage.appendChild(svg); U.svg = svg;
 }
 function arrowPath(x0, x1, y) { return 'M' + x0 + ' ' + y + ' L' + x1 + ' ' + y; }
@@ -636,7 +637,18 @@ function drawDots(p) {
   var st = sv('text', { x: X(S.start), y: Y0 - 16, 'text-anchor': 'middle', class: 'ilst' }, U.dots); st.textContent = S.step ? '' : '출발';
   sv('circle', { cx: X(p), cy: Y0, r: 10, class: 'ilnow' }, U.dots);
 }
-function redraw() { U.arrows.innerHTML = ''; for (var k = 0; k < S.step; k++) drawArrow(k, 1); drawDots(posAt(S.step)); }
+function tsp(parent, text, fill) { var e = sv('tspan', fill ? { fill: fill } : {}, parent); e.textContent = text; return e; }
+function drawExpr(cur) {   // 식을 수직선 위 가운데에 크게 써요
+  U.expr.innerHTML = ''; var t = S.terms[0], done = S.step >= 1, col = COLORS[0];
+  var l1 = sv('text', { x: W / 2, y: 96, 'text-anchor': 'middle', class: 'ilbig' }, U.expr);
+  tsp(l1, '(' + sgn(S.start) + ') '); tsp(l1, t.op + ' (' + sgn(t.v) + ')', col);
+  tsp(l1, ' = '); tsp(l1, done && fits() ? num(posAt(1)) : '?', done ? '#EA580C' : '#94A3B8');
+  if (t.op === '−') {
+    var l2 = sv('text', { x: W / 2, y: 136, 'text-anchor': 'middle', class: 'ilbig2' }, U.expr);
+    tsp(l2, '= (' + sgn(S.start) + ') + '); tsp(l2, '(' + sgn(-t.v) + ')', '#16A34A'); tsp(l2, '   ← 빼기를 더하기로', '#64748B');
+  }
+}
+function redraw() { U.arrows.innerHTML = ''; for (var k = 0; k < S.step; k++) drawArrow(k, 1); drawDots(posAt(S.step)); drawExpr(); }
 
 /* ==================== 판 ==================== */
 function exprHtml(cur) {
@@ -655,27 +667,22 @@ function stepper(val, lo, hi, fn, zeroOk) {
 function fits() { for (var k = 0; k <= S.terms.length; k++) { var p = posAt(k); if (p < LO || p > HI) return false; } return true; }
 function panel() {
   var pr = F.ui.prompt, ex = F.ui.extra; pr.innerHTML = ''; ex.innerHTML = '';
-  var line = el('div', 'ilexpr'); line.innerHTML = exprHtml(S.step); pr.appendChild(line);
-  if (S.terms.some(function (t) { return t.op === '−'; })) { var l2 = el('div', 'ilexpr2'); l2.innerHTML = plusHtml(); pr.appendChild(l2); }
   U.say = el('div', 'ilsay'); pr.appendChild(U.say);
   if (!fits()) U.say.innerHTML = '<span class="bad">수직선(−10 ~ 10) 밖으로 나가요. 수를 바꿔 주세요.</span>';
   else if (S.step >= S.terms.length) U.say.innerHTML = '<b class="ans">답: ' + num(posAt(S.step)) + '</b>';
   else U.say.textContent = '[한 단계]를 누르면 화살표로 보여 줘요.';
   var ed = el('div', 'tedit');
-  var r0 = el('div', 'trow'); r0.appendChild(el('span', 'flab', '처음 수')); r0.appendChild(stepper(S.start, -9, 9, function (v) { S.start = v; reset(); }, true)); ed.appendChild(r0);
+  var r0 = el('div', 'trow'); r0.appendChild(el('span', 'flab', '앞의 수')); r0.appendChild(stepper(S.start, -9, 9, function (v) { S.start = v; reset(); }, true)); ed.appendChild(r0);
   S.terms.forEach(function (t, j) {
     var r = el('div', 'trow'), ob = el('button', 'sbtn top' + (t.op === '−' ? ' sub' : ''), t.op === '+' ? '+ 더하기' : '− 빼기'); ob.type = 'button'; ob.setAttribute('aria-label', '더하기·빼기 바꾸기');
     ob.addEventListener('click', function () { if (S.busy) return; t.op = t.op === '+' ? '−' : '+'; reset(); });
     var dot = el('i', 'cdot'); dot.style.background = COLORS[j % COLORS.length];
     r.appendChild(dot); r.appendChild(ob); r.appendChild(stepper(t.v, -9, 9, function (v) { t.v = v; reset(); }));
-    var x = el('button', 'sbtn tx', '✕'); x.type = 'button'; x.setAttribute('aria-label', '항 빼기'); x.disabled = S.terms.length <= 1;
-    x.addEventListener('click', function () { if (S.busy || S.terms.length <= 1) return; S.terms.splice(j, 1); reset(); }); r.appendChild(x);
     ed.appendChild(r);
   });
   var r2 = el('div', 'trow');
-  var add = el('button', 'sbtn', '＋ 항 추가'); add.type = 'button'; add.disabled = S.terms.length >= 4; add.addEventListener('click', function () { if (S.busy) return; S.terms.push({ op: '−', v: -2 }); reset(); });
   var rnd = el('button', 'sbtn', '🎲 아무 식'); rnd.type = 'button'; rnd.addEventListener('click', function () { if (S.busy) return; randomExpr(); reset(); });
-  r2.appendChild(add); r2.appendChild(rnd); ed.appendChild(r2); ex.appendChild(ed);
+  r2.appendChild(rnd); ed.appendChild(r2); ex.appendChild(ed);
   var r3 = el('div', 'trow go');
   var done = S.step >= S.terms.length || !fits();
   var one = el('button', 'sbtn primary', '▶ 한 단계'); one.type = 'button'; one.disabled = done; one.addEventListener('click', function () { play(); });
@@ -685,9 +692,9 @@ function panel() {
 }
 function randomExpr() {
   for (var t = 0; t < 300; t++) {
-    var st = rint(-5, 5), n = rint(2, 3), terms = [], p = st, ok = true;
+    var st = nz(8), n = 1, terms = [], p = st, ok = true;
     for (var j = 0; j < n; j++) { var v = nz(6), op = Math.random() < 0.55 ? '−' : '+'; p += op === '+' ? v : -v; if (p < LO || p > HI) { ok = false; break; } terms.push({ op: op, v: v }); }
-    if (ok && terms.some(function (x) { return x.op === '−' && x.v < 0; })) { S.start = st; S.terms = terms; return; }
+    if (ok && (t > 200 || Math.random() < 0.5 || terms[0].op === '−')) { S.start = st; S.terms = terms; return; }
   }
 }
 function reset() { S.step = 0; S.busy = false; redraw(); panel(); }
@@ -700,7 +707,6 @@ function play(after) {
   if (S.busy || S.step >= S.terms.length || !fits()) return;
   S.busy = true; F.ui.extra.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
   var k = S.step, t = S.terms[k], a = posAt(k), b = posAt(k + 1);
-  F.ui.prompt.querySelector('.ilexpr').innerHTML = exprHtml(k);
   U.say.innerHTML = explain(t);
   var t0 = performance.now(), dur = 300 + Math.abs(b - a) * 110, g = null;
   (function anim() {
@@ -708,7 +714,7 @@ function play(after) {
     if (g) g.remove(); g = drawArrow(k, p);
     drawDots(a + (b - a) * p);
     if (p < 1) { requestAnimationFrame(anim); return; }
-    S.step++; S.busy = false;
+    S.step++; S.busy = false; drawExpr();
     var keep = U.say.innerHTML + '<br>⇒ <b>' + num(b) + '</b>에 도착';
     panel(); U.say.innerHTML = keep + (S.step >= S.terms.length ? '<br><b class="ans">답: ' + num(b) + '</b>' : '');
     if (after) setTimeout(after, 700);
