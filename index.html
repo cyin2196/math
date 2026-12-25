@@ -521,6 +521,13 @@ td > .switch,.tbl .switch{display:inline-block;vertical-align:middle}
 .stgroup-h .muted{color:var(--c-text-2);font-weight:400}
 .sthelp{line-height:1.5;color:var(--c-text);font-weight:400}.sthelp b{font-weight:800;margin-right:2px}
 .thsort{background:none;border:0;padding:2px 4px;margin:-2px -4px;font:inherit;font-weight:inherit;color:inherit;cursor:pointer;border-radius:6px;white-space:nowrap}.thsort:hover{background:var(--c-surface-2,#F1F5F9)}.thsort.on{color:var(--c-primary,#1E3A8A)}
+.agrow.one td,.agrow.one td *{vertical-align:middle;white-space:nowrap}.agrow.one .unitcell{max-width:150px;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.agrow.one .gamecell{white-space:nowrap!important;min-width:0;max-width:280px;overflow:hidden;text-overflow:ellipsis}
+.relbox{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.rellab{font-size:12px;color:var(--c-text-2,#475569)}
+.reldate{width:138px!important;padding:4px 6px!important;font-size:13px!important}.reldate:disabled{opacity:.35}
+.strow.one .oneline *{white-space:nowrap}.strow.one{padding-top:6px;padding-bottom:6px;flex-wrap:nowrap;gap:6px}.strow.one .oneline .small,.strow.one .game-ico{display:none}.strow.one .oneline{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cbhead input{margin:0}
+input.bigcb{width:20px;height:20px;margin:0;vertical-align:middle;cursor:pointer;accent-color:var(--c-primary)}
 </style>
 </head>
 <body>
@@ -2041,7 +2048,7 @@ function createCore(A) {
     var att = {}; recent('Attendance', function (r) { return S(r.at) < dayStartIso(addDays(C.today, -7)); }).forEach(function (r) { if (r.date === C.today) att[r.studentId] = true; });
     var activeA = all('Assignments').filter(function (a) { return a.status === 'active' && a.startDate <= C.today && a.dueDate >= C.today; });
     var rates = activeA.map(function (a) { var t = assignTargetStudents(a); if (!t.length) return null; var n = t.filter(function (s) { return submissionOf(a.assignmentId, s.studentId); }).length; return n / t.length; }).filter(function (x) { return x !== null; });
-    var mon = mondayOf(C.today), plays = recent('Plays', function (r) { return S(r.startedAt) < dayStartIso(addDays(mon, -1)); });
+    var mon = mondayOf(C.today), plays = recent('Plays', function (r) { return !!S(r.startedAt) && S(r.startedAt) < dayStartIso(addDays(mon, -1)); });
     var weekPlays = plays.filter(function (r) { return r.status === 'valid' && S(r.playDate) >= mon; }).length;
     var alerts = all('Alerts').filter(function (a) { return a.status === 'open'; }).map(function (a) { var s = studentById(a.studentId); return { alertId: a.alertId, type: a.type, studentId: a.studentId, refId: a.refId, message: a.message, createdAt: a.createdAt, studentLabel: s ? classLabel(s) : '' }; });
     alerts.sort(function (a, b) { return a.createdAt > b.createdAt ? -1 : 1; });
@@ -2049,7 +2056,7 @@ function createCore(A) {
     var dueMissing = 0; all('Assignments').forEach(function (a) { if (a.status === 'active' && a.dueDate === C.today) dueMissing += assignTargetStudents(a).filter(function (s) { return !submissionOf(a.assignmentId, s.studentId); }).length; });
     var newNicks = students.filter(function (s) { return s.nicknameStatus === 'new'; }).length;
     var gm = gamesMap();
-    var recentPlays = plays.filter(function (r) { return r.status !== 'started'; }).slice(0, 10).map(function (r) { var s = studentById(r.studentId), g = gm[r.gameId]; return { playId: r.playId, student: s ? classLabel(s) : r.studentId, game: g ? g.name : r.gameId, score: N(r.score), scoreType: g ? g.scoreType : 'high', at: r.receivedAt, status: r.status, invalidReason: r.invalidReason }; });
+    var recentPlays = plays.filter(function (r) { return r.status !== 'started'; }).sort(function (a, b) { var x = S(a.receivedAt || a.startedAt), y = S(b.receivedAt || b.startedAt); return x === y ? 0 : y < x ? -1 : 1; }).slice(0, 10).map(function (r) { var s = studentById(r.studentId), g = gm[r.gameId]; return { playId: r.playId, student: s ? classLabel(s) : r.studentId, game: g ? g.name : r.gameId, score: N(r.score), scoreType: g ? g.scoreType : 'high', at: r.receivedAt, status: r.status, invalidReason: r.invalidReason }; });
     return {
       year: acadYear(C.today), today: C.today,
       stats: { visitors: Object.keys(visitors).length, attendToday: Object.keys(att).filter(function (id) { var s = studentById(id); return s && s.status === 'active'; }).length, activeStudents: students.length, submitRate: rates.length ? rates.reduce(function (a, b) { return a + b; }, 0) / rates.length : null, weekPlays: weekPlays },
@@ -5303,10 +5310,11 @@ route('/admin/content', function (app, p, q) {
         var box = h('div.stgroup.st-' + st[0], h('div.stgroup-h', h('span.stdot'), h('b', st[1]), h('span.stcnt', grp.length + '개'), stHelp(st[0], grade)));
         grp.forEach(function (g, k) {
           var swap = function (dd) { var o = grp[k + dd], a1 = games.indexOf(g), b1 = games.indexOf(o); games[a1] = o; games[b1] = g; reorder(); };
-          box.appendChild(h('div.listrow.strow', h('span.game-ico', { style: 'width:40px;height:40px;font-size:16px' }, firstChar(g.name)), h('div.grow', h('div', { style: 'font-weight:600' }, g.name), g.memo ? h('div.small.memo', '📝 ' + g.memo) : null, h('div.small.muted', g.gameId)),
+          box.appendChild(h('div.listrow.strow.one', h('span.game-ico', { style: 'width:32px;height:32px;font-size:14px' }, firstChar(g.name)), h('div.grow.oneline', h('b', g.name), h('span.small.muted', ' ' + g.gameId)),
+            g.status === 'ready' ? relInput(g, function () { commitContent(grade, d); }) : null,
             h('button.iconbtn', { type: 'button', 'aria-label': '위로', disabled: k === 0, onclick: function () { swap(-1); } }, icon('up', 18)),
             h('button.iconbtn', { type: 'button', 'aria-label': '아래로', disabled: k === grp.length - 1, onclick: function () { swap(1); } }, icon('down', 18)),
-            h('button.btn.sm.outline', { type: 'button', onclick: function () { previewGame(g.url, g.gameId); } }, '▶ 미리 해보기'),
+            h('button.btn.sm.outline', { type: 'button', title: '미리 해보기', onclick: function () { previewGame(g.url, g.gameId); } }, '▶ 해보기'),
             h('button.btn.sm', { type: 'button', onclick: function () { gameForm(g); } }, '편집'),
             h('button.btn.sm.danger-outline', { type: 'button', onclick: function () { confirmBox('‘' + g.name + '’ 게임을 삭제할까요?', '삭제', 'danger').then(function (ok) { if (ok) deleteGame(g).then(function () { d.games = d.games.filter(function (x) { return x.gameId !== g.gameId; }); commitContent(grade, d); toast('게임을 삭제했어요.'); drawGames(); }).catch(errToast); }); } }, '삭제')));
         });
@@ -5322,7 +5330,6 @@ route('/admin/content', function (app, p, q) {
         name: field({ label: '게임 이름', max: 30, value: g.name }),
         gameId: field({ label: '게임 ID', max: 40, placeholder: '예: prime-tower', value: g.gameId, help: '영문 소문자·숫자·하이픈. 게임 파일의 GAME_ID와 같아야 해요. 저장 후에는 바꿀 수 없어요.', disabled: !isNew }),
         description: field({ label: '한 줄 설명', max: 60, value: g.description }),
-        memo: field({ label: '메모 (선생님만 보여요)', type: 'textarea', max: 300, rows: 2, value: g.memo || '', help: '왜 제작 중인지, 무엇을 고칠지 적어 두면 나중에 편해요.' }),
         category: field({ label: '분류', type: 'select', options: [['subject', '교과 게임'], ['puzzle', '퍼즐 게임']], value: g.category }),
         gradeSel: field({ label: '학년', type: 'select', options: CONTENT_GRADES.map(function (c) { return [c, gradeName(c)]; }), value: grade, help: '학년을 바꾸면 그 학년의 단원 중에서 골라요.' }),
         unitId: field({ label: '단원', type: 'select', options: d.units.map(function (u, i) { return [u.unitId, (i + 1) + '. ' + u.name]; }), value: g.unitId }),
@@ -5349,7 +5356,7 @@ route('/admin/content', function (app, p, q) {
       var save = h('button.btn.primary', { type: 'button' }, '저장');
       var del = isNew ? null : h('button.btn.danger-outline', { type: 'button' }, '삭제');
       var form = h('div.col.gap16', h('div.row.between', h('h2.h2', isNew ? '게임 추가' : '게임 편집'), h('button.btn.link', { type: 'button', onclick: function () { if (state.dirty) confirmBox(t('C-A0'), '나가기').then(function (ok) { if (ok) { state.dirty = false; drawGames(); } }); else drawGames(); } }, '목록으로')),
-        h('div.formgrid', F.name.el, F.gameId.el, h('div.full', F.description.el), h('div.full', F.memo.el), F.category.el, h('div'), F.gradeSel.el, F.unitId.el, h('div.full', h('div.row.top', h('div.grow', F.url.el), h('div', { style: 'padding-top:26px' }, preview))), F.scope.el, F.scoreType.el, h('div.full', clsBox), F.maxScore.el, F.minDurationSec.el),
+        h('div.formgrid', F.name.el, F.gameId.el, h('div.full', F.description.el), F.category.el, h('div'), F.gradeSel.el, F.unitId.el, h('div.full', h('div.row.top', h('div.grow', F.url.el), h('div', { style: 'padding-top:26px' }, preview))), F.scope.el, F.scoreType.el, h('div.full', clsBox), F.maxScore.el, F.minDurationSec.el),
         h('div', h('div.label', '상태'), status, stHelp), h('label.check', rank, '랭킹 사용'),
         h('div.row', del, h('div.grow'), h('button.btn', { type: 'button', onclick: function () { state.dirty = false; drawGames(); } }, '취소'), save));
       markDirty(form);
@@ -5359,10 +5366,10 @@ route('/admin/content', function (app, p, q) {
         var st = (form.querySelector('input[name=gstatus]:checked') || {}).value || 'hidden';
         var cls = Array.prototype.filter.call(clsBox.querySelectorAll('input'), function (i) { return i.checked; }).map(function (i) { return i.value; });
         var done = busy(save);
-        api('admin.games.save', { isNew: isNew, game: { name: F.name.value, memo: F.memo.value, gameId: F.gameId.value, description: F.description.value, category: F.category.value, unitId: F.unitId.value, url: F.url.value, scope: F.scope.value, scopeClasses: cls, status: st, rankingEnabled: rank.checked, scoreType: F.scoreType.value, maxScore: F.maxScore.value, minDurationSec: F.minDurationSec.value } })
+        api('admin.games.save', { isNew: isNew, game: { name: F.name.value, memo: g.memo || '', gameId: F.gameId.value, description: F.description.value, category: F.category.value, unitId: F.unitId.value, url: F.url.value, scope: F.scope.value, scopeClasses: cls, status: st, rankingEnabled: rank.checked, scoreType: F.scoreType.value, maxScore: F.maxScore.value, minDurationSec: F.minDurationSec.value } })
           .then(function () {
             // 다시 불러오지 않고 화면의 목록을 바로 고쳐요
-            var ng = { gameId: F.gameId.value, name: F.name.value, memo: F.memo.value, description: F.description.value, category: F.category.value, gradeCode: grade, unitId: F.unitId.value, url: F.url.value, scope: F.scope.value, scopeClasses: cls, status: st, rankingEnabled: rank.checked, scoreType: F.scoreType.value, maxScore: F.maxScore.value, minDurationSec: Number(F.minDurationSec.value) || 0, order: isNew ? d.games.filter(function (x) { return x.unitId === F.unitId.value; }).length + 1 : g.order, hasPlays: !!g.hasPlays };
+            var ng = { gameId: F.gameId.value, name: F.name.value, memo: g.memo || '', description: F.description.value, category: F.category.value, gradeCode: grade, unitId: F.unitId.value, url: F.url.value, scope: F.scope.value, scopeClasses: cls, status: st, rankingEnabled: rank.checked, scoreType: F.scoreType.value, maxScore: F.maxScore.value, minDurationSec: Number(F.minDurationSec.value) || 0, order: isNew ? d.games.filter(function (x) { return x.unitId === F.unitId.value; }).length + 1 : g.order, hasPlays: !!g.hasPlays };
             var toG = F.gradeSel.value;
             if (toG !== grade) {   // 다른 학년으로 옮겼어요
               d.games = d.games.filter(function (x) { return x.gameId !== ng.gameId; }); commitContent(grade, d);
@@ -5385,6 +5392,25 @@ route('/admin/content', function (app, p, q) {
 var GAME_STATUS = [['public', '공개'], ['ready', '공개 대기'], ['done', '제작 완료'], ['hidden', '제작 중'], ['preparing', '준비 중']];
 var GAME_STATUS_HELP = { public: '학생에게 보이고 할 수 있어요.', ready: '완성됐지만 그 학년 학생에게는 아직 안 보여요. 공개로 바꾸고 단원이 수업 완료가 되면 열려요.', done: '다 만들어서 등록까지 된 게임이에요. 학생에게는 안 보여요. 해 보고 공개 대기나 공개로 옮겨요.', hidden: '아직 만드는 중이라 학생에게 안 보여요.', preparing: '학생 화면에 "준비 중" 카드로 보이고, 할 수는 없어요.' };
 /* 학년별 화면: 상태 칸 설명 (그 학년 학생 · 윗학년 학생에게 각각 어떻게 되는지) */
+/* 12/25: 공개 예약 (한 줄). 공개 대기 게임에 날짜를 고르면 그날 아침부터 저절로 '공개'가 돼요 */
+function relInput(g, onSaved, noLabel) {
+  var wrap = h('span.relbox'), tm = addDaysStr(todayStr(), 1);
+  var draw = function () {
+    clear(wrap);
+    var inp = h('input.input.sm.reldate', { type: 'date', min: tm, value: g.releaseAt || '', 'aria-label': g.name + ' 공개 예약 날짜', title: '이 날짜부터 저절로 공개돼요' });
+    var save = function (v) {
+      inp.disabled = true;
+      api('admin.games.quick', { gameId: g.gameId, releaseAt: v }).then(function (res) {
+        g.releaseAt = res.releaseAt; g.status = res.status; toast(v ? '‘' + g.name + '’ · ' + fmtDateShort(v) + '에 공개돼요.' : '‘' + g.name + '’ 공개 예약을 지웠어요.'); draw(); if (onSaved) onSaved(res);
+      }).catch(function (e) { errToast(e); draw(); });
+    };
+    inp.addEventListener('change', function () { if ((inp.value || '') !== (g.releaseAt || '')) save(inp.value || ''); });
+    if (!noLabel) wrap.appendChild(h('span.rellab', '📅 예약'));
+    wrap.appendChild(inp);
+    if (g.releaseAt) wrap.appendChild(h('button.iconbtn.sm', { type: 'button', title: '예약 지우기', 'aria-label': '예약 지우기', onclick: function () { save(''); } }, '✕'));
+  };
+  draw(); return wrap;
+}
 function stHelp(st, grade) {
   var me = gradeName(grade), ups = GRADES.slice(GRADES.indexOf(grade) + 1), upTxt = !ups.length ? '' : ups.length >= 3 ? gradeName(ups[0]) + '~' + gradeName(ups[ups.length - 1]) : ups.map(gradeName).join('·');
   var line = function (who, txt) { return h('div', h('b', who), ' ' + txt); };
@@ -5394,11 +5420,11 @@ function stHelp(st, grade) {
     if (st === 'ready') return box(line('모든 학생:', '아직 못 해요. 공개로 바꾸면 열려요.'));
   }
   if (st === 'public') return box(
-    line(me + ' 학생:', '이 단원이 ‘수업 완료’가 되면 게임을 할 수 있고 포인트도 받아요. 수업 전이면 잠겨 있어요.'),
-    upTxt ? line(upTxt + ' 학생:', '수업 완료와 상관없이 게임은 할 수 있지만 포인트는 받지 못해요 (복습).') : null);
+    line(me + ':', '단원이 ‘수업 완료’면 게임·포인트 모두 가능 (수업 전엔 잠김)'),
+    upTxt ? line(upTxt + ':', '게임만 가능, 포인트는 없음 (복습)') : null);
   if (st === 'ready') return box(
-    line(me + ' 학생:', '아직 못 해요. ‘공개’로 바꾸고, 이 단원이 ‘수업 완료’가 되어야 게임을 하고 포인트도 받을 수 있어요.'),
-    upTxt ? line(upTxt + ' 학생:', '게임은 할 수 있지만 포인트는 받지 못해요 (복습).') : null);
+    line(me + ':', '아직 못 해요 → ‘공개’ + 단원 ‘수업 완료’가 되면 게임·포인트 가능'),
+    upTxt ? line(upTxt + ':', '게임만 가능, 포인트는 없음 (복습)') : null);
   return h('span.small.muted.grow', GAME_STATUS_HELP[st] || '');
 }
 function statusBadge(st) { return st === 'public' ? h('span.badge.ok', '공개') : st === 'ready' ? h('span.badge.info', '공개 대기') : st === 'done' ? h('span.badge.done', '제작 완료') : st === 'preparing' ? h('span.badge.accent', '준비 중') : h('span.badge', '제작 중'); }
@@ -5497,30 +5523,22 @@ function allGamesView(body, filter, bulk) {
           deleteGame(g).then(function () { r.d.games = r.d.games.filter(function (x) { return x.gameId !== g.gameId; }); commitContent(g.gradeCode, r.d); toast('‘' + g.name + '’ 게임을 삭제했어요.'); redraw(); }).catch(errToast);
         });
       } }, '삭제');
-      // 메모: 눌러서 바로 적고 Enter (또는 칸 밖을 누르면) 저장
-      var quick = function (patch) { return api('admin.games.quick', Object.assign({ gameId: g.gameId }, patch)).then(function (res) { g.memo = res.memo; g.releaseAt = res.releaseAt; g.status = res.status; if (res.queueMap) rows.forEach(function (x) { var nq = res.queueMap[x.g.gameId] || 0; if (x.g.queue !== nq) { x.g.queue = nq; commitContent(x.g.gradeCode, x.d); } }); commitContent(g.gradeCode, r.d); return res; }); };
-      var memoCell = h('div.memocell');
-      var showMemo = function () { clear(memoCell); memoCell.appendChild(h('button.memobtn' + (g.memo ? '' : '.empty'), { type: 'button', title: '눌러서 메모 쓰기', onclick: editMemo }, g.memo || '＋ 메모')); };
-      var editMemo = function () {
-        clear(memoCell); var inp = h('input.input.sm', { value: g.memo || '', maxlength: 300, placeholder: '예: 2주차 공개 / 난이도 조정 필요' }); memoCell.appendChild(inp); inp.focus(); var done = false;
-        var save = function () { if (done) return; done = true; var v = inp.value.trim(); if (v === (g.memo || '')) return showMemo(); quick({ memo: v }).then(function () { toast('메모를 저장했어요.'); showMemo(); }).catch(function (e) { errToast(e); showMemo(); }); };
-        inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') { done = true; showMemo(); } });
-        inp.addEventListener('blur', save);
-      };
-      showMemo();
-      var qBox = inQ(g) ? h('span.qbadge', '🔢 공개 순서 ' + g.queue + '번') : null;
+      var quick = function (res) { if (res && res.queueMap) rows.forEach(function (x) { var nq = res.queueMap[x.g.gameId] || 0; if (x.g.queue !== nq) { x.g.queue = nq; commitContent(x.g.gradeCode, x.d); } }); commitContent(g.gradeCode, r.d); };
+      var qBox = inQ(g) ? h('span.qbadge', '🔢 ' + g.queue + '번') : null;
       var editBtn = h('button.btn.sm', { type: 'button', onclick: function () { go('#/admin/content?grade=' + g.gradeCode + '&unit=' + encodeURIComponent(g.unitId) + '&edit=' + encodeURIComponent(g.gameId)); } }, '편집');
-      return h('tr.agrow',
-        h('td', h('span.gtag', { style: 'background:' + (GRADE_COLORS[g.gradeCode] || '#64748B') }, gradeName(g.gradeCode)), h('div.small', { style: 'margin-top:4px;white-space:normal;max-width:150px' }, u.name || '-')),
-        h('td.gamecell', h('div', { style: 'font-weight:600' }, g.name), h('div.small.muted', g.gameId + (g.hasPlays ? ' · 기록 있음' : '')), memoCell),
-        h('td', h('div.col', { style: 'gap:6px;align-items:flex-start' }, sel, qBox)),
-        h('td', h('div.col.small', { style: 'gap:6px' },
-          h('div.row', { style: 'gap:6px;white-space:nowrap' }, ptsSw, h('span', { title: '수업 완료: 이 학년 학생이 게임을 하고 포인트를 받아요 · 수업 전: 이 학년 학생에게는 잠겨요' }, u.pointsEnabled ? '수업 완료' : '수업 전 (잠김)')),
-          h('div.row', { style: 'gap:6px;white-space:nowrap' }, rankSw, h('span', '랭킹 ' + (g.rankingEnabled ? '켬' : '끔'))))),
-        h('td', h('div.col', { style: 'gap:6px' }, h('button.btn.sm.outline', { type: 'button', onclick: function () { previewGame(g.url, g.gameId); } }, '▶ 미리 해보기'), h('div.row', { style: 'gap:6px' }, editBtn, delBtn))));
+      // 12/25: 게임 하나당 한 줄
+      return h('tr.agrow.one',
+        h('td', h('span.gtag', { style: 'background:' + (GRADE_COLORS[g.gradeCode] || '#64748B') }, gradeName(g.gradeCode))),
+        h('td.unitcell', { title: u.name || '' }, u.name || '-'),
+        h('td.gamecell', { title: g.gameId + (g.hasPlays ? ' · 기록 있음' : '') }, h('b', g.name)),
+        h('td', h('div.row', { style: 'gap:6px;flex-wrap:nowrap' }, sel, qBox)),
+        h('td', g.status === 'ready' ? relInput(g, quick, true) : h('span.small.muted', '—')),
+        h('td', h('div.row', { style: 'gap:6px;flex-wrap:nowrap', title: '수업 완료: 이 학년 학생이 게임을 하고 포인트를 받아요 · 수업 전: 이 학년 학생에게는 잠겨요' }, ptsSw, h('span.small', u.pointsEnabled ? '완료' : '수업 전'))),
+        h('td', h('div.row', { style: 'gap:6px;flex-wrap:nowrap' }, rankSw, h('span.small', g.rankingEnabled ? '켬' : '끔'))),
+        h('td', h('div.row', { style: 'gap:6px;flex-wrap:nowrap' }, h('button.btn.sm.outline', { type: 'button', title: '미리 해보기', onclick: function () { previewGame(g.url, g.gameId); } }, '▶ 해보기'), editBtn, delBtn)));
     });
-    body.appendChild(h('div.card.mt16', h('p.small.muted', { style: 'margin:0 0 8px' }, '여러 게임을 한꺼번에 바꾸려면 [✏️ 전체 편집]을 누르세요 (상태·공개 순서·랭킹·수업 완료·메모). 공개 순서는 단원마다 1, 2, 3…으로 붙고, [🚀 공개]로 그 단원의 1번부터 공개할 수 있어요. 메모를 누르면 바로 적을 수 있어요(Enter로 저장). ‘수업 완료’는 단원 단위예요: 켜면 그 학년 학생이 게임을 하고 포인트를 받아요. 끄면 그 학년에게는 잠기고, 윗학년은 복습으로만 할 수 있어요(포인트 없음). 랭킹을 켜면 랭킹 화면에 순위표가 나와요.'),
-      tbl(['학년 · 단원', '게임 · 메모', '상태', '수업 · 랭킹', ''], trs)));
+    body.appendChild(h('div.card.mt16', h('p.small.muted', { style: 'margin:0 0 8px' }, '여러 게임을 한꺼번에 바꾸려면 [✏️ 전체 편집]을 누르세요 (상태·공개 순서·공개 예약·랭킹·수업 완료). 공개 대기 게임은 📅 날짜를 고르면 그날부터 저절로 ‘공개’가 돼요 (공개 순서와 함께 써도 돼요).'),
+      h('div.tablewrap', tbl(['학년', '단원', '게임', '상태', '공개 예약', '수업 완료', '랭킹', ''], trs))));
   }, { cache: 'allgames' });
 }
 /* 게임 삭제: 기록이 있으면 몇 명의 기록인지 보여 주고, 기록까지 함께 지울지 한 번 더 물어요 */
@@ -5547,7 +5565,7 @@ function gamesBulkView(body, rows, backFilter) {
   var origQ = rows.filter(function (r) { return r.g.queue > 0 && (r.g.status === 'ready' || r.g.status === 'done'); }).sort(function (a, b) { return a.g.queue - b.g.queue; }).map(function (r) { return r.g.gameId; });
   var Q = origQ.slice();
   var tmr = new Date(Date.now() + 9 * 3600e3 + 86400e3).toISOString().slice(0, 10);
-  var FIELDS = ['status', 'memo', 'rankingEnabled'];
+  var FIELDS = ['status', 'releaseAt', 'rankingEnabled'];
   var gChanged = function (id) { var x = G[id]; return FIELDS.some(function (k) { return x.o[k] !== x.c[k]; }); };
   var qChanged = function () { return Q.join(',') !== origQ.join(','); };
   var count = function () {
@@ -5617,12 +5635,13 @@ function gamesBulkView(body, rows, backFilter) {
       trs.push(utr); unitRows.push(utr);
     }
     var sel = h('select', { 'aria-label': g.name + ' 상태' }, GAME_STATUS.map(function (o) { return h('option', { value: o[0], selected: x.c.status === o[0] }, o[1]); }));
-    var memo = h('input.input.sm.bmemo', { value: x.c.memo, maxlength: 300, placeholder: '메모', 'aria-label': g.name + ' 메모' });
+    var rel = h('input.input.sm.reldate', { type: 'date', min: addDaysStr(todayStr(), 1), value: x.c.releaseAt, 'aria-label': g.name + ' 공개 예약 날짜', title: '공개 대기 게임만: 이 날짜부터 저절로 공개돼요' });
+    var relSync = function () { var ok = x.c.status === 'ready'; rel.disabled = !ok; if (!ok && x.c.releaseAt) { x.c.releaseAt = ''; rel.value = ''; } };
     var rk = sw(x.c.rankingEnabled, function (on) { x.c.rankingEnabled = on; mark(); }, g.name + ' 랭킹');
     var qCell = h('td.qcell');
     var tr = h('tr', { 'data-id': g.gameId },
       h('td', h('div', { style: 'font-weight:600' }, g.name), h('div.small.muted', g.gameId)),
-      h('td', sel), qCell, h('td', rk), h('td', memo));
+      h('td', sel), qCell, h('td', rel), h('td', rk));
     var mark = function () { tr.classList.toggle('chg', gChanged(g.gameId)); bar.refresh(); };
     var drawQCell = function () {
       clear(qCell);
@@ -5633,15 +5652,15 @@ function gamesBulkView(body, rows, backFilter) {
     };
     rowRefs[g.gameId] = { q: drawQCell };
     sel.addEventListener('change', function () {
-      x.c.status = sel.value;
+      x.c.status = sel.value; relSync();
       if (!qable(g.gameId)) Q = Q.filter(function (id) { return id !== g.gameId; });
       mark(); refreshQ();
     });
-    memo.addEventListener('input', function () { x.c.memo = memo.value.trim(); mark(); });
+    rel.addEventListener('change', function () { x.c.releaseAt = rel.value || ''; mark(); }); relSync();
     drawQCell();
     trs.push(tr);
   });
-  table.appendChild(h('div.tablewrap', tbl(['게임', '상태', '공개 순서', '랭킹', '메모'], trs)));
+  table.appendChild(h('div.tablewrap', tbl(['게임', '상태', '공개 순서', '공개 예약', '랭킹'], trs)));
   var applyView = function () {
     var vis = {};
     table.querySelectorAll('tr[data-id]').forEach(function (tr) {
@@ -5885,7 +5904,7 @@ route('/admin/seasons', function (app, p, q) {
         // 여러 개 골라서 한꺼번에 삭제
         var picked = {}, boxes = [], live = d.rows.filter(function (r) { return r.status !== 'deleted'; });
         var delBtn = h('button.btn.sm.danger-outline', { type: 'button' }, '선택한 기록 삭제');
-        var allBox = h('input', { type: 'checkbox', 'aria-label': '모두 고르기', disabled: !live.length });
+        var allBox = h('input.bigcb', { type: 'checkbox', 'aria-label': '모두 고르기', disabled: !live.length });
         var countOf = function () { return Object.keys(picked).filter(function (k) { return picked[k]; }); };
         var sync = function () { var n = countOf().length; delBtn.textContent = n ? '선택한 ' + n + '개 삭제' : '선택한 기록 삭제'; delBtn.disabled = !n; allBox.checked = !!live.length && n === live.length; };
         allBox.addEventListener('change', function () { boxes.forEach(function (b) { b.el.checked = allBox.checked; picked[b.id] = allBox.checked; }); sync(); });
@@ -5906,7 +5925,7 @@ route('/admin/seasons', function (app, p, q) {
         sync();
         res.appendChild(h('div.row', { style: 'margin-bottom:8px' }, h('span.small.muted.grow', d.rows.length + '개' + (d.rows.length >= 300 ? ' (앞의 300개만 보여요. 기간·게임으로 좁혀 보세요)' : '') + ' · ' + (f.sort === 'scoreDesc' ? '점수 큰 순' : f.sort === 'scoreAsc' ? '점수 작은 순' : '최근 기록이 맨 위')), delBtn));
         res.appendChild(tbl([h('span', allBox), '시각', '닉네임 (학번 이름)', '게임', [h('button.thsort' + (f.sort !== 'time' ? '.on' : ''), { type: 'button', title: '점수 크기 순으로 정렬', onclick: function () { setSort(f.sort === 'scoreDesc' ? 'scoreAsc' : f.sort === 'scoreAsc' ? 'time' : 'scoreDesc'); } }, '점수 ' + (f.sort === 'scoreDesc' ? '▼' : f.sort === 'scoreAsc' ? '▲' : '⇅')), 'num'], ['틀린 횟수', 'num'], ['걸린 시간', 'num'], '기기', '상태', ''], d.rows.map(function (r) {
-          var cb = null; if (r.status !== 'deleted') { cb = h('input', { type: 'checkbox', 'aria-label': r.label + ' 기록 고르기' }); boxes.push({ id: r.playId, el: cb }); cb.addEventListener('change', function () { picked[r.playId] = cb.checked; sync(); }); }
+          var cb = null; if (r.status !== 'deleted') { cb = h('input.bigcb', { type: 'checkbox', 'aria-label': r.label + ' 기록 고르기' }); boxes.push({ id: r.playId, el: cb }); cb.addEventListener('change', function () { picked[r.playId] = cb.checked; sync(); }); }
           return h('tr', h('td', cb),
           h('td', fmtTime(r.at)), h('td', r.label), h('td', r.game), h('td.num', fmtScore(r.score, r.scoreType)), h('td.num', r.wrongCount), h('td.num', fmtScore(r.durationSec, 'low')), h('td', r.device), h('td', playStatus(r)), h('td', r.status !== 'deleted' ? h('button.btn.sm.danger-outline', { type: 'button', onclick: function () { deletePlay(r, search); } }, '삭제') : '')); })));
       }); };
