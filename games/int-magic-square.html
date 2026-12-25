@@ -104,8 +104,8 @@
   .mssum.ok{fill:#16A34A}.mssum.bad{fill:#DC2626}
   .msdiag{stroke:#94A3B8;stroke-width:2}
   .msask{font-size:clamp(18px,4vh,24px);font-weight:900;color:#5B21B6;text-align:center}
-  .mstray{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%;max-width:300px}
-  .mstile{min-height:50px;font-size:22px;font-weight:900}
+  .mstray{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;width:100%;max-width:340px}
+  .mstile{min-height:50px;min-width:0;padding:0 4px;font-size:22px;font-weight:900;white-space:nowrap;letter-spacing:-.5px}
   .mstile.neg{color:#B91C1C}
   .mstile.sel{background:#EDE9FE;border-color:#7C3AED}
   .mstile:disabled{opacity:.25}

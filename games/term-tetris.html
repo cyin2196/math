@@ -142,7 +142,7 @@
   .tside{width:clamp(88px,13vw,130px);display:flex;flex-direction:column;gap:10px;flex:none}
   .tnext,.tclr{background:#fff;border:2px solid #CBD5E1;border-radius:12px;padding:8px 6px;text-align:center}
   .tside-h{font-size:13px;font-weight:900;color:#64748B;margin-bottom:6px}
-  .tnext-v{min-height:46px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:#FEF3C7;border:2px dashed #D97706;font-size:clamp(17px,3.6vh,22px);font-weight:900;color:#422006;white-space:nowrap;padding:0 4px}
+  .tnext-v{min-height:46px;overflow:hidden;display:flex;align-items:center;justify-content:center;border-radius:8px;background:#FEF3C7;border:2px dashed #D97706;font-size:clamp(17px,3.6vh,22px);font-weight:900;color:#422006;white-space:nowrap;padding:0 4px}
   .tnext-v i{font-family:'Times New Roman',serif;font-style:italic}
   .tnext-v sup{font-size:.6em}
   .tnext-v .tend{font-size:14px;color:#94A3B8}
@@ -682,10 +682,16 @@ function buildBoard() {
   for (c = 0; c < L.cols; c++) { var n = rint(1, 2); for (var k = 0; k < n; k++) { var v = L.vars[rint(0, L.vars.length - 1)]; TB.cols[c].push(term(randCoef(L, v), v)); } }
   renderCols();
 }
+/* 12/25: 항이 길면 칸 밖으로 잘리지 않게 글자를 줄여요 */
+function fitText(e, min) {
+  if (!e) return; e.style.fontSize = '';
+  var fs = parseFloat(getComputedStyle(e).fontSize) || 16, n = 0;
+  while (e.scrollWidth > e.clientWidth + 1 && fs > (min || 8) && n++ < 24) { fs -= 1; e.style.fontSize = fs + 'px'; }
+}
 function renderCols() {
   TB.els.forEach(function (E, c) {
     E.stack.innerHTML = '';
-    TB.cols[c].forEach(function (it, i) { var b = el('div', 'tblk m' + (i === TB.cols[c].length - 1 ? ' top' : '')); b.innerHTML = it.html; b.dataset.v = it.v; E.stack.appendChild(b); });
+    TB.cols[c].forEach(function (it, i) { var b = el('div', 'tblk m' + (i === TB.cols[c].length - 1 ? ' top' : '')); b.innerHTML = it.html; b.dataset.v = it.v; E.stack.appendChild(b); fitText(b); });
     E.el.classList.toggle('warn', TB.cols[c].length >= MAXR - 1);
   });
   if (TB.line) TB.line.style.bottom = (MAXR * bh()) + 'px';
@@ -693,7 +699,7 @@ function renderCols() {
 function showCleared() { if (TB.clrEl) { TB.clrEl.textContent = TB.cleared; TB.clrEl.classList.remove('pop'); void TB.clrEl.offsetWidth; TB.clrEl.classList.add('pop'); } }
 function bh() { var b = TB.board.querySelector('.tblk'); return b ? b.offsetHeight : 28; }
 function landY(c) { return TB.board.clientHeight - TB.els[c].stack.offsetHeight - TB.card.offsetHeight; }
-function place() { var e = TB.els[TB.col].el; TB.card.style.left = (e.offsetLeft + e.offsetWidth / 2) + 'px'; TB.card.style.width = Math.max(e.offsetWidth - 6, 40) + 'px'; TB.card.style.top = TB.y + 'px'; hiTarget(); }
+function place() { var e = TB.els[TB.col].el; TB.card.style.left = (e.offsetLeft + e.offsetWidth / 2) + 'px'; TB.card.style.width = Math.max(e.offsetWidth - 6, 40) + 'px'; TB.card.style.top = TB.y + 'px'; if (TB.card.dataset.w !== TB.card.style.width) { TB.card.dataset.w = TB.card.style.width; fitText(TB.card, 10); } hiTarget(); }
 function hiTarget() {   // 떨어질 자리 미리 보기: 맨 위 블록을 살짝 표시
   TB.els.forEach(function (E, c) { E.el.classList.toggle('aim', c === TB.col); });
 }
@@ -783,7 +789,7 @@ var F = Frame({
     F.ui.stage.appendChild(TB.wrap);
     var it = TB.next || nextTerm(); F.info = it;
     TB.next = i + 1 < COUNT ? nextTerm(it) : null;   // 다음 항을 미리 보여 줘요
-    TB.nextEl.innerHTML = TB.next ? TB.next.html : '<span class="tend">끝</span>';
+    TB.nextEl.innerHTML = TB.next ? TB.next.html : '<span class="tend">끝</span>'; fitText(TB.nextEl, 10);
     TB.nextEl.dataset.v = TB.next ? TB.next.v : '';
     F.ui.prompt.innerHTML = '<span class="sub">같은 종류 위에 떨어뜨려요 · 0이 되면 사라져요</span><span class="big tt">' + it.html + '</span>';
     spawn(it);
