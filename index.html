@@ -537,7 +537,7 @@ td > .switch,.tbl .switch{display:inline-block;vertical-align:middle}
 var CONFIG = {
   API_URL: '',
   APP_VERSION: '1.1.0',
-  REQUEST_TIMEOUT_MS: 15000,
+  REQUEST_TIMEOUT_MS: 20000,
   GOOGLE_AUTH_URL: ''
 };
 (function () { var c = window.MLP_CONFIG || {}; ['API_URL', 'GOOGLE_AUTH_URL', 'REQUEST_TIMEOUT_MS'].forEach(function (k) { if (c[k] !== undefined && c[k] !== null && String(c[k]).trim() !== '') CONFIG[k] = typeof c[k] === 'string' ? c[k].trim() : c[k]; }); })();
@@ -707,7 +707,7 @@ function createCore(A) {
     'NK-02': '닉네임은 한글·영문·숫자로 2~8자예요. (빈칸·기호는 쓸 수 없어요)',
     'NK-03': '숫자로만 된 닉네임은 쓸 수 없어요.',
     'NK-04': '이미 다른 친구가 쓰는 닉네임이에요.',
-    'NK-05': '내 이름이나 학번이 들어간 닉네임은 쓸 수 없어요.',
+    'NK-05': '다른 친구의 이름(성+이름)이 들어간 닉네임은 쓸 수 없어요.',
     'NK-06': '쓸 수 없는 낱말이 들어 있어요. 다른 닉네임을 정해 주세요.',
     'NK-07': '전과 같은 닉네임이에요. 다른 닉네임으로 정해 주세요.',
     'NK-08': '닉네임은 {날짜}부터 다시 바꿀 수 있어요.',
@@ -1316,15 +1316,16 @@ function createCore(A) {
   });
   function nicknameCheck(st, nick) {
     if (!nick) badInput('nickname', 'NK-02');
-    if (!/^[가-힣A-Za-z0-9]{2,8}$/.test(nick)) badInput('nickname', 'NK-02');
-    if (/^[0-9]+$/.test(nick)) badInput('nickname', 'NK-03');
+    var lid = S(st.loginId), ownId = nick === lid;   // 12/25: 내 이름·내 학번으로는 만들 수 있어요
+    if (!ownId && !/^[가-힣A-Za-z0-9]{2,8}$/.test(nick)) badInput('nickname', 'NK-02');
+    if (!ownId && /^[0-9]+$/.test(nick)) badInput('nickname', 'NK-03');
     var low = nick.toLowerCase();
     var dup = all('Students').some(function (s) { return s.studentId !== st.studentId && s.status === 'active' && S(s.nickname).toLowerCase() === low && s.nicknameStatus !== 'blocked'; });
     if (dup) badInput('nickname', 'NK-04');
-    var name = S(st.name), given = name.length >= 3 ? name.slice(1) : '';
-    if ((name.length >= 2 && low.indexOf(name.toLowerCase()) >= 0) || (given.length >= 2 && low.indexOf(given.toLowerCase()) >= 0)) badInput('nickname', 'NK-05');
-    var lid = S(st.loginId);
-    for (var i = 0; i + 4 <= lid.length; i++) if (nick.indexOf(lid.substr(i, 4)) >= 0) badInput('nickname', 'NK-05');
+    // 다른 친구의 성+이름(3글자 이상)이 들어간 닉네임은 막아요. 이름만(성 빼고) 쓰는 건 괜찮아요
+    var myName = S(st.name);
+    var other = all('Students').some(function (s) { var n = S(s.name); return s.studentId !== st.studentId && s.status === 'active' && n.length >= 3 && n !== myName && low.indexOf(n.toLowerCase()) >= 0; });
+    if (other) badInput('nickname', 'NK-05');
     var norm = low.replace(/[0-9]/g, ''), words = BANNED_WORDS.concat(SV('nickname.bannedWords').split(','));
     for (var j = 0; j < words.length; j++) { var w = trim(words[j]).toLowerCase().replace(/[0-9]/g, ''); if (w && (norm.indexOf(w) >= 0 || low.indexOf(w) >= 0)) badInput('nickname', 'NK-06'); }
     if (st.nicknameStatus === 'blocked' && low === S(st.nickname).toLowerCase()) badInput('nickname', 'NK-07');
@@ -1537,7 +1538,8 @@ function createCore(A) {
     if (!rec) return 'none';
     var age = (C.now.getTime() - tms(rec.at)) / 1000;
     if (rec.state === 'on' && age <= 80) return 'on';
-    if (rec.state === 'away' && age <= 150) return 'away';
+    // 다른 화면이어도 30초마다 신호가 와요. 신호가 끊기면 화면을 덮었거나 꺼진 것 → '화면 꺼짐' (5분 넘게 숨기면 브라우저가 1분에 한 번만 보내서 더 기다려요)
+    if (rec.state === 'away' && age <= (N(rec.hiddenFor) > 240 ? 140 : 75)) return 'away';
     return 'off';
   }
   function cmRows(c) {
@@ -1561,7 +1563,7 @@ function createCore(A) {
     var k = cmKey(c.id, st.studentId), rec = jparse(A.cacheGet(k), null) || { first: C.nowIso, leaves: 0, leaveSec: 0, sleeps: 0, sleepSec: 0, ev: [], lastFrom: '' };
     var stt = p.state === 'away' ? 'away' : 'on';
     if (stt === 'away' && rec.state !== 'away') rec.awaySince = tms(p.since) > tms(c.startedAt) && tms(p.since) <= C.now.getTime() ? iso(new Date(tms(p.since))) : C.nowIso;
-    rec.state = stt; rec.at = C.nowIso; rec.where = S(p.where).slice(0, 12); rec.doing = S(p.doing).slice(0, 60); rec.idle = Math.max(0, Math.min(36000, Math.round(N(p.idle)))); rec.narrow = !!p.narrow; rec.focusOut = !!p.focusOut; rec.apps = rec.apps || 0; rec.appSec = rec.appSec || 0;
+    rec.state = stt; rec.at = C.nowIso; rec.hiddenFor = Math.max(0, Math.min(86400, Math.round(N(p.hiddenFor)))); rec.where = S(p.where).slice(0, 12); rec.doing = S(p.doing).slice(0, 60); rec.idle = Math.max(0, Math.min(36000, Math.round(N(p.idle)))); rec.narrow = !!p.narrow; rec.focusOut = !!p.focusOut; rec.apps = rec.apps || 0; rec.appSec = rec.appSec || 0;
     (Array.isArray(p.leaves) ? p.leaves.slice(0, 20) : []).forEach(function (l) {
       var from = S(l && l.from), sec = Math.max(0, Math.min(36000, Math.round(N(l && l.sec))));
       var ft = tms(from); if (!ft || ft <= N(rec.lastFrom) || ft < tms(c.startedAt) || ft > C.now.getTime() || sec < 2) return;   // 시각은 숫자로 비교해요 (표기 방식이 달라도 되게)
@@ -1662,7 +1664,7 @@ function createCore(A) {
     else if (p.completed !== true) reason = 'NOT_COMPLETED';
     else if (typeof p.score !== 'number' || !isFinite(score) || score < 0 || score > 1000000 || (type === 'low' && score <= 0)) reason = 'BAD_SCORE';
     else if (game && S(game.maxScore) !== '' && ((type === 'high' && score > N(game.maxScore)) || (type === 'low' && score < N(game.maxScore)))) reason = 'OVER_MAX';
-    else if (game && N(game.minDurationSec) > 0 && dur < N(game.minDurationSec)) reason = 'TOO_SHORT';
+    else if (dur < 5) reason = 'TOO_SHORT';   // 12/25: 게임별 최소 시간은 쓰지 않아요 (빨라도 틀리면 감점되니까). 5초 미만만 막아요
     else if (dur > (nowMs - startMs) / 1000 + 5) reason = 'TIME_MISMATCH';
     if (reason) {
       play.status = 'invalid'; play.invalidReason = reason;
@@ -1927,7 +1929,7 @@ function createCore(A) {
     var g = function (id) { return games[id] ? games[id].name : id; };
     switch (r.type) {
       case 'PLAY': return '게임 참여 ' + (N(r.note) || 1) + '판';
-      case 'BEST': return '최고 기록 갱신 · ' + g(S(r.note));
+      case 'BEST': return '최고 기록 경신 · ' + g(S(r.note));
       case 'PLATE': return '명찰 구매 · ' + S(r.note);
       case 'MISSION': return '오늘의 미션 완료';
       case 'ATTEND': return '학습 출석';
@@ -3375,12 +3377,16 @@ function api(action, payload, opts) {
   if (write && !p.requestId) p.requestId = randomId(20);
   var token = opts.token !== undefined ? opts.token : (state.session ? state.session.token : '');
   var body = { action: action, token: token, deviceId: DEVICE_ID, payload: p, userAgent: navigator.userAgent };
-  var timeout = action === 'admin.bulk' ? 120000 : write ? 30000 : action === 'batch' ? 60000 : CONFIG.REQUEST_TIMEOUT_MS, tries = 0;
+  var timeout = action === 'admin.bulk' ? 120000 : write ? 30000 : action === 'batch' ? 60000 : CONFIG.REQUEST_TIMEOUT_MS, tries = 0, netTries = 0;
   function attempt() {
     return rawCall(body, timeout).then(function (r) {
       if (r && r.ok) { if (write) { state.lastWrite = Date.now(); state.lastWriteRoute = location.hash; } return r.data; }
-      if (r && r.code === 'BUSY' && tries < 3) { var wait = [2000, 4000, 8000][tries++]; return new Promise(function (res) { setTimeout(res, wait); }).then(attempt); }
+      if (r && r.code === 'BUSY' && tries < 4) { var wait = [1500, 3000, 5000, 8000][tries++] + Math.random() * 1000; return new Promise(function (res) { setTimeout(res, wait); }).then(attempt); }
       throw new ApiError(r ? r.code : 'SERVER_ERROR', r ? r.message : TEXT['E-SRV'], r ? r.data : null);
+    }, function (e) {
+      // 12/25: 연결이 잠깐 끊기거나 늦으면 조용히 두 번 더 해 봐요 (쓰기도 요청 번호가 같아서 두 번 저장되지 않아요)
+      if (e && e.code === 'NETWORK' && netTries < 2 && !opts.noRetry) { var w2 = [1200, 3000][netTries++] + Math.random() * 800; return new Promise(function (res) { setTimeout(res, w2); }).then(attempt); }
+      throw e;
     });
   }
   return attempt().catch(function (e) {
@@ -3962,13 +3968,14 @@ route('/first-password', function (app) {
 
 /* ---------- S-01c 닉네임 ---------- */
 function nicknameForm(opts) {
-  var f = field({ label: '닉네임', max: 8, help: '한글·영문·숫자 2~8자. 내 이름은 넣을 수 없어요.', value: opts.value || '', onEnter: function () { submit(); } });
+  var f = field({ label: '닉네임', max: 10, help: '한글·영문·숫자 2~8자. 내 이름이나 내 학번도 쓸 수 있어요. 다른 친구의 성+이름은 안 돼요.', value: opts.value || '', onEnter: function () { submit(); } });
   var btn = h('button.btn.primary.block.big', { type: 'button' }, opts.buttonLabel || '이 닉네임으로 정하기');
   function submit() {
     f.error(''); var v = f.value;
     if (!v) return f.error(t('NK-01'));
-    if (!/^[가-힣A-Za-z0-9]{2,8}$/.test(v)) return f.error(t('NK-02'));
-    if (/^[0-9]+$/.test(v)) return f.error(t('NK-03'));
+    var ownId = state.student && v === String(state.student.loginId);
+    if (!ownId && !/^[가-힣A-Za-z0-9]{2,8}$/.test(v)) return f.error(t('NK-02'));
+    if (!ownId && /^[0-9]+$/.test(v)) return f.error(t('NK-03'));
     var done = busy(btn);
     api('auth.setNickname', { nickname: v }).then(function (d) { toast(t('NK-10', { '닉네임': d.nickname })); opts.onDone(d); }).catch(function (e) { done(); if (e.code === 'INVALID_INPUT') f.error(e.message); else errToast(e); });
   }
@@ -4570,7 +4577,7 @@ route('/points', function (app, p, q) {
           if (next !== null) area.appendChild(mb);
         } else {
           var r = d.rules;
-          var rows = [['게임 참여', '1판 +' + r.play, '모든 게임 합계 하루 ' + r.dailyPlayCap + 'P까지 · 수업한 단원만'], ['개인 최고 기록 갱신', '+' + r.best, '게임당 하루 1번, 하루 ' + r.bestDailyCap + 'P까지 · 첫 기록 제외'], ['오늘의 미션', '+' + r.mission, '하루 상한과 별도'], ['학습 출석', '+' + r.attend, '하루 1번'], ['주간 개근 보너스', '+' + r.weeklyBonus, '그 주 평일(쉬는 날 제외)을 모두 출석'], ['확인형 과제', '+' + r.assign + ' (늦으면 +' + r.assignLate + ')', '과제당 1번'], ['시즌 랭킹', '1위 ' + r.rank1 + ' · 2위 ' + r.rank2 + ' · 3위 ' + r.rank3 + ' · 4~10위 ' + r.rank4to10, '시즌 게임 · 월말 선생님 확인 후 지급']];
+          var rows = [['게임 참여', '1판 +' + r.play, '모든 게임 합계 하루 ' + r.dailyPlayCap + 'P까지 · 수업한 단원만'], ['개인 최고 기록 경신', '+' + r.best, '게임당 하루 1번, 하루 ' + r.bestDailyCap + 'P까지 · 첫 기록 제외'], ['오늘의 미션', '+' + r.mission, '하루 상한과 별도'], ['학습 출석', '+' + r.attend, '하루 1번'], ['주간 개근 보너스', '+' + r.weeklyBonus, '그 주 평일(쉬는 날 제외)을 모두 출석'], ['확인형 과제', '+' + r.assign + ' (늦으면 +' + r.assignLate + ')', '과제당 1번'], ['시즌 랭킹', '1위 ' + r.rank1 + ' · 2위 ' + r.rank2 + ' · 3위 ' + r.rank3 + ' · 4~10위 ' + r.rank4to10, '시즌 게임 · 월말 선생님 확인 후 지급']];
           var tb = h('table.tbl', h('thead', h('tr', h('th', '활동'), h('th', '포인트'), h('th', '제한'))), h('tbody', rows.map(function (x) { return h('tr', h('td', x[0]), h('td', { style: 'white-space:normal' }, x[1]), h('td', { style: 'white-space:normal' }, x[2])); })));
           append(area, h('div.tablewrap', tb), h('p.small.muted', TX('points.notice')));
         }
@@ -4749,7 +4756,7 @@ route('/play/:gameId', function (app, prm) {
   function celebrate(kind, scoreText) {
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var layer = h('div.celebrate', { 'aria-hidden': 'true' });
-    var banner = h('div.cbanner', h('div.ctrophy', kind === 'best' ? '🏆' : '🌟'), h('div.ctitle', kind === 'best' ? '최고 기록 갱신!' : '첫 기록!'), h('div.cscore', scoreText));
+    var banner = h('div.cbanner', h('div.ctrophy', kind === 'best' ? '🏆' : '🌟'), h('div.ctitle', kind === 'best' ? '최고 기록 경신!' : '첫 기록!'), h('div.cscore', scoreText));
     layer.appendChild(banner); document.body.appendChild(layer);
     var end = function () { if (layer.parentNode) layer.parentNode.removeChild(layer); };
     layer.addEventListener('click', end);
@@ -4781,7 +4788,7 @@ route('/play/:gameId', function (app, prm) {
     var body = h('div.col.gap12', { style: 'text-align:center;align-items:center' }, h('div.bignum', fmtScore(r.score, type)));
     if (r.valid) {
       var bd = h('div.row.wrap', { style: 'justify-content:center' });
-      if (r.isFirst) bd.appendChild(h('span.badge.info.recbadge', '첫 기록')); else if (r.isBest) bd.appendChild(h('span.badge.info.recbadge', '🏆 내 최고 기록 갱신!'));
+      if (r.isFirst) bd.appendChild(h('span.badge.info.recbadge', '첫 기록')); else if (r.isBest) bd.appendChild(h('span.badge.info.recbadge', '🏆 내 최고 기록 경신!'));
       if (r.isBest || r.isFirst) setTimeout(function () { celebrate(r.isBest ? 'best' : 'first', fmtScore(r.score, type)); }, 150);
       body.appendChild(bd);
       if (r.tier && featureOn('tier')) {   // 티어
@@ -4792,7 +4799,7 @@ route('/play/:gameId', function (app, prm) {
       }
       var pts = r.points, lines = [];
       if (pts.play) lines.push('참여 포인트 +' + pts.play + ' P');
-      if (pts.best) lines.push('최고 기록 갱신 +' + pts.best + ' P');
+      if (pts.best) lines.push('최고 기록 경신 +' + pts.best + ' P');
       if (pts.attend) lines.push('학습 출석 +' + pts.attend + ' P');
       if (pts.streak) lines.push('이번 주 개근 보너스 +' + pts.streak + ' P');
       if (pts.mission) lines.push('오늘의 미션 완료 +' + pts.mission + ' P');
@@ -5316,7 +5323,7 @@ route('/admin/content', function (app, p, q) {
         scope: field({ label: '공개 범위', type: 'select', options: [['default', '기본(대상 학년과 그 위 학년)'], ['all', '전체 학년'], ['classes', '지정 학급만']], value: g.scope }),
         scoreType: field({ label: '점수 기준', type: 'select', options: [['high', '점수가 높을수록'], ['low', '시간이 짧을수록']], value: g.scoreType }),
         maxScore: field({ label: '최대 점수 (시간 게임은 최소 시간)', type: 'number', value: g.maxScore, help: '비우면 검사하지 않아요.' }),
-        minDurationSec: field({ label: '최소 플레이 시간(초)', type: 'number', min: 0, maxNum: 600, value: g.minDurationSec, help: '0이면 사용 안 함. 보기가 적어 찍기 쉬운 게임에만 쓰세요.' })
+        minDurationSec: field({ label: '최소 플레이 시간(초)', type: 'number', min: 0, maxNum: 600, value: g.minDurationSec, help: '지금은 쓰지 않아요. 5초 안에 끝난 기록만 자동으로 막고, 빨리 풀어도 틀리면 감점돼요.' })
       };
       // 학년을 바꾸면 그 학년 단원 목록으로 바꿔요 (다른 학년으로 옮기기)
       F.gradeSel.input.addEventListener('change', function () {
@@ -6350,7 +6357,7 @@ route('/admin/points', function (app, p, q) {
         drawArea();
         body.appendChild(h('div.card.col.gap16', h('div.field', h('span.label', '대상'), seg([['students', '학생 선택'], ['class', '학급 전체']], mode, function (v) { mode = v; drawArea(); })), area, h('div.formgrid', kind.el, am.el, h('div.full', rs.el)), h('div', go3)));
       } else if (tab === 'settings') {
-        var r = d.rules, keys = [['points.play', '게임 1판', r.play, '0~10'], ['points.dailyPlayCap', '참여 하루 상한', r.dailyPlayCap, '0~100'], ['points.best', '최고 기록 갱신', r.best, '0~20'], ['points.bestDailyCap', '최고 기록 하루 합계', r.bestDailyCap, '0~100'], ['points.mission', '오늘의 미션', r.mission, '0~50'], ['points.attend', '학습 출석', r.attend, '0~10'], ['points.weeklyBonus', '주간 개근 보너스', r.weeklyBonus, '0~50'], ['points.assign', '확인형 과제', r.assign, '0~100'], ['points.assignLate', '늦은 과제', r.assignLate, '0~100'], ['season.rank1', '시즌 1위', r.rank1, '0~5000'], ['season.rank2', '시즌 2위', r.rank2, '0~5000'], ['season.rank3', '시즌 3위', r.rank3, '0~5000'], ['season.rank4to10', '시즌 4~10위', r.rank4to10, '0~5000']];
+        var r = d.rules, keys = [['points.play', '게임 1판', r.play, '0~10'], ['points.dailyPlayCap', '참여 하루 상한', r.dailyPlayCap, '0~100'], ['points.best', '최고 기록 경신', r.best, '0~20'], ['points.bestDailyCap', '최고 기록 하루 합계', r.bestDailyCap, '0~100'], ['points.mission', '오늘의 미션', r.mission, '0~50'], ['points.attend', '학습 출석', r.attend, '0~10'], ['points.weeklyBonus', '주간 개근 보너스', r.weeklyBonus, '0~50'], ['points.assign', '확인형 과제', r.assign, '0~100'], ['points.assignLate', '늦은 과제', r.assignLate, '0~100'], ['season.rank1', '시즌 1위', r.rank1, '0~5000'], ['season.rank2', '시즌 2위', r.rank2, '0~5000'], ['season.rank3', '시즌 3위', r.rank3, '0~5000'], ['season.rank4to10', '시즌 4~10위', r.rank4to10, '0~5000']];
         var F = {}; keys.forEach(function (k) { F[k[0]] = field({ label: k[1] + ' (' + k[3] + ')', type: 'number', value: k[2], min: 0 }); });
         var sb = h('button.btn.primary', { type: 'button' }, '저장');
         var form = h('div.card.col.gap16', h('div.formgrid', keys.map(function (k) { return F[k[0]].el; })), h('p.small.muted', { style: 'margin:0' }, '바꾼 값은 지금부터 적용돼요. 이미 준 포인트는 바뀌지 않아요.'), h('div', sb));
@@ -6800,11 +6807,11 @@ function cmDoing() {   // 선생님 화면에 보일 '지금 하는 것' (글자
 function cmPing(force) {
   if (!cmIsStudent() || CM.busy) return;
   var now = Date.now(), hidden = document.visibilityState === 'hidden';
-  var gap = CM.info ? (hidden ? 60000 : 30000) : 60000;
+  var gap = CM.info ? 30000 : 60000;   // 12/25: 다른 화면일 때도 30초마다 (신호가 끊기면 '화면 꺼짐'으로 빨리 바뀌게)
   if (!force && now - CM.lastPing < gap - 500) return;
   CM.busy = true; CM.lastPing = now;
   var sent = CM.leaves.slice(0, 20);
-  api('cm.ping', { narrow: cmNarrow(), focusOut: !!CM.blurAt, state: hidden ? 'away' : 'on', since: CM.hiddenAt ? new Date(CM.hiddenAt + (state.serverOffset || 0)).toISOString() : '', where: cmWhere(), doing: cmDoing(), idle: cmIdleSec(), leaves: sent }, { raw: true }).then(function (d) {
+  api('cm.ping', { hiddenFor: hidden && CM.hiddenAt ? Math.round((now - CM.hiddenAt) / 1000) : 0, narrow: cmNarrow(), focusOut: !!CM.blurAt && now - CM.blurAt > 5000, state: hidden ? 'away' : 'on', since: CM.hiddenAt ? new Date(CM.hiddenAt + (state.serverOffset || 0)).toISOString() : '', where: cmWhere(), doing: cmDoing(), idle: cmIdleSec(), leaves: sent }, { raw: true }).then(function (d) {
     CM.leaves = CM.leaves.slice(sent.length); cmSaveLeaves();
     cmApply(d && d.cm);
   }).catch(function () { }).then(function () { CM.busy = false; });
@@ -6865,6 +6872,7 @@ function cmBanner() {
 var CM_IDLE = 180;
 function cmInput() {
   var n = Date.now();
+  if (CM.blurAt && document.hasFocus() && document.visibilityState !== 'hidden') cmEndBlur(true);   // 다시 이 화면을 누르면 '다른 앱'이 끝나요
   if (CM.idleFrom) {   // 멈춤이 끝났으면 기록으로 남겨요
     var sec = Math.round((n - CM.idleFrom) / 1000);
     CM.leaves.push({ from: new Date(CM.idleFrom + (state.serverOffset || 0)).toISOString(), sec: sec, kind: 'idle' }); cmSaveLeaves();
@@ -6907,7 +6915,7 @@ function cmStart() {
       cmPing(true);
     }
   });
-  window.addEventListener('hashchange', function () { if (CM.info) setTimeout(function () { cmPing(true); }, 300); });
+  window.addEventListener('hashchange', function () { if (CM.blurAt && document.visibilityState !== 'hidden') cmEndBlur(true); if (CM.info) setTimeout(function () { cmPing(true); }, 300); });   // 플랫폼 안에서 옮겨 다니면 '접속 중'
   // 화면 분할: 화면은 보이는데 다른 앱(옆 창)을 누르면 이 창이 초점을 잃어요. 게임 화면(iframe)을 누른 건 빼요
   window.addEventListener('blur', function () {
     setTimeout(function () {
@@ -6990,7 +6998,8 @@ route('/admin/classmode', function (app) {
   }
   function liveView(d) {
     var c = d.active, card = h('section.card');
-    d.rows.forEach(function (r) { if (r.state === 'on' && r.focusOut) r.state = 'app'; else if (r.state === 'on' && r.idleNow >= CM_IDLE) r.state = 'idle'; });
+    var free = c && c.mode === 'free';   // 12/25: 디벗시간에는 플랫폼 안 어디에 있든(가만히 있어도) '접속 중'
+    d.rows.forEach(function (r) { if (r.state === 'on' && r.focusOut) r.state = 'app'; else if (!free && r.state === 'on' && r.idleNow >= CM_IDLE) r.state = 'idle'; });
     var cnt = { on: 0, idle: 0, app: 0, away: 0, off: 0, none: 0 }; d.rows.forEach(function (r) { cnt[r.state]++; });
     var endB = h('button.btn.danger', { type: 'button' }, '끝내기');
     endB.addEventListener('click', function () { confirmBox('수업 모드를 끝낼까요? 학생 화면의 잠금이 풀리고 기록이 저장돼요.', '끝내기', 'danger').then(function (v) { if (!v) return; endB.disabled = true; api('admin.cm.end', {}).then(function () { toast('끝냈어요. 기록은 아래 [지난 기록]에 있어요.'); load(); loadHist(); }).catch(function (e) { endB.disabled = false; toast(e.message); }); }); });
