@@ -171,6 +171,18 @@
   .rmrow.ok{background:#DCFCE7;border-color:#86EFAC}.rmrow.ok span:last-child{color:#15803D}
   .rmnote{font-size:14px;padding:6px;border-radius:8px;border:1px dashed #F59E0B;background:#FFFBEB;cursor:pointer;font-weight:700}
   .rmhint{width:100%}
+  .e3wrap{position:absolute;inset:0;border-radius:16px;overflow:hidden;background:#1E1B4B}
+  .e3wrap canvas{display:block;touch-action:none;cursor:grab}
+  .e3name{font-size:clamp(18px,3.6vh,22px)!important}
+  #game.fx .ftm,#game.fx .timebar{visibility:hidden}
+  .lockscr2{min-width:150px;padding:6px 14px;border-radius:10px;background:#0F172A;color:#6EE7B7;font:900 32px monospace;text-align:center;letter-spacing:4px}
+  .lockscr2.empty{color:#334155}
+  .lk.wide{grid-column:1/-1}
+  .pkrow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:460px}
+  .pk{min-width:64px;min-height:64px;border-radius:12px;border:3px solid #CBD5E1;background:#fff;font-size:20px;font-weight:900;cursor:pointer;line-height:1.2}
+  .pk.on{border-color:#7C3AED;background:#F5F3FF;color:#5B21B6}
+  .tgrid{border-collapse:collapse;margin:0 auto}.tgrid td{width:44px;height:40px;border:1px solid #E7E5E4;text-align:center;font-size:20px;font-weight:900;color:#7C2D12;background:#FFFBEB}.tgrid th{font-size:14px;color:#78716C;padding:2px 6px}
+  .esinvt{font-size:14px;font-weight:900;color:#B45309}.esempty{font-size:14px;color:#A8A29E}.esitem{font-size:18px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -178,6 +190,7 @@
 <body>
 <div id="screen" style="height:100%"></div>
 <div id="practice">연습 모드 · 기록되지 않아요</div>
+<script src="three.min.js"></script>
 
 <script>/* ==================== 설정 ==================== */
 var GAME_ID = "escape-m1a";
@@ -675,285 +688,522 @@ function linTxt(k, c, sx) {
 }
 var LV = { easy: { name: '하', total: 600 }, normal: { name: '중', total: 800 }, hard: { name: '상', total: 1000 } };
 
-/* ==================== 3D 방탈출 (중1 1학기) ====================
-   1인칭으로 방 안을 돌아다니며 포스터·책장·서랍·상자·칠판·지도를 살펴보고, 단원 문제를 풀어 문 비밀번호를 알아내요.
-   소인수분해(서랍) · 정수와 유리수(책장) · 일차방정식(상자) · 문자와 식(칠판) · 좌표평면(지도)
-   CSS 3D 로 그려요 (1m = 100px, 바닥 y = 150, 천장 y = −150, 방 x·z = −300 ~ 300) */
-var LEVELS = { easy: { name: '하', total: 600 }, normal: { name: '중', total: 800 }, hard: { name: '상', total: 1000 } };
-var RM = null;
-function sup(n) { return n === 1 ? '' : '<sup>' + n + '</sup>'; }
-function mkPuzzles(lv) {
-  var P = {};
-  // 서랍: 소인수분해 → 지수 3자리
-  var e = until(function () { return [rint(1, lv === 'easy' ? 2 : 3), rint(1, lv === 'easy' ? 2 : 3), rint(1, 2)]; }, function (a) { var n = Math.pow(2, a[0]) * Math.pow(3, a[1]) * Math.pow(5, a[2]); return n <= (lv === 'easy' ? 180 : lv === 'normal' ? 540 : 1080); });
-  P.N = Math.pow(2, e[0]) * Math.pow(3, e[1]) * Math.pow(5, e[2]); P.drawer = '' + e[0] + e[1] + e[2];
-  // 책장: 수 5개 (가장 작은 수는 음의 정수) → 작은 수부터 누르기
-  var minI = -rint(2, 9), nums = [minI], seen = {}; seen[minI] = 1;
-  var mk = function () {
-    if (lv === 'easy') return { v: rint(minI + 1, 9) };
-    if (lv === 'normal') { var v = rint((minI + 1) * 2, 18) / 2; return { v: v }; }
-    var d = pick([2, 3, 4]), n = rint((minI + 1) * d, 9 * d); return { v: n / d, f: n % d ? [n, d] : null };
-  };
-  var books = [{ v: minI }];
-  while (books.length < 5) { var b = mk(); if (!seen[b.v] && b.v > minI) { seen[b.v] = 1; books.push(b); } }
-  P.books = shuffle(books); P.d4 = -minI;
-  // 상자: 일차방정식 (해 0~9)
-  var s = rint(lv === 'easy' ? 1 : 0, 9), a, bb, c, d;
-  if (lv === 'easy') { a = rint(2, 5); bb = rint(1, 9); P.eq = a + 'x + ' + bb + ' = ' + (a * s + bb); }
-  else if (lv === 'normal') { a = rint(3, 7); c = rint(1, a - 1); bb = nz(9); d = (a - c) * s + bb; P.eq = linTxt(a, bb) + ' = ' + linTxt(c, d); }
-  else { a = rint(2, 4); bb = nz(5); c = rint(2, 5); d = a * (s + bb) - c * s; P.eq = a + '(x ' + (bb > 0 ? '+ ' + bb : '− ' + (-bb)) + ') = ' + linTxt(c, d); }
-  P.d2 = s;
-  // 칠판: 식의 값 (0~9)
-  for (var t = 0; t < 500; t++) {
-    var A = lv === 'easy' ? rint(1, 4) : nz(4), B = lv === 'easy' ? rint(1, 4) : nz(4), ex, val;
-    if (lv === 'easy') { var k = rint(2, 3), m = rint(0, 3); ex = k + 'a + b' + (m ? ' − ' + m : ''); val = k * A + B - m; }
-    else if (lv === 'normal') { var k2 = rint(2, 3); ex = 'a² − ' + k2 + 'b'; val = A * A - k2 * B; }
-    else { ex = '−a² + 2ab + b²'; val = -A * A + 2 * A * B + B * B; }
-    if (val >= 0 && val <= 9) { P.board = { a: A, b: B, ex: ex, v: val }; break; }
-  }
-  P.d1 = P.board.v;
-  // 지도: 좌표평면의 점 → 제 q 사분면 위의 점의 개수
-  var q = rint(1, 4), pts = [], used = {}, cnt = 0, want = rint(lv === 'easy' ? 1 : 0, lv === 'easy' ? 3 : 4);
-  var quad = function (p) { return p.x > 0 && p.y > 0 ? 1 : p.x < 0 && p.y > 0 ? 2 : p.x < 0 && p.y < 0 ? 3 : p.x > 0 && p.y < 0 ? 4 : 0; };
-  while (pts.length < 7) {
-    var p = { x: rint(-4, 4), y: rint(-4, 4) }; if (used[p.x + ',' + p.y]) continue;
-    if (lv === 'easy' && (!p.x || !p.y)) continue;
-    var inq = quad(p) === q; if (inq && cnt >= want) continue; if (!inq && pts.length - cnt >= 7 - want) continue;
-    used[p.x + ',' + p.y] = 1; pts.push(p); if (inq) cnt++;
-  }
-  P.pts = pts; P.q = q; P.d3 = cnt;
-  P.code = '' + P.d1 + P.d2 + P.d3 + P.d4;
-  return P;
+/* ==================== 캔버스 글자 (분수·근호) ====================
+   라벨 = 조각 배열: '글자' · { f: [분자, 분모] } · { r: '근호 안' } · { r: '안', k: '앞 계수' }
+   drawLabel(ctx, parts, cx, cy, size, color) → 가운데 정렬로 그려요 / labelW(ctx, parts, size) */
+function FR(n, d) { return { f: [String(n), String(d)] }; }
+function RT(n, k) { return { r: String(n), k: k == null ? '' : String(k) }; }
+function partW(ctx, p, s) {
+  if (typeof p === 'string') { ctx.font = '800 ' + s + 'px ' + LFONT; return ctx.measureText(p).width; }
+  if (p.f) { ctx.font = '800 ' + (s * 0.72) + 'px ' + LFONT; return Math.max(ctx.measureText(p.f[0]).width, ctx.measureText(p.f[1]).width) + s * 0.2; }
+  if (p.r != null) { ctx.font = '800 ' + s + 'px ' + LFONT; var kw = p.k ? ctx.measureText(p.k).width : 0; return kw + s * 0.62 + ctx.measureText(p.r).width + s * 0.12; }
+  return 0;
 }
-var QN = ['', '제1사분면', '제2사분면', '제3사분면', '제4사분면'];
+var LFONT = "-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif";
+function labelW(ctx, parts, s) { var w = 0; parts.forEach(function (p) { w += partW(ctx, p, s); }); return w; }
+function labelH(parts, s) { return parts.some(function (p) { return p && p.f; }) ? s * 1.75 : s * 1.15; }
+function drawLabel(ctx, parts, cx, cy, s, color) {
+  var x = cx - labelW(ctx, parts, s) / 2;
+  ctx.fillStyle = color; ctx.strokeStyle = color; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  parts.forEach(function (p) {
+    var w = partW(ctx, p, s);
+    if (typeof p === 'string') { ctx.font = '800 ' + s + 'px ' + LFONT; ctx.fillText(p, x, cy + s * 0.04); }
+    else if (p.f) {
+      ctx.font = '800 ' + (s * 0.72) + 'px ' + LFONT; ctx.textAlign = 'center';
+      ctx.fillText(p.f[0], x + w / 2, cy - s * 0.42); ctx.fillText(p.f[1], x + w / 2, cy + s * 0.5);
+      ctx.lineWidth = Math.max(1.5, s * 0.08); ctx.beginPath(); ctx.moveTo(x + s * 0.06, cy + s * 0.04); ctx.lineTo(x + w - s * 0.06, cy + s * 0.04); ctx.stroke();
+      ctx.textAlign = 'left';
+    } else if (p.r != null) {
+      ctx.font = '800 ' + s + 'px ' + LFONT; var xx = x;
+      if (p.k) { ctx.fillText(p.k, xx, cy + s * 0.04); xx += ctx.measureText(p.k).width; }
+      var iw = ctx.measureText(p.r).width, top = cy - s * 0.52;
+      ctx.lineWidth = Math.max(1.5, s * 0.08); ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(xx + s * 0.04, cy + s * 0.05); ctx.lineTo(xx + s * 0.17, cy - s * 0.02); ctx.lineTo(xx + s * 0.32, cy + s * 0.45); ctx.lineTo(xx + s * 0.55, top); ctx.lineTo(xx + s * 0.62 + iw + s * 0.06, top); ctx.stroke();
+      ctx.fillText(p.r, xx + s * 0.62, cy + s * 0.06);
+    }
+    x += w;
+  });
+}
+/* HTML로도 같은 라벨을 (문제 칸·결과 표) */
+function labelHtml(parts) {
+  return parts.map(function (p) {
+    if (typeof p === 'string') return p.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    if (p.f) return '<span class="fr"><span>' + p.f[0] + '</span><span>' + p.f[1] + '</span></span>';
+    if (p.r != null) return (p.k || '') + '√<span style="text-decoration:overline">' + p.r + '</span>';
+    return '';
+  }).join('');
+}
+function labelText(parts) { return parts.map(function (p) { return typeof p === 'string' ? p : p.f ? p.f[0] + '/' + p.f[1] : (p.k || '') + '√' + p.r; }).join(''); }
+function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var t = a % b; a = b; b = t; } return a; }
+/* 일차식 글자: k·x + c → '3x − 1' (sx: 문자) */
+function linTxt(k, c, sx) {
+  sx = sx || 'x'; var s = '';
+  if (k) s = (k === 1 ? '' : k === -1 ? '−' : num(k)) + sx;
+  if (c) s += s ? (c > 0 ? ' + ' + c : ' − ' + (-c)) : num(c);
+  return s || '0';
+}
+
+/* 3D 방탈출 — 중1 1학기: 소인수분해 · 정수와 유리수 · 문자와 식·일차방정식 · 좌표평면과 그래프 */
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function gcdN(a, b) { while (b) { var t = a % b; a = b; b = t; } return a; }
+function fracTxt(v) { if (v % 1 === 0) return [num(v)]; var d = [2, 3, 4, 5].find(function (k) { return Math.abs(v * k - Math.round(v * k)) < 1e-9; }) || 2, n = Math.round(Math.abs(v) * d); return v < 0 ? ['−', FR(n, d)] : [FR(n, d)]; }
+/* ---------- 가구 ---------- */
+function frontTex(title, icon, bg, fg) {
+  return function (x, W, H) {
+    x.fillStyle = bg || '#A16207'; x.fillRect(0, 0, W, H);
+    x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(W * 0.12, 8, W * 0.76, 26);
+    x.strokeStyle = '#451A03'; x.lineWidth = 2; x.strokeRect(W * 0.12, 8, W * 0.76, 26);
+    API.text(x, icon + ' ' + title, W / 2, 21, 12, fg || '#FDE68A', 'center', 900);
+  };
+}
+function desk(B, o) {   // 서쪽 벽 책상 + 서랍
+  B.box({ x: -RW + 40, z: o.z, w: 70, d: 160, h: 76, color: '#A16207', top: '#CA8A04', front: 'e', tex: frontTex(o.label || '서랍', o.icon || '🔒'), use: o.use });
+}
+function cabinet(B, o) {   // 키 큰 장 { wall, u, label, icon, use, color }
+  var e = o.wall === 'e', s = o.wall === 's', n = o.wall === 'n';
+  var x = e ? RW - 30 : o.wall === 'w' ? -RW + 30 : o.u, z = s ? RW - 30 : n ? -RW + 30 : o.u;
+  B.box({ x: x, z: z, w: e || o.wall === 'w' ? 56 : 110, d: e || o.wall === 'w' ? 110 : 56, h: 190, color: o.color || '#475569', top: '#334155', front: e ? 'w' : o.wall === 'w' ? 'e' : s ? 'n' : 's',
+    tex: function (x2, W, H) { x2.fillStyle = o.color || '#475569'; x2.fillRect(0, 0, W, H); x2.strokeStyle = 'rgba(0,0,0,.35)'; x2.lineWidth = 3; x2.strokeRect(6, 6, W / 2 - 8, H - 12); x2.strokeRect(W / 2 + 2, 6, W / 2 - 8, H - 12); x2.fillStyle = '#E2E8F0'; x2.fillRect(W / 2 - 8, H / 2 - 12, 4, 24); x2.fillRect(W / 2 + 4, H / 2 - 12, 4, 24); API.text(x2, o.icon || '🔒', W / 2, H / 2 - 30, 22); API.text(x2, o.label || '', W / 2, H / 2 + 34, 11, '#F8FAFC', 'center', 900); }, use: o.use });
+}
+function safeBox(B, o) { B.box({ x: o.x, z: o.z, w: 56, d: 56, h: 60, color: '#334155', top: '#475569', front: o.front || 'w', tex: function (x, W, H) { x.fillStyle = '#334155'; x.fillRect(0, 0, W, H); x.strokeStyle = '#94A3B8'; x.lineWidth = 2; x.strokeRect(5, 5, W - 10, H - 10); x.fillStyle = '#CBD5E1'; x.beginPath(); x.arc(W / 2, H / 2, 12, 0, 7); x.fill(); x.fillStyle = '#334155'; x.fillRect(W / 2 - 1.5, H / 2 - 12, 3, 10); API.text(x, o.label || '금고', W / 2, H - 9, 8, '#E2E8F0'); }, use: o.use }); }
+function chest(B, o) { B.box({ x: o.x, z: o.z, w: 90, d: 56, h: 56, color: '#92400E', top: '#B45309', front: o.front || 'n', tex: function (x, W, H) { x.fillStyle = '#92400E'; x.fillRect(0, 0, W, H); x.fillStyle = '#78350F'; x.fillRect(0, H * 0.35, W, 4); x.fillStyle = '#FACC15'; x.fillRect(W / 2 - 7, H * 0.3, 14, 14); API.text(x, '🔒', W / 2, H * 0.62, 12); }, use: o.use }); }
+function deco(B, th) {
+  B.wall({ wall: 'w', u: 220, y: 175, w: 130, h: 90, tex: function (x, W, H) { var g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#7DD3FC'); g.addColorStop(1, '#E0F2FE'); x.fillStyle = g; x.fillRect(0, 0, W, H); x.strokeStyle = '#fff'; x.lineWidth = 7; x.strokeRect(3, 3, W - 6, H - 6); x.beginPath(); x.moveTo(W / 2, 0); x.lineTo(W / 2, H); x.stroke(); x.fillStyle = '#fff'; x.beginPath(); x.arc(30, 30, 10, 0, 7); x.arc(42, 28, 12, 0, 7); x.fill(); } });
+  B.wall({ wall: 'n', u: 200, y: 230, w: 44, h: 44, tex: function (x, W, H) { x.fillStyle = '#fff'; x.beginPath(); x.arc(W / 2, H / 2, 20, 0, 7); x.fill(); x.strokeStyle = '#334155'; x.lineWidth = 3; x.stroke(); x.lineWidth = 2; x.beginPath(); x.moveTo(W / 2, H / 2); x.lineTo(W / 2 + 7, H / 2 - 10); x.moveTo(W / 2, H / 2); x.lineTo(W / 2 - 12, H / 2 + 3); x.stroke(); }, ppc: 5 });
+  B.box({ x: -RW + 40, z: RW - 40, w: 40, d: 40, h: 40, color: '#C2410C' });
+  var pl = new THREE.Mesh(new THREE.SphereGeometry(34, 12, 10), mat('#16A34A')); pl.position.set(-RW + 40, 80, RW - 40); E.scene.add(pl);
+}
+function poster(B, o) {   // { wall, u, y, w, h, title, color, draw(x,W,H), use }
+  return B.wall({ wall: o.wall, u: o.u, y: o.y || 160, w: o.w, h: o.h, use: o.use, tex: function (x, W, H) {
+    x.fillStyle = o.bg || '#fff'; x.fillRect(0, 0, W, H); x.strokeStyle = o.color || '#7C3AED'; x.lineWidth = 5; x.strokeRect(2.5, 2.5, W - 5, H - 5);
+    if (o.title) { x.fillStyle = o.color || '#7C3AED'; x.fillRect(5, 5, W - 10, 18); API.text(x, o.title, W / 2, 14.5, 11, '#fff', 'center', 900); }
+    o.draw(x, W, H);
+  } });
+}
+function board(B, o) {   // 칠판 (남쪽 벽)
+  return B.wall({ wall: 's', u: o.u || 0, y: 165, w: 260, h: 120, use: o.use, tex: function (x, W, H) { x.fillStyle = '#7C2D12'; x.fillRect(0, 0, W, H); x.fillStyle = '#14532D'; x.fillRect(7, 7, W - 14, H - 14); x.fillStyle = 'rgba(255,255,255,.08)'; for (var i = 0; i < 6; i++) x.fillRect(20 + i * 40, 20, 20, 2); o.draw(x, W, H); } });
+}
+function bookshelf(B, o) {   // 동쪽 벽 책장 { u, books: [라벨 부품], use }
+  B.box({ x: RW - 28, z: o.u, w: 50, d: 160, h: 200, color: '#713F12', top: '#854D0E', front: 'w', use: o.use, tex: function (x, W, H) {
+    x.fillStyle = '#713F12'; x.fillRect(0, 0, W, H);
+    for (var r = 0; r < 3; r++) { x.fillStyle = '#451A03'; x.fillRect(8, 10 + r * 62, W - 16, 54); }
+    var cols = ['#DC2626', '#2563EB', '#16A34A', '#9333EA', '#EA580C', '#0891B2'], bw = 22;
+    o.books.forEach(function (b, k) { var bx = 14 + k * (bw + 4); x.fillStyle = cols[k % 6]; x.fillRect(bx, 18, bw, 46); drawLabel(x, b, bx + bw / 2, 41, 9, '#fff'); });
+    for (var k2 = 0; k2 < 8; k2++) { x.fillStyle = cols[(k2 + 2) % 6]; x.fillRect(14 + k2 * 16, 84 + (k2 % 3) * 4, 12, 40 - (k2 % 3) * 4); }
+    x.fillStyle = '#FDE68A'; x.beginPath(); x.arc(W / 2, 170, 12, 0, 7); x.fill();
+  } });
+}
+/* ---------- 방 1: 소인수분해 연구실 ---------- */
+function room1(R, lv) {
+  var e = R.until(function () { return [R.int(1, lv === 'easy' ? 2 : 3), R.int(1, lv === 'easy' ? 2 : 3), R.int(1, 2)]; }, function (a) { return Math.pow(2, a[0]) * Math.pow(3, a[1]) * Math.pow(5, a[2]) <= (lv === 'easy' ? 180 : lv === 'normal' ? 540 : 1080); });
+  var N = Math.pow(2, e[0]) * Math.pow(3, e[1]) * Math.pow(5, e[2]), D = (e[0] + 1) * (e[1] + 1) * (e[2] + 1);
+  var g = R.pick(lv === 'easy' ? [4, 6, 8, 9, 12] : [12, 14, 15, 16, 18, 21, 24]), ms = R.shuffle([2, 3, 5, 7]).slice(0, 2), A = g * ms[0], Bn = g * ms[1];
+  var pq = R.until(function () { return [R.int(4, 12), R.int(6, 15)]; }, function (a) { var l = a[0] * a[1] / gcdN(a[0], a[1]); return a[0] !== a[1] && l >= 10 && l <= 99 && gcdN(a[0], a[1]) > 1; });
+  var L = pq[0] * pq[1] / gcdN(pq[0], pq[1]);
+  var jars = []; while (jars.length < 6) { var v = R.int(2, 50); if (jars.indexOf(v) < 0) jars.push(v); }
+  if (!jars.some(isPrime)) jars[0] = R.pick([7, 11, 13, 17]); if (jars.filter(isPrime).length > 3) jars[jars.findIndex(isPrime)] = 49;
+  var primeIdx = jars.map(function (v, i) { return isPrime(v) ? i : -1; }).filter(function (i) { return i >= 0; });
+  var code = pad2(L) + pad2(D);
+  return { dbg: [e.join(''), g, primeIdx, code], name: '소인수분해 연구실', theme: { walls: ['#DBEAFE', '#FEF3C7', '#E0E7FF', '#E0E7FF'], trim: '#6366F1' },
+    notes: {
+      n1: { title: '연구 일지', html: '금고 비밀번호는<br><b>칠판에 적힌 두 수의 최대공약수</b>야.<br><span class="psm">— 소인수분해 박사</span>' },
+      n2: { title: '캐비닛 열쇠 꼬리표', html: '🔑 이 열쇠는 <b>캐비닛</b> 열쇠.<br>안에 있는 약병 중 <b>소수</b>가 적힌 병만 꺼내야 해.' },
+      n3: { title: '탈출 메모', html: '문 비밀번호는 네 자리.<br>앞 두 자리: <b>' + pq[0] + '와 ' + pq[1] + '의 최소공배수</b><br>뒤 두 자리: <b>포스터에 적힌 수(' + N + ')의 약수의 개수</b><br><span class="psm">(한 자리면 앞에 0을 붙여요)</span>' } },
+    build: function (B) {
+      deco(B);
+      poster(B, { wall: 'w', u: -40, y: 170, w: 150, h: 95, title: '소인수분해 연구소', draw: function (x, W, H) { API.text(x, String(N), W / 2, 45, 28, '#6D28D9', 'center', 900); API.text(x, '= 2□ × 3□ × 5□', W / 2, 72, 14); API.text(x, '네모 속 지수 = 서랍 번호', W / 2, 87, 8, '#64748B'); }, use: function () { info('📋 포스터', '<div class="big1">' + N + ' = 2<sup>□</sup> × 3<sup>□</sup> × 5<sup>□</sup></div><div class="tip">네모 안 지수를 차례로 쓰면 <b>서랍</b> 비밀번호!</div>'); } });
+      desk(B, { z: -40, label: '서랍 (3자리)', use: function () { if (flag('drawer')) return showNote('n1'); numLock('🗄️ 서랍 자물쇠', '포스터의 수를 소인수분해해 봐요.', e.join(''), function () { setFlag('drawer', '철컥! 서랍이 열렸어요. 연구 일지를 찾았어요!'); giveNote('n1'); showNote('n1'); }, { max: 3 }); } });
+      board(B, { draw: function (x, W, H) { API.text(x, A + '  와(과)  ' + Bn, W / 2, 45, 26, '#F0FDF4', 'center', 800); API.text(x, '최대공약수는?', W / 2, 78, 18, '#FEF08A'); API.text(x, '★ 금고', W - 34, H - 18, 10, '#BBF7D0'); }, use: function () { info('🟩 칠판', '<div class="chalkbig"><b>' + A + '</b> 와(과) <b>' + Bn + '</b> 의<br>최대공약수는?</div>'); } });
+      safeBox(B, { x: RW - 60, z: 180, front: 'w', label: '금고', use: function () { if (flag('safe')) return showNote('n2'); numLock('🔒 금고', '연구 일지를 읽어 봐요.', g, function () { E.st.items.key = 1; setFlag('safe', '금고가 열렸어요! 🔑 열쇠를 찾았어요.'); giveNote('n2'); showNote('n2'); }, { max: 3 }); } });
+      cabinet(B, { wall: 'e', u: -150, label: '약품 캐비닛', icon: '🧪', color: '#0F766E', use: function () {
+        if (!E.st.items.key) return toast('🔒 잠겨 있어요. 열쇠가 필요해요.');
+        if (flag('jars')) return showNote('n3');
+        pickLock('🧪 약병', '<b>소수</b>가 적힌 병을 모두 골라요.', jars.map(function (v) { return '🧴<br>' + v; }), primeIdx, function () { setFlag('jars', '비밀 칸이 열렸어요! 탈출 메모를 찾았어요.'); giveNote('n3'); showNote('n3'); }, true); } });
+      B.door({ u: -40, use: function () { numLock('🚪 문 번호판 (4자리)', flag('jars') ? '탈출 메모대로 네 자리!' : '단서를 먼저 모아 봐요…', code, function () { setFlag('door', '문이 열렸어요!'); escapeRoom(); }, { max: 4, wrongMsg: '삐빅! 비밀번호가 틀렸어요' }); } });
+    },
+    hint: function (st) { if (!st.flags.drawer) return '책상 위 <b>포스터</b>의 수를 소인수분해해서 서랍을 열어요.'; if (!st.flags.safe) return '<b>칠판</b>의 두 수의 최대공약수가 <b>금고</b> 번호예요.'; if (!st.flags.jars) return '열쇠로 <b>캐비닛</b>을 열고 소수 병만 골라요.'; return '탈출 메모대로 최소공배수와 약수의 개수를 구해 <b>문</b>에 눌러요.'; } };
+}
+/* ---------- 방 2: 정수와 유리수 도서관 ---------- */
+function room2(R, lv) {
+  var minI = -R.int(2, 9), books = [{ v: minI }], seen = {}; seen[minI] = 1;
+  while (books.length < 5) { var v = lv === 'easy' ? R.int(minI + 1, 9) : lv === 'normal' ? R.int((minI + 1) * 2, 18) / 2 : R.int((minI + 1) * 4, 36) / 4; if (!seen[v]) { seen[v] = 1; books.push({ v: v }); } }
+  R.shuffle(books); var order = books.map(function (b, i) { return i; }).sort(function (a, b) { return books[a].v - books[b].v; });
+  var pts = [], used = {}; while (pts.length < 5) { var pv = lv === 'easy' ? R.int(-6, 6) : R.int(-12, 12) / 2; if (!used[pv] && pv) { used[pv] = 1; pts.push(pv); } }
+  var maxAbs = pts.reduce(function (m, v, i) { return Math.abs(v) > Math.abs(pts[m]) ? i : m; }, 0);
+  if (pts.some(function (v, i) { return i !== maxAbs && Math.abs(v) === Math.abs(pts[maxAbs]); })) pts[maxAbs] = pts[maxAbs] > 0 ? pts[maxAbs] + 1 : pts[maxAbs] - 1;
+  var t0 = -R.int(2, 8), up = R.int(5, 14), dn = R.int(3, 12), T = t0 + up - dn;
+  var a = R.int(2, 6), b = R.int(2, 6), c = R.int(2, 9) * (lv === 'easy' ? 1 : R.pick([1, -1])), Vc = -a * b - c;
+  var code = pad2(Math.abs(Vc)) + pad2(Math.abs(T));
+  return { dbg: [order, maxAbs, code], name: '정수와 유리수 도서관', theme: { walls: ['#FEF3C7', '#FCE7F3', '#ECFCCB', '#ECFCCB'], trim: '#D97706', floor: '#B98B5E' },
+    notes: {
+      n1: { title: '책장 속 쪽지', html: '🔑 찾았다! 이 열쇠는 <b>책상 서랍</b> 열쇠.' },
+      n2: { title: '사서의 메모', html: '문 비밀번호는 네 자리.<br>앞 두 자리: <b>캐비닛 속 계산 결과의 절댓값</b><br>뒤 두 자리: <b>온도계 포스터의 밤 기온의 절댓값</b><br><span class="psm">(한 자리면 앞에 0)</span>' },
+      n3: { title: '계산 쪽지', html: '<div class="big1">(−' + a + ') × (+' + b + ') − (' + (c > 0 ? '+' : '−') + Math.abs(c) + ')</div>' } },
+    build: function (B) {
+      deco(B);
+      var bookParts = books.map(function (b2) { return fracTxt(b2.v); });
+      bookshelf(B, { u: 40, books: bookParts, use: function () { if (flag('books')) return showNote('n1'); orderLock('📚 책장', '책 등의 수를 보고 어떤 순서로 꺼내야 비밀 칸이 열릴까요? (작은 수부터!)', bookParts.map(labelHtml), order, function () { E.st.items.key = 1; setFlag('books', '딸깍! 비밀 칸에서 🔑 열쇠를 찾았어요.'); giveNote('n1'); showNote('n1'); }); } });
+      desk(B, { z: -60, label: '서랍 (열쇠)', icon: '🔑', use: function () { if (!E.st.items.key) return toast('🔒 열쇠 구멍이 있는 서랍이에요.'); if (!flag('drawer')) { setFlag('drawer', '서랍을 열었어요. 사서의 메모를 찾았어요!'); giveNote('n2'); } showNote('n2'); } });
+      poster(B, { wall: 'w', u: 120, y: 160, w: 120, h: 110, title: '🌡️ 오늘의 기온', color: '#DC2626', draw: function (x, W, H) { API.text(x, '아침 ' + num(t0) + '℃', W / 2, 40, 13); API.text(x, '낮에 ' + up + '℃ 올랐다가', W / 2, 60, 12); API.text(x, '밤에 ' + dn + '℃ 내려갔어요', W / 2, 78, 12); API.text(x, '밤 기온은?', W / 2, 98, 14, '#DC2626', 'center', 900); }, use: function () { info('🌡️ 오늘의 기온', '<div class="paper">아침 기온은 <b>' + num(t0) + '℃</b>.<br>낮에 <b>' + up + '℃</b> 올랐다가 밤에 <b>' + dn + '℃</b> 내려갔어요.<br>밤 기온은 몇 ℃일까요?</div>'); } });
+      poster(B, { wall: 's', u: 60, y: 165, w: 240, h: 90, title: '수직선 위의 점', color: '#0891B2', draw: function (x, W, H) {
+        var x0 = 20, x1 = W - 20, y0 = 60, R6 = lv === 'easy' ? 7 : 6.5, X = function (v) { return x0 + (v + R6) / (2 * R6) * (x1 - x0); };
+        x.strokeStyle = '#0F172A'; x.lineWidth = 2; x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y0); x.stroke();
+        for (var k = -6; k <= 6; k++) { x.beginPath(); x.moveTo(X(k), y0 - 4); x.lineTo(X(k), y0 + 4); x.stroke(); API.text(x, num(k), X(k), y0 + 13, 8, '#475569'); }
+        pts.forEach(function (pv2, i) { x.fillStyle = '#DC2626'; x.beginPath(); x.arc(X(pv2), y0, 4, 0, 7); x.fill(); API.text(x, 'ABCDE'[i], X(pv2), y0 - 14, 12, '#B91C1C', 'center', 900); });
+      }, use: function () { info('📏 수직선', '<div class="tip">점 A~E가 나타내는 수를 읽어 봐요. 캐비닛 자물쇠는 “<b>절댓값이 가장 큰 수</b>를 나타내는 점”이래요.</div>'); } });
+      cabinet(B, { wall: 'e', u: -170, label: '글자 자물쇠', icon: '🔤', color: '#7C3AED', use: function () { if (flag('cab')) return showNote('n3'); pickLock('🔤 캐비닛 글자 자물쇠', '수직선에서 <b>절댓값이 가장 큰 수</b>를 나타내는 점은?', ['A', 'B', 'C', 'D', 'E'], maxAbs, function () { setFlag('cab', '캐비닛이 열렸어요! 계산 쪽지를 찾았어요.'); giveNote('n3'); showNote('n3'); }); } });
+      B.door({ u: 40, use: function () { numLock('🚪 문 번호판 (4자리)', flag('drawer') ? '사서의 메모대로 네 자리!' : '단서를 먼저 모아 봐요…', code, function () { setFlag('door', '문이 열렸어요!'); escapeRoom(); }, { max: 4, wrongMsg: '삐빅! 비밀번호가 틀렸어요' }); } });
+    },
+    hint: function (st) { if (!st.flags.books) return '<b>책장</b>의 책을 작은 수부터 꺼내 봐요.'; if (!st.flags.drawer) return '열쇠로 <b>책상 서랍</b>을 열어요.'; if (!st.flags.cab) return '<b>수직선</b> 포스터에서 절댓값이 가장 큰 점을 찾아 <b>캐비닛</b>을 열어요.'; return '계산 결과와 밤 기온의 <b>절댓값</b>을 두 자리씩 이어서 <b>문</b>에 눌러요.'; } };
+}
+/* ---------- 방 3: 문자와 식 · 일차방정식 실험실 ---------- */
+function room3(R, lv) {
+  var A, Bv, ex, val;
+  for (var t = 0; t < 500; t++) { A = lv === 'easy' ? R.int(1, 5) : R.nz(5); Bv = lv === 'easy' ? R.int(1, 5) : R.nz(5);
+    if (lv === 'easy') { ex = '3a + 2b'; val = 3 * A + 2 * Bv; } else if (lv === 'normal') { ex = 'a² − 2b'; val = A * A - 2 * Bv; } else { ex = '2a² − ab + b'; val = 2 * A * A - A * Bv + Bv; }
+    if (val >= 1 && val <= 99) break; }
+  var xs = R.int(2, 9), ka = R.int(2, 5), kb = R.int(1, 9), kc = ka * xs + kb;
+  var sa = R.int(1, 6), sb = R.int(1, 6), simpC = lv === 'easy' ? 2 * sa + 3 * sb : 3 * sa + 2 * sb, simpTxt = lv === 'easy' ? '2(x + ' + sa + ') + 3(x + ' + sb + ')' : '3(x + ' + sa + ') − 2(x − ' + sb + ')', simpHead = lv === 'easy' ? '5x + □' : 'x + □';
+  var pr = R.pick([300, 400, 500]), drink = R.pick([600, 800, 1000]), n = R.int(3, 9), total = pr * n + drink;
+  return { dbg: [val, xs, simpC, n], name: '문자와 식 실험실', theme: { walls: ['#DCFCE7', '#E0F2FE', '#F0FDF4', '#F0FDF4'], trim: '#16A34A', floor: '#9CA3AF' },
+    notes: {
+      n1: { title: '실험 노트 ①', html: '저울이 평형을 이루는 <b>x</b>의 값이 <b>책상 서랍</b> 번호야.' },
+      n2: { title: '실험 노트 ②', html: '<div class="big1">' + simpTxt + '</div>를 간단히 하면 <b>' + simpHead + '</b><br>□ 에 들어갈 수가 <b>캐비닛</b> 번호.' },
+      n3: { title: '탈출 문제', html: '한 개에 <b>' + pr + '원</b>인 과자 <b>x개</b>와 <b>' + drink + '원</b>짜리 음료수 1개를 사고<br>모두 <b>' + total + '원</b>을 냈어요.<br>방정식을 세워 x를 구하면 그 수가 <b>문 비밀번호</b>!' } },
+    build: function (B) {
+      deco(B);
+      board(B, { draw: function (x, W, H) { API.text(x, 'a = ' + num(A) + ',  b = ' + num(Bv) + ' 일 때', W / 2, 40, 18, '#F0FDF4'); API.text(x, ex + ' 의 값은?', W / 2, 74, 22, '#FEF08A', 'center', 900); API.text(x, '★ 금고', W - 34, H - 18, 10, '#BBF7D0'); }, use: function () { info('🟩 칠판', '<div class="chalkbig">a = ' + num(A) + ', b = ' + num(Bv) + ' 일 때<br><b>' + ex + '</b> 의 값은?</div>'); } });
+      safeBox(B, { x: RW - 60, z: 200, front: 'w', use: function () { if (flag('safe')) return showNote('n1'); numLock('🔒 금고', '칠판 문제의 답!', val, function () { setFlag('safe', '금고가 열렸어요! 실험 노트를 찾았어요.'); giveNote('n1'); showNote('n1'); }, { max: 3 }); } });
+      // 실험대 위 저울
+      B.box({ x: 120, z: -20, w: 140, d: 70, h: 80, color: '#E5E7EB', top: '#F8FAFC' });
+      var g = new THREE.Group(); var m1 = mat('#475569');
+      var pole = new THREE.Mesh(new THREE.BoxGeometry(6, 60, 6), m1); pole.position.y = 30; g.add(pole);
+      var beam = new THREE.Mesh(new THREE.BoxGeometry(110, 4, 6), m1); beam.position.y = 60; g.add(beam);
+      [-50, 50].forEach(function (px, i) { var pan = new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 3, 16), mat('#94A3B8')); pan.position.set(px, 36, 0); g.add(pan);
+        for (var k = 0; k < (i ? 3 : ka); k++) { var bx = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), mat(i ? '#F59E0B' : '#3B82F6')); bx.position.set(px - 12 + (k % 3) * 12, 43 + Math.floor(k / 3) * 11, 0); g.add(bx); } });
+      g.position.set(120, 80, -20);
+      B.mesh(g, function () { info('⚖️ 저울', '<div class="tip">왼쪽: 무게가 x g인 <b style="color:#2563EB">파란 상자 ' + ka + '개</b>와 추 ' + kb + 'g<br>오른쪽: 추 ' + kc + 'g<br>저울이 평형이에요!</div><div class="big1">' + eqHtml(ka + 'x + ' + kb + ' = ' + kc) + '</div>'); }, 120, -20);
+      desk(B, { z: -60, label: '서랍 (숫자)', use: function () { if (flag('drawer')) return showNote('n2'); numLock('🗄️ 서랍 자물쇠', '저울의 x는?', xs, function () { setFlag('drawer', '서랍이 열렸어요! 실험 노트 ②를 찾았어요.'); giveNote('n2'); showNote('n2'); }, { max: 2 }); } });
+      cabinet(B, { wall: 'e', u: -170, label: '실험 캐비닛', icon: '🧫', color: '#0369A1', use: function () { if (flag('cab')) return showNote('n3'); numLock('🧫 캐비닛', '실험 노트 ②의 □는?', simpC, function () { setFlag('cab', '캐비닛이 열렸어요! 탈출 문제를 찾았어요.'); giveNote('n3'); showNote('n3'); }, { max: 3 }); } });
+      B.door({ u: -40, use: function () { numLock('🚪 문 번호판', flag('cab') ? '탈출 문제의 x!' : '단서를 먼저 모아 봐요…', n, function () { setFlag('door', '문이 열렸어요!'); escapeRoom(); }, { max: 3, wrongMsg: '삐빅! 비밀번호가 틀렸어요' }); } });
+    },
+    hint: function (st) { if (!st.flags.safe) return '<b>칠판</b>의 식에 a, b를 넣어 계산하면 <b>금고</b> 번호예요.'; if (!st.flags.drawer) return '실험대의 <b>저울</b>을 보고 방정식을 풀어 <b>서랍</b>을 열어요.'; if (!st.flags.cab) return '노트 ②의 식을 분배법칙으로 간단히 해서 <b>캐비닛</b>을 열어요.'; return '탈출 문제로 방정식 ' + pr + 'x + ' + drink + ' = ' + total + ' 을 세워요.'; } };
+}
+/* ---------- 방 4: 좌표평면과 그래프 지도실 ---------- */
+function room4(R, lv) {
+  var q = R.int(1, 4), want = R.int(1, 4), mp = [], usedP = {}, cnt = 0;
+  var quad = function (p) { return p.x > 0 && p.y > 0 ? 1 : p.x < 0 && p.y > 0 ? 2 : p.x < 0 && p.y < 0 ? 3 : p.x > 0 && p.y < 0 ? 4 : 0; };
+  while (mp.length < 8) { var p = { x: R.int(-4, 4), y: R.int(-4, 4) }; if (usedP[p.x + ',' + p.y] || (lv === 'easy' && (!p.x || !p.y))) continue; var inq = quad(p) === q; if (inq && cnt >= want) continue; if (!inq && mp.length - cnt >= 8 - want) continue; usedP[p.x + ',' + p.y] = 1; mp.push(p); if (inq) cnt++; }
+  var LET = '가나다라마바사아자차카타파하거너더러머버서어저처커'.split(''), grid = {}, letters = R.shuffle(LET.slice());
+  for (var gx = -2; gx <= 2; gx++) for (var gy = -2; gy <= 2; gy++) grid[gx + ',' + gy] = letters[(gx + 2) * 5 + (gy + 2)];
+  var cells = Object.keys(grid), word = R.shuffle(cells.slice()).slice(0, 3).map(function (k) { var s = k.split(','); return { x: +s[0], y: +s[1], ch: grid[k] }; });
+  var optsL = R.shuffle(word.map(function (w) { return w.ch; }).concat(R.shuffle(LET.filter(function (c) { return word.every(function (w) { return w.ch !== c; }); })).slice(0, 5)));
+  var orderL = word.map(function (w) { return optsL.indexOf(w.ch); });
+  var a1 = R.int(2, lv === 'easy' ? 4 : 5), px = a1 * 2 <= 5 ? R.pick([1, 2]) : 1, m = R.int(2, 4), n = R.int(2, 6), a2 = m * n;
+  var code = pad2(a1) + pad2(a2);
+  return { dbg: [cnt, orderL, code], name: '좌표 지도실', theme: { walls: ['#E0F2FE', '#FEF9C3', '#FFE4E6', '#FFE4E6'], trim: '#0284C7', floor: '#A8A29E' },
+    notes: {
+      n1: { title: '보물 지도 쪽지', html: '보물 지도에서<br><b>(' + word.map(function (w) { return w.x + ', ' + w.y; }).join(') → (') + ')</b><br>의 글자를 차례로 고르면 <b>캐비닛</b>이 열려.' },
+      n2: { title: '열쇠 꼬리표', html: '🔑 이 열쇠로 <b>보물 상자</b>를 열어.' },
+      n3: { title: '탈출 메모', html: '문 비밀번호는 네 자리.<br>앞 두 자리: <b>정비례 그래프 y = ax 의 a</b><br>뒤 두 자리: <b>반비례 그래프 y = a/x 의 a</b><br><span class="psm">(한 자리면 앞에 0)</span>' } },
+    build: function (B) {
+      deco(B);
+      var planeDraw = function (pts, extra) { return function (x, W, H) { var cx = W / 2, cy = H / 2 + 8, u = (Math.min(W, H) - 40) / 10; x.strokeStyle = '#E2E8F0'; x.lineWidth = 0.6; for (var k = -5; k <= 5; k++) { x.beginPath(); x.moveTo(cx + k * u, cy - 5 * u); x.lineTo(cx + k * u, cy + 5 * u); x.stroke(); x.beginPath(); x.moveTo(cx - 5 * u, cy + k * u); x.lineTo(cx + 5 * u, cy + k * u); x.stroke(); } x.strokeStyle = '#0F172A'; x.lineWidth = 1.4; x.beginPath(); x.moveTo(cx - 5.3 * u, cy); x.lineTo(cx + 5.3 * u, cy); x.moveTo(cx, cy - 5.3 * u); x.lineTo(cx, cy + 5.3 * u); x.stroke(); for (var t2 = -4; t2 <= 4; t2 += 2) if (t2) { API.text(x, String(t2), cx + t2 * u, cy + 7, 6, '#64748B'); API.text(x, String(t2), cx - 6, cy - t2 * u, 6, '#64748B'); } if (extra) extra(x, cx, cy, u); (pts || []).forEach(function (p2) { x.fillStyle = '#DC2626'; x.beginPath(); x.arc(cx + p2.x * u, cy - p2.y * u, 2.6, 0, 7); x.fill(); }); }; };
+      poster(B, { wall: 'w', u: -40, y: 165, w: 130, h: 130, title: '좌표 지도', color: '#0284C7', draw: planeDraw(mp), use: function () { info('🗺️ 좌표 지도', '<div class="tip"><b>' + ['', '제1사분면', '제2사분면', '제3사분면', '제4사분면'][q] + '</b> 위에 있는 점은 몇 개? → <b>서랍</b> 번호</div>'); } });
+      desk(B, { z: -60, label: '서랍 (숫자)', use: function () { if (flag('drawer')) return showNote('n1'); numLock('🗄️ 서랍', '좌표 지도: ' + ['', '제1사분면', '제2사분면', '제3사분면', '제4사분면'][q] + ' 위의 점의 개수', cnt, function () { setFlag('drawer', '서랍에서 보물 지도 쪽지를 찾았어요!'); giveNote('n1'); showNote('n1'); }, { max: 1 }); } });
+      poster(B, { wall: 'e', u: 60, y: 165, w: 140, h: 140, title: '보물 지도', color: '#B45309', bg: '#FFFBEB', draw: planeDraw(null, function (x, cx, cy, u) { cells.forEach(function (k) { var s = k.split(','); API.text(x, grid[k], cx + s[0] * u * 2, cy - s[1] * u * 2, 9, '#7C2D12', 'center', 900); }); }), use: function () { info('🏴‍☠️ 보물 지도', '<div class="tip">눈금 2칸이 1이에요. 글자마다 좌표가 있어요.</div>' + '<div class="mapbig">' + gridHtml() + '</div>'); } });
+      function gridHtml() { var h = '<table class="tgrid">'; for (var yy = 2; yy >= -2; yy--) { h += '<tr><th>' + yy + '</th>'; for (var xx = -2; xx <= 2; xx++) h += '<td>' + grid[xx + ',' + yy] + '</td>'; h += '</tr>'; } h += '<tr><th></th>'; for (var x3 = -2; x3 <= 2; x3++) h += '<th>' + x3 + '</th>'; return h + '</tr></table><div class="tip">(가로 = x, 세로 = y)</div>'; }
+      cabinet(B, { wall: 'e', u: -170, label: '글자 자물쇠', icon: '🔤', color: '#B45309', use: function () { if (flag('cab')) return showNote('n2'); orderLock('🔤 글자 자물쇠', '보물 지도 쪽지의 좌표 순서대로 글자를 눌러요.', optsL, orderL, function () { E.st.items.key = 1; setFlag('cab', '캐비닛에서 🔑 열쇠를 찾았어요!'); giveNote('n2'); showNote('n2'); }); } });
+      poster(B, { wall: 's', u: 110, y: 165, w: 120, h: 125, title: '정비례 y = ax', color: '#16A34A', draw: planeDraw([{ x: px, y: a1 * px }].filter(function (p3) { return Math.abs(p3.y) <= 5; }), function (x, cx, cy, u) { x.strokeStyle = '#16A34A'; x.lineWidth = 2; x.beginPath(); x.moveTo(cx - 5 / a1 * u, cy + 5 * u); x.lineTo(cx + 5 / a1 * u, cy - 5 * u); x.stroke(); API.text(x, '(' + px + ', ' + a1 * px + ')', cx + px * u + 18, cy - Math.min(5, a1 * px) * u, 8, '#15803D', 'center', 900); }), use: function () { info('📈 정비례 그래프', '<div class="tip">그래프 y = ax 가 점 <b>(' + px + ', ' + a1 * px + ')</b>을 지나요. a의 값은?</div>'); } });
+      poster(B, { wall: 's', u: -110, y: 165, w: 120, h: 125, title: '반비례 y = a/x', color: '#9333EA', draw: planeDraw([], function (x, cx, cy, u) { x.strokeStyle = '#9333EA'; x.lineWidth = 2; x.beginPath(); var sc = a2 > 25 ? 25 / a2 : 1; for (var xx = 0.5; xx <= 5; xx += 0.1) { var yy = Math.min(5, a2 / xx * sc / 2); x.lineTo(cx + xx * u, cy - yy * u); } x.stroke(); API.text(x, '점 (' + m + ', ' + n + ')을 지나요', cx + 2 * u, cy + 3.5 * u, 8, '#7E22CE', 'center', 900); }), use: function () { info('📉 반비례 그래프', '<div class="tip">그래프 y = a/x 가 점 <b>(' + m + ', ' + n + ')</b>을 지나요. a의 값은?<br><span class="psm">(그림은 정확하지 않아요)</span></div>'); } });
+      chest(B, { x: 170, z: 230, front: 'n', use: function () { if (!E.st.items.key) return toast('🔒 보물 상자가 잠겨 있어요.'); if (!flag('chest')) { setFlag('chest', '보물 상자를 열었어요! 탈출 메모를 찾았어요.'); giveNote('n3'); } showNote('n3'); } });
+      B.door({ u: -40, use: function () { numLock('🚪 문 번호판 (4자리)', flag('chest') ? '탈출 메모대로 네 자리!' : '단서를 먼저 모아 봐요…', code, function () { setFlag('door', '문이 열렸어요!'); escapeRoom(); }, { max: 4, wrongMsg: '삐빅! 비밀번호가 틀렸어요' }); } });
+    },
+    hint: function (st) { if (!st.flags.drawer) return '<b>좌표 지도</b>에서 사분면 위의 점을 세어 <b>서랍</b>을 열어요.'; if (!st.flags.cab) return '쪽지의 좌표를 <b>보물 지도</b>에서 찾아 글자를 차례로 눌러요.'; if (!st.flags.chest) return '열쇠로 <b>보물 상자</b>를 열어요.'; return '정비례·반비례 <b>포스터</b>의 a를 구해 두 자리씩 이어서 <b>문</b>에 눌러요.'; } };
+}
+function isPrime(n) { if (n < 2) return false; for (var i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; }
+var ROOMS = [room1, room2, room3, room4];
+
+/* ==================== 3D 방탈출 엔진 (three.js) ====================
+   ROOMS = [ function (R, lv) → { name, theme, build(B), clue } … ]  (R: 씨앗 있는 난수 — 저장 후 다시 열어도 같은 문제)
+   방 하나를 탈출할 때마다 기록이 저장되고(이 기기), 다음에 들어오면 다음 방부터 이어서 해요.
+   점수 = 지금까지 탈출한 방들의 점수 합 (시간은 점수에 들어가지 않아요) */
+var LEVELS = { easy: { name: '하', total: 600 }, normal: { name: '중', total: 800 }, hard: { name: '상', total: 1000 } };
+var SAVE_KEY = 'escape3d:' + GAME_ID;
+var E = null;   // (dbg: 시험용 정답 목록)
+/* ---------- 씨앗 난수 ---------- */
+function RNG(seed) {
+  var s = seed >>> 0;
+  var r = function () { s += 0x6D2B79F5; var t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  r.int = function (a, b) { return a + Math.floor(r() * (b - a + 1)); };
+  r.nz = function (k) { var v = 0; while (!v) v = r.int(-k, k); return v; };
+  r.pick = function (a) { return a[Math.floor(r() * a.length)]; };
+  r.shuffle = function (a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+  r.until = function (g, ok) { for (var i = 0; i < 500; i++) { var v = g(); if (ok(v)) return v; } return g(); };
+  return r;
+}
+/* ---------- 저장 ---------- */
+function loadAll() { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function saveAll(d) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch (e) { } }
+function prog(lv) { var d = loadAll(); return d[lv] || { room: 0, scores: [], seed: 0, st: null }; }
+function setProg(lv, p) { var d = loadAll(); d[lv] = p; saveAll(d); }
+function savedLine() {
+  var d = loadAll(), out = [];
+  Object.keys(LEVELS).forEach(function (k) { var p = d[k]; if (p && (p.room || p.st)) out.push(LEVELS[k].name + ': ' + (p.room >= ROOMS.length ? '모두 탈출 🏆' : (p.room + 1) + '번 방' + (p.st ? ' (진행 중)' : ''))); });
+  return out.length ? '💾 저장된 진행 — ' + out.join(' · ') : '';
+}
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: ['교실에 갇혔어요! 방 안을 돌아다니며 <b>포스터, 서랍, 책장, 상자, 칠판, 지도</b>를 살펴보고 문 비밀번호 4자리를 알아내요.', '<b>← →</b> 고개 돌리기 · <b>↑ ↓</b> 앞뒤로 걷기 (화면 아래 버튼이나 화면을 끌어도 돼요). 가까이 가서 물건을 누르면 자세히 볼 수 있어요.', '막히면 💡 힌트를 눌러요 (조금 감점). 틀린 비밀번호도 조금 감점돼요. 빨리 탈출할수록 점수가 높아요!'],
+  rules: ['방은 모두 <b>' + ROOMS.length + '개</b>예요. 한 번에 방 하나씩 탈출해요. 중간에 나가도 <b>이 디벗에 저장</b>돼서 다음에 이어서 할 수 있어요.', '<b>← →</b> 고개 돌리기 · <b>↑ ↓</b> 걷기 (화면 아래 버튼·화면 끌기도 돼요). 가까이 가서 물건을 누르면 자세히 봐요.', '시간은 점수에 들어가지 않아요. 틀린 비밀번호와 💡 힌트만 조금 감점! 탈출한 방이 늘수록 점수가 쌓여요.'].concat(savedLine() ? [savedLine()] : []),
   count: 1,
-  scoring: function () { return { max: LEVELS[F.level].total, top: 240, full: 480, drop: 0.0015, min: 0.3, wrong: 0 }; },
-  limit: function () { return 1500; },
+  scoring: function () { return { max: LEVELS[F.level].total, top: 9999, full: 9999, drop: 0, min: 1, wrong: 0 }; },
+  limit: function () { return 7200; },
   round: function (i, F) {
-    RM = { P: mkPuzzles(F.level), x: 0, z: 60, h: 0, keys: {}, got: {}, wrong: 0, hints: 0, open: null, last: performance.now() };
-    F.info = { code: RM.P.code };
-    buildPanel(); buildRoom(); size(); cam();
+    var p = prog(F.level);
+    if (p.room >= ROOMS.length) { p = { room: 0, scores: [], seed: 0, st: null }; }
+    if (!p.st) { p.seed = Math.floor(Math.random() * 1e9); p.st = { flags: {}, items: {}, notes: [], wrong: 0, hints: 0 }; }
+    setProg(F.level, p);
+    E = { p: p, st: p.st, x: 0, z: 130, h: 0, pitch: 0, keys: {}, last: performance.now(), dirty: true, objs: [], solids: [] };
+    E.def = ROOMS[p.room](RNG(p.seed), F.level);
+    F.info = { room: E.def.name };
+    if (E.st.pos) { E.x = E.st.pos[0]; E.z = E.st.pos[1]; E.h = E.st.pos[2]; }
+    setup(); panel(); toast('🚪 ' + (p.room + 1) + '번 방 · ' + E.def.name + (E.st.pos ? ' — 저장한 곳에서 이어서 해요' : ''));
   },
-  onResize: function () { if (RM) size(); },
-  frame: function () { if (RM) step(); },
-  endTitle: '탈출 성공!',
-  head: ['비밀번호', '틀림', '힌트'],
-  row: function (l) { return [l.info.code, RM.wrong + '번', RM.hints + '번']; }
+  onResize: function () { if (E && E.ren) size(); },
+  frame: function () { if (E && E.ren) step(); },
+  endTitle: '방 탈출!',
+  head: ['방', '틀림', '힌트'],
+  row: function (l) { return [l.info.room, E.st.wrong + '번', E.st.hints + '번']; }
 });
-/* ---------- 오른쪽 칸: 가방 · 할 일 · 힌트 ---------- */
-function buildPanel() {
-  var pr = F.ui.prompt; pr.innerHTML = '';
-  pr.appendChild(el('span', 'sub', '탈출 단서'));
-  RM.bag = el('div', 'rmbag'); pr.appendChild(RM.bag);
-  var hb = el('button', 'btn sm rmhint', '💡 힌트'); hb.type = 'button'; hb.addEventListener('click', hint); F.ui.extra.appendChild(hb);
-  bag();
+function save() { E.st.pos = [Math.round(E.x), Math.round(E.z), Math.round(E.h)]; setProg(F.level, E.p); }
+/* ---------- 3D 장면 ---------- */
+function tex(w, h, draw, ppc) {   // 캔버스 그림 → 텍스처 (cm 단위 크기, ppc: cm당 픽셀)
+  ppc = ppc || 3; var c = document.createElement('canvas'); c.width = Math.round(w * ppc); c.height = Math.round(h * ppc);
+  var x = c.getContext('2d'); x.scale(ppc, ppc); draw(x, w, h);
+  var t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
-function bag() {
-  var g = RM.got, P = RM.P, rows = [];
-  rows.push(row('🗄️ 서랍', g.drawer ? '열림 · 쪽지 📄' : '잠김 (3자리)', g.drawer));
-  rows.push(row('📚 책장', g.key ? '열쇠 🔑 찾음' : '?', g.key));
-  rows.push(row('🧰 상자', g.chest ? '열림' : g.key ? '열쇠로 열 수 있어요' : '잠김 (열쇠 필요)', g.chest));
-  rows.push(row('🚪 문', '비밀번호 4자리', false));
-  RM.bag.innerHTML = rows.join('') + (g.drawer ? '<button type="button" class="rmnote">📄 서랍 쪽지 다시 보기</button>' : '') + (g.chest ? '<button type="button" class="rmnote n2">📜 상자 쪽지 다시 보기</button>' : '') + (g.key ? '<button type="button" class="rmnote n3">🔖 책장 쪽지 다시 보기</button>' : '');
-  var b1 = RM.bag.querySelector('.rmnote:not(.n2):not(.n3)'); if (b1) b1.addEventListener('click', function () { openUI('note'); });
-  var b2 = RM.bag.querySelector('.rmnote.n2'); if (b2) b2.addEventListener('click', function () { openUI('chestnote'); });
-  var b3 = RM.bag.querySelector('.rmnote.n3'); if (b3) b3.addEventListener('click', function () { openUI('booknote'); });
-  function row(a, b, ok) { return '<div class="rmrow' + (ok ? ' ok' : '') + '"><span>' + a + '</span><span>' + b + '</span></div>'; }
-}
-function hint() {
-  if (F.busy) return; var g = RM.got, t;
-  if (!g.drawer) t = '책상 위 벽에 붙은 <b>포스터</b>를 봐요. 소인수분해한 뒤 지수를 차례로 쓰면 서랍 비밀번호예요.';
-  else if (!g.key) t = '<b>책장</b>으로 가서 책에 적힌 수를 <b>작은 수부터</b> 차례로 눌러 봐요.';
-  else if (!g.chest) t = '찾은 열쇠로 방 구석의 <b>상자</b>를 열어요.';
-  else t = '서랍 쪽지에 적힌 순서대로 ① 칠판 ② 상자 쪽지 ③ 지도 ④ 책장 쪽지의 답을 모아 <b>문</b>의 번호판에 눌러요.';
-  RM.hints++; F.say('💡 ' + t.replace(/<[^>]+>/g, ''), false); toastIn(t);
-}
-/* ---------- 3D 방 만들기 ---------- */
-function face(parent, cls, w, h, tf, html) {
-  var d = el('div', 'f ' + (cls || '')); d.style.width = w + 'px'; d.style.height = h + 'px'; d.style.transform = tf + ' translate(-50%,-50%)';
-  if (html) d.innerHTML = html; parent.appendChild(d); return d;
-}
-function T(x, y, z, ry, rx) { return 'translate3d(' + x + 'px,' + y + 'px,' + z + 'px)' + (ry ? ' rotateY(' + ry + 'deg)' : '') + (rx ? ' rotateX(' + rx + 'deg)' : ''); }
-/* 큰 면은 작은 조각(100px)으로 나눠요 — 카메라 뒤로 넘어가는 면이 통째로 사라지지 않게 */
-function plane(parent, cls, cx, cy, cz, W, H, ry, rx, n) {
-  var N = n || 100, a = ry * Math.PI / 180, b = rx * Math.PI / 180, ax = [Math.cos(a), 0, -Math.sin(a)], ay = [0, Math.cos(b), Math.sin(b)];
-  if (ry && rx) ay = [Math.sin(a) * Math.sin(b), Math.cos(b), Math.cos(a) * Math.sin(b)];
-  for (var u = 0; u < W; u += N) for (var v = 0; v < H; v += N) {
-    var du = u + N / 2 - W / 2, dv = v + N / 2 - H / 2, x = cx + ax[0] * du + ay[0] * dv, y = cy + ax[1] * du + ay[1] * dv, z = cz + ax[2] * du + ay[2] * dv;
-    var d = face(parent, cls + ' tile', N + 1, N + 1, T(r2(x), r2(y), r2(z), ry, rx));
-    d.style.backgroundSize = W + 'px ' + H + 'px'; d.style.backgroundPosition = (-u) + 'px ' + (-v) + 'px';
-  }
-}
-function r2(v) { return Math.round(v * 100) / 100; }
-function box(parent, cls, x, y, z, sx, sy, sz, front) {   // front: 'x+', 'x-', 'z+' — 앞면 쪽
-  var o = {};
-  o.top = face(parent, cls + ' top', sx, sz, T(x, y - sy / 2, z, 0, 90));
-  o.zp = face(parent, cls + ' side' + (front === 'z+' ? ' front' : ''), sx, sy, T(x, y, z + sz / 2, 0));
-  o.zm = face(parent, cls + ' side', sx, sy, T(x, y, z - sz / 2, 180));
-  o.xp = face(parent, cls + ' side' + (front === 'x+' ? ' front' : ''), sz, sy, T(x + sx / 2, y, z, 90));
-  o.xm = face(parent, cls + ' side' + (front === 'x-' ? ' front' : ''), sz, sy, T(x - sx / 2, y, z, -90));
-  return o;
-}
-function buildRoom() {
+function mat(c, t) { return new THREE.MeshLambertMaterial(t ? { map: t } : { color: c }); }
+function setup() {
   var st = F.ui.stage; st.innerHTML = '';
-  var vp = el('div', 'rmvp'); st.appendChild(vp); RM.vp = vp;
-  var w = el('div', 'rmworld'); vp.appendChild(w); RM.w = w;
-  // 바닥·천장·벽
-  plane(w, 'floor', 0, 150, 0, 600, 600, 0, 90, 50);
-  plane(w, 'ceil', 0, -150, 0, 600, 600, 0, -90, 75);
-  plane(w, 'wall wn', 0, 0, -300, 600, 300, 0, 0);
-  plane(w, 'wall ws', 0, 0, 300, 600, 300, 180, 0);
-  plane(w, 'wall ww', -300, 0, 0, 600, 300, 90, 0);
-  plane(w, 'wall we', 300, 0, 0, 600, 300, -90, 0);
-  var P = RM.P, objs = RM.objs = [];
-  var hit = function (elx, name, x, z) { elx.classList.add('hot'); elx.addEventListener('click', function (e) { e.stopPropagation(); use(name, x, z); }); objs.push({ name: name, x: x, z: z }); };
-  // 문 (북쪽 벽) + 번호판
-  var door = face(w, 'door', 120, 220, T(-40, 40, -293, 0), '<div class="knob"></div><div class="dsign">EXIT</div>'); hit(door, 'door', -40, -300);
-  var pad = face(w, 'pad', 46, 64, T(50, 0, -292, 0), '<div class="padscr">····</div><div class="padg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>'); hit(pad, 'door', 50, -300);
-  face(w, 'clock', 60, 60, T(150, -90, -293, 0), '<div class="hand h1"></div><div class="hand h2"></div>');
-  // 책상 (서쪽 벽) + 서랍 + 포스터
-  var desk = box(w, 'wood', -262, 112, -60, 76, 76, 170, 'x+');
-  desk.xp.innerHTML = '<div class="drawer">🔒<span></span></div>'; hit(desk.xp, 'drawer', -230, -60);
-  face(w, 'poster pf', 150, 100, T(-293, -50, -60, 90), '<b>소인수분해 연구소</b><div class="pbig">' + P.N + '</div><div class="psm">= 2<sup>□</sup> × 3<sup>□</sup> × 5<sup>□</sup></div>');
-  hit(w.lastChild, 'poster', -290, -60);
-  face(w, 'lamp', 26, 40, T(-262, 56, -110, 90), '💡');
-  // 책장 (동쪽 벽)
-  var shelf = box(w, 'wood dark', 280, 55, 20, 40, 190, 170, 'x-');
-  var bk = '<div class="shelves"><div class="row">' + P.books.map(function (b, k) { return '<span class="book b' + k + '">' + bookTxt(b) + '</span>'; }).join('') + '</div><div class="row">📗📕📘</div><div class="row">🏺</div></div>';
-  shelf.xm.innerHTML = bk; hit(shelf.xm, 'shelf', 255, 20);
-  // 지도 포스터 (동쪽 벽, 북쪽 끝)
-  var mp = face(w, 'poster map', 120, 120, T(293, -40, -200, -90), mapSvg(P, 120)); hit(mp, 'map', 290, -200);
-  // 칠판 (남쪽 벽)
-  var bd = face(w, 'board', 280, 130, T(0, -30, 293, 180), '<div class="chalk">a = ' + num(P.board.a) + ', b = ' + num(P.board.b) + ' 일 때<br><b>' + P.board.ex + '</b> 의 값은?</div><div class="chalk sm">① 번 단서</div>');
-  hit(bd, 'board', 0, 300);
-  // 상자 (남동쪽 바닥)
-  var ch = box(w, 'chest', 200, 122, 210, 90, 56, 56, 'x-'); ch.xm.innerHTML = '<div class="lock">🔒</div>'; ch.top.classList.add('chtop'); hit(ch.xm, 'chest', 172, 210); hit(ch.zm, 'chest', 200, 182);
-  // 화분·창문 장식
-  face(w, 'window', 140, 90, T(-293, -40, 180, 90), '<div class="wsky"></div>');
-  box(w, 'pot', -250, 130, 250, 40, 40, 40); face(w, 'plant', 70, 90, T(-250, 70, 250, 45), '🌿');
-  // 조작 버튼
-  var ctl = el('div', 'rmctl');
+  var wrap = el('div', 'e3wrap'); st.appendChild(wrap); E.wrap = wrap;
+  var ren = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' }); ren.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  wrap.appendChild(ren.domElement); E.ren = ren;
+  var scene = new THREE.Scene(); scene.background = new THREE.Color('#1E1B4B'); E.scene = scene;
+  var cam = new THREE.PerspectiveCamera(68, 1.6, 5, 3000); cam.rotation.order = 'YXZ'; E.cam = cam;
+  scene.add(new THREE.AmbientLight(0xffffff, 1.6));
+  var dl = new THREE.DirectionalLight(0xffffff, 1.4); dl.position.set(120, 400, 200); scene.add(dl);
+  var dl2 = new THREE.DirectionalLight(0xffffff, 0.5); dl2.position.set(-200, 200, -300); scene.add(dl2);
+  buildShell(E.def.theme || {});
+  E.def.build(API);
+  ui(); size(); E.dirty = true;
+}
+var RW = 350, RH = 300;   // 방 반너비, 높이 (cm)
+function buildShell(th) {
+  var s = E.scene;
+  var floorT = tex(140, 140, function (x) { x.fillStyle = th.floor || '#C8A97E'; x.fillRect(0, 0, 140, 140); x.strokeStyle = 'rgba(0,0,0,.12)'; x.lineWidth = 1; for (var i = 0; i <= 140; i += 20) { x.beginPath(); x.moveTo(0, i); x.lineTo(140, i); x.stroke(); } for (var j = 0; j < 7; j++) { var o = j % 2 ? 35 : 0; for (var k = o; k <= 140; k += 70) { x.beginPath(); x.moveTo(k, j * 20); x.lineTo(k, j * 20 + 20); x.stroke(); } } }, 2);
+  floorT.wrapS = floorT.wrapT = THREE.RepeatWrapping; floorT.repeat.set(5, 5);
+  var fl = new THREE.Mesh(new THREE.PlaneGeometry(RW * 2, RW * 2), mat(0, floorT)); fl.rotation.x = -Math.PI / 2; s.add(fl);
+  var ce = new THREE.Mesh(new THREE.PlaneGeometry(RW * 2, RW * 2), mat(th.ceil || '#F8FAFC')); ce.rotation.x = Math.PI / 2; ce.position.y = RH; s.add(ce);
+  var lampG = new THREE.Mesh(new THREE.BoxGeometry(120, 6, 40), mat('#FFFBEB')); lampG.position.set(0, RH - 4, 0); s.add(lampG);
+  var walls = th.walls || ['#DBEAFE', '#FEF3C7', '#EDE9FE', '#EDE9FE'];
+  [['n', 0, -RW, 0], ['s', 0, RW, Math.PI], ['w', -RW, 0, Math.PI / 2], ['e', RW, 0, -Math.PI / 2]].forEach(function (w, i) {
+    var col = walls[i], t = tex(RW * 2, RH, function (x, W, H) { x.fillStyle = col; x.fillRect(0, 0, W, H); x.fillStyle = 'rgba(0,0,0,.08)'; x.fillRect(0, H - 90, W, 90); x.fillStyle = th.trim || '#A78BFA'; x.fillRect(0, H - 92, W, 5); x.fillStyle = '#78350F'; x.fillRect(0, H - 12, W, 12); }, 1);
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(RW * 2, RH), mat(0, t)); m.position.set(w[1], RH / 2, w[2]); m.rotation.y = w[3]; s.add(m);
+  });
+}
+/* 만들기 도구 (방 데이터에서 써요) */
+var API = {
+  box: function (o) {   // { x, z, w, d, h, y, color, top, front: 'n'|'s'|'e'|'w', tex: draw, solid, use }
+    var mats = [], c = o.color || '#A16207', ft = o.tex ? tex(o.front === 'e' || o.front === 'w' ? o.d : o.w, o.h, o.tex, o.ppc) : null;
+    var side = mat(c), topM = mat(o.top || c), idx = { e: 0, w: 1, s: 4, n: 5 }[o.front];
+    for (var k = 0; k < 6; k++) mats.push(k === 2 ? topM : k === idx && ft ? mat(0, ft) : side);
+    var m = new THREE.Mesh(new THREE.BoxGeometry(o.w, o.h, o.d), mats); m.position.set(o.x, (o.y || 0) + o.h / 2, o.z); E.scene.add(m);
+    if (o.solid !== false && !(o.y > 120)) E.solids.push({ x0: o.x - o.w / 2, x1: o.x + o.w / 2, z0: o.z - o.d / 2, z1: o.z + o.d / 2 });
+    if (o.use) reg(m, o.use, o.x, o.z);
+    return m;
+  },
+  wall: function (o) {   // 벽에 붙이는 그림판 { wall: 'n'|'s'|'e'|'w', u: 벽 따라 위치, y: 가운데 높이, w, h, tex, use }
+    var t = tex(o.w, o.h, o.tex, o.ppc), m = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), mat(0, t)), d = RW - 1.5;
+    var P = { n: [o.u, -d, 0], s: [o.u, d, Math.PI], w: [-d, o.u, Math.PI / 2], e: [d, o.u, -Math.PI / 2] }[o.wall];   // [x, z, 회전] — u: 북·남 벽은 x, 서·동 벽은 z
+    m.position.set(P[0], o.y, P[1]); m.rotation.y = P[2]; E.scene.add(m);
+    if (o.use) reg(m, o.use, P[0], P[1]);
+    m.userData.retex = function (draw) { m.material.map = tex(o.w, o.h, draw, o.ppc); m.material.needsUpdate = true; E.dirty = true; };
+    return m;
+  },
+  mesh: function (m, use, x, z) { E.scene.add(m); if (use) reg(m, use, x, z); return m; },
+  door: function (o) {   // 북쪽 벽 문 { u, use }
+    var g = new THREE.Group(), w = 100, h = 210;
+    var fr = new THREE.Mesh(new THREE.BoxGeometry(w + 16, h + 10, 6), mat('#451A03')); fr.position.set(0, h / 2 + 3, 0); g.add(fr);
+    var dt = tex(w, h, function (x, W, H) { var gr = x.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, '#92400E'); gr.addColorStop(0.5, '#B45309'); gr.addColorStop(1, '#92400E'); x.fillStyle = gr; x.fillRect(0, 0, W, H); x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 2; x.strokeRect(12, 14, W - 24, H * 0.4); x.strokeRect(12, H * 0.5, W - 24, H * 0.42); x.fillStyle = '#FACC15'; x.beginPath(); x.arc(W - 14, H * 0.52, 4, 0, 7); x.fill(); });
+    var leaf = new THREE.Mesh(new THREE.BoxGeometry(w, h, 5), [mat('#78350F'), mat('#78350F'), mat('#78350F'), mat('#78350F'), mat(0, dt), mat('#78350F')]);
+    var hinge = new THREE.Group(); hinge.position.set(-w / 2, 0, 4); leaf.position.set(w / 2, h / 2, 0); hinge.add(leaf); g.add(hinge);
+    var sg = new THREE.Mesh(new THREE.PlaneGeometry(50, 16), mat(0, tex(50, 16, function (x) { x.fillStyle = '#16A34A'; x.fillRect(0, 0, 50, 16); x.fillStyle = '#fff'; x.font = '900 11px sans-serif'; x.textAlign = 'center'; x.fillText('EXIT 🏃', 25, 12); }, 4)));
+    sg.position.set(0, h + 22, 4); g.add(sg);
+    g.position.set(o.u, 0, -RW + 3); E.scene.add(g); E.doorHinge = hinge;
+    reg(leaf, o.use, o.u, -RW);
+    var pad = API.wall({ wall: 'n', u: o.u + 85, y: 120, w: 26, h: 36, tex: function (x, W, H) { x.fillStyle = '#1F2937'; x.fillRect(0, 0, W, H); x.fillStyle = '#064E3B'; x.fillRect(3, 3, W - 6, 8); for (var i = 0; i < 9; i++) { x.fillStyle = '#9CA3AF'; x.fillRect(4 + (i % 3) * 6.5, 14 + Math.floor(i / 3) * 7, 5, 5); } }, ppc: 6, use: o.use });
+    return g;
+  },
+  // 2D 그림 도구 (텍스처용)
+  text: function (x, s, px, py, size, color, align, weight) { x.fillStyle = color || '#1E293B'; x.font = (weight || 800) + ' ' + size + 'px ' + LFONT; x.textAlign = align || 'center'; x.textBaseline = 'middle'; x.fillText(s, px, py); },
+  label: function (x, parts, px, py, size, color) { drawLabel(x, parts, px, py, size, color || '#1E293B'); }
+};
+function reg(m, use, x, z) { m.userData.use = use; m.userData.ix = x; m.userData.iz = z; E.objs.push(m); }
+/* ---------- 화면·조작 ---------- */
+function ui() {
+  var st = F.ui.stage, ctl = el('div', 'rmctl');
   [['↶', 'l'], ['↑', 'u'], ['↓', 'd'], ['↷', 'r']].forEach(function (b) {
     var bt = el('button', 'rmb', b[0]); bt.type = 'button';
-    var on = function (e) { e.preventDefault(); RM.keys[b[1]] = 1; }, off = function () { RM.keys[b[1]] = 0; };
+    var on = function (e) { e.preventDefault(); E.keys[b[1]] = 1; }, off = function () { E.keys[b[1]] = 0; };
     bt.addEventListener('pointerdown', on); bt.addEventListener('pointerup', off); bt.addEventListener('pointerleave', off); bt.addEventListener('pointercancel', off);
     ctl.appendChild(bt);
   });
   st.appendChild(ctl);
-  RM.ui = el('div', 'rmui'); st.appendChild(RM.ui);
-  RM.toast = el('div', 'rmtoast'); st.appendChild(RM.toast);
-  // 끌어서 고개 돌리기
-  var drag = null;
-  vp.addEventListener('pointerdown', function (e) { if (e.target.closest('.hot')) return; drag = { x: e.clientX, h: RM.h }; try { vp.setPointerCapture(e.pointerId); } catch (er) { } });
-  vp.addEventListener('pointermove', function (e) { if (drag) { RM.h = drag.h + (e.clientX - drag.x) * 0.35; cam(); } });
-  vp.addEventListener('pointerup', function () { drag = null; });
-  toastIn('🔐 문이 잠겼어요! 방을 둘러보며 단서를 찾아요. (← → 돌기 · ↑ ↓ 걷기)');
+  E.uiEl = el('div', 'rmui'); st.appendChild(E.uiEl);
+  E.toast = el('div', 'rmtoast'); st.appendChild(E.toast);
+  var cv = E.ren.domElement, drag = null;
+  cv.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY, h: E.h, p: E.pitch, t: performance.now(), moved: 0 }; try { cv.setPointerCapture(e.pointerId); } catch (er) { } });
+  cv.addEventListener('pointermove', function (e) { if (!drag) return; var dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved = Math.max(drag.moved, Math.abs(dx) + Math.abs(dy)); if (drag.moved > 6) { E.h = drag.h + dx * 0.3; E.pitch = Math.max(-28, Math.min(28, drag.p + dy * 0.2)); E.dirty = true; } });
+  cv.addEventListener('pointerup', function (e) { if (drag && drag.moved <= 6) pickAt(e); drag = null; });
 }
-function bookTxt(b) { return b.f ? '<span class="bfr"><span>' + (b.f[0] < 0 ? '−' : '') + Math.abs(b.f[0]) + '</span><span>' + b.f[1] + '</span></span>' : num(b.v); }
-function mapSvg(P, s) {
-  var h = '<svg viewBox="-5.5 -5.5 11 11" width="' + s + '" height="' + s + '"><rect x="-5.5" y="-5.5" width="11" height="11" fill="#FFFBEB"/>';
-  for (var k = -5; k <= 5; k++) h += '<line x1="' + k + '" y1="-5" x2="' + k + '" y2="5" stroke="#E7E5E4" stroke-width=".06"/><line x1="-5" y1="' + k + '" x2="5" y2="' + k + '" stroke="#E7E5E4" stroke-width=".06"/>';
-  h += '<line x1="-5.2" y1="0" x2="5.2" y2="0" stroke="#44403C" stroke-width=".12"/><line x1="0" y1="-5.2" x2="0" y2="5.2" stroke="#44403C" stroke-width=".12"/>';
-  P.pts.forEach(function (p, i) { h += '<circle cx="' + p.x + '" cy="' + (-p.y) + '" r=".3" fill="#DC2626"/><text x="' + (p.x + 0.35) + '" y="' + (-p.y - 0.3) + '" font-size=".7" font-weight="900" fill="#7F1D1D">' + 'ABCDEFG'[i] + '</text>'; });
-  return h + '</svg>';
+function size() {
+  var st = F.ui.stage, w = st.clientWidth, h = st.clientHeight;
+  E.ren.setSize(w, h); E.cam.aspect = w / h; E.cam.updateProjectionMatrix(); E.dirty = true;
 }
-function size() { var st = F.ui.stage; RM.vp.style.width = st.clientWidth + 'px'; RM.vp.style.height = st.clientHeight + 'px'; RM.vp.style.perspective = Math.round(st.clientWidth * 0.52) + 'px'; RM.persp = Math.round(st.clientWidth * 0.52); cam(); }
-function cam() { if (!RM.w) return; RM.w.style.transform = 'translateZ(' + RM.persp + 'px) rotateY(' + RM.h + 'deg) translate3d(' + (-RM.x) + 'px,10px,' + (-RM.z) + 'px)'; }
-function step() {
-  var now = performance.now(), dt = Math.min(0.05, (now - RM.last) / 1000); RM.last = now;
-  if (RM.open || F.busy) return;
-  var k = RM.keys, moved = false;
-  if (k.l) { RM.h -= 90 * dt; moved = true; } if (k.r) { RM.h += 90 * dt; moved = true; }
-  var sp = (k.u ? 1 : 0) - (k.d ? 1 : 0);
-  if (sp) {
-    var rad = RM.h * Math.PI / 180, nx = RM.x + Math.sin(rad) * sp * 170 * dt, nz = RM.z - Math.cos(rad) * sp * 170 * dt;
-    nx = Math.max(-200, Math.min(215, nx)); nz = Math.max(-240, Math.min(240, nz));
-    if (!(nx > 135 && nz > 150) && !(nx < -175 && nz > -160 && nz < 40)) { RM.x = nx; RM.z = nz; }   // 상자·책상에 부딪히지 않게
-    moved = true;
-  }
-  if (moved) cam();
+var RAY = null;
+function pickAt(e) {
+  if (E.open || F.busy) return;
+  var r = E.ren.domElement.getBoundingClientRect(), v = new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  RAY = RAY || new THREE.Raycaster(); RAY.setFromCamera(v, E.cam);
+  var hit = RAY.intersectObjects(E.scene.children, true)[0]; if (!hit) return;
+  var o = hit.object; while (o && !o.userData.use) o = o.parent; if (!o) return;
+  if (Math.hypot(E.x - o.userData.ix, E.z - o.userData.iz) > 300 || hit.distance > 360) { toast('너무 멀어요. ↑ 를 눌러 더 가까이 가 봐요.'); return; }
+  o.userData.use();
 }
 var KM = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', a: 'l', d: 'r', w: 'u', s: 'd' };
 document.addEventListener('keydown', function (e) {
-  if (!RM) return;
-  if (RM.open) { if (e.key === 'Escape') closeUI(); else if (RM.onKey) RM.onKey(e); return; }
-  var k = KM[e.key]; if (k) { RM.keys[k] = 1; e.preventDefault(); }
+  if (!E) return;
+  if (E.open) { if (e.key === 'Escape') closeUI(); else if (E.onKey) E.onKey(e); return; }
+  var k = KM[e.key]; if (k) { E.keys[k] = 1; e.preventDefault(); }
 });
-document.addEventListener('keyup', function (e) { if (!RM) return; var k = KM[e.key]; if (k) RM.keys[k] = 0; });
-window.addEventListener('blur', function () { if (RM) RM.keys = {}; });
-/* ---------- 물건 쓰기 ---------- */
-function use(name, ox, oz) {
-  if (F.busy || RM.open) return;
-  var d = Math.hypot(RM.x - ox, RM.z - oz);
-  if (d > 260) { toastIn('너무 멀어요. ↑ 를 눌러 더 가까이 가 봐요.'); return; }
-  if (name === 'chest' && !RM.got.key) { toastIn('🔒 상자가 잠겨 있어요. 열쇠가 필요해요.'); return; }
-  if (name === 'chest' && RM.got.chest) { openUI('chestnote'); return; }
-  if (name === 'drawer' && RM.got.drawer) { openUI('note'); return; }
-  if (name === 'shelf' && RM.got.key) { openUI('booknote'); return; }
-  openUI(name);
+document.addEventListener('keyup', function (e) { if (!E) return; var k = KM[e.key]; if (k) E.keys[k] = 0; });
+window.addEventListener('blur', function () { if (E) E.keys = {}; });
+function blocked(x, z) {
+  if (Math.abs(x) > RW - 40 || Math.abs(z) > RW - 40) return true;
+  return E.solids.some(function (b) { return x > b.x0 - 32 && x < b.x1 + 32 && z > b.z0 - 32 && z < b.z1 + 32; });
 }
-function toastIn(html) { RM.toast.innerHTML = html; RM.toast.classList.add('on'); clearTimeout(RM.tt); RM.tt = setTimeout(function () { RM.toast.classList.remove('on'); }, 3600); }
-function closeUI() { RM.open = null; RM.onKey = null; RM.ui.classList.remove('on'); RM.ui.innerHTML = ''; RM.keys = {}; }
+function step() {
+  var now = performance.now(), dt = Math.min(0.05, (now - E.last) / 1000); E.last = now;
+  if (E.anim) { E.anim(dt); E.dirty = true; }
+  if (!E.open && !F.busy) {
+    var k = E.keys;
+    if (k.l) { E.h -= 85 * dt; E.dirty = true; } if (k.r) { E.h += 85 * dt; E.dirty = true; }
+    var sp = (k.u ? 1 : 0) - (k.d ? 1 : 0);
+    if (sp) {
+      var a = E.h * Math.PI / 180, nx = E.x + Math.sin(a) * sp * 160 * dt, nz = E.z - Math.cos(a) * sp * 160 * dt;
+      if (!blocked(nx, E.z)) E.x = nx; if (!blocked(E.x, nz)) E.z = nz;
+      E.dirty = true; E.moved = (E.moved || 0) + dt; if (E.moved > 2) { E.moved = 0; save(); }
+    }
+  }
+  if (!E.dirty) return;
+  E.cam.position.set(E.x, 158, E.z); E.cam.rotation.y = -E.h * Math.PI / 180; E.cam.rotation.x = -E.pitch * Math.PI / 180;
+  E.ren.render(E.scene, E.cam); E.dirty = false;
+}
+/* ---------- 오른쪽 칸: 가방 · 힌트 ---------- */
+function panel() {
+  var pr = F.ui.prompt; pr.innerHTML = '';
+  pr.appendChild(el('span', 'sub', (E.p.room + 1) + ' / ' + ROOMS.length + '번 방'));
+  var t = el('span', 'big e3name'); t.textContent = E.def.name; pr.appendChild(t);
+  E.bag = el('div', 'rmbag'); pr.appendChild(E.bag);
+  var hb = el('button', 'btn sm rmhint', '💡 힌트'); hb.type = 'button'; hb.addEventListener('click', hint); F.ui.extra.appendChild(hb);
+  var sv = el('button', 'btn sm outline rmhint', '💾 저장하고 나가기'); sv.type = 'button'; sv.addEventListener('click', function () { save(); toast('💾 저장했어요. 다음에 들어오면 여기서 이어서 해요.'); setTimeout(function () { F.finish(); }, 900); }); F.ui.extra.appendChild(sv);
+  bag();
+}
+var ITEM = { key: '🔑 열쇠', key2: '🗝️ 작은 열쇠', card: '💳 카드키' };
+function bag() {
+  var st = E.st, h = '<div class="esinvt">가방</div>';
+  var its = Object.keys(st.items).filter(function (k) { return st.items[k]; });
+  h += its.length ? its.map(function (k) { return '<div class="esitem">' + (ITEM[k] || k) + '</div>'; }).join('') : '<div class="esempty">아직 비어 있어요</div>';
+  h += st.notes.map(function (n, i) { return '<button type="button" class="rmnote" data-i="' + i + '">📄 ' + E.def.notes[n].title + '</button>'; }).join('');
+  E.bag.innerHTML = h;
+  E.bag.querySelectorAll('.rmnote').forEach(function (b) { b.addEventListener('click', function () { showNote(st.notes[+b.dataset.i]); }); });
+}
+function hint() {
+  if (F.busy) return; var t = E.def.hint(E.st);
+  E.st.hints++; save(); F.say('💡 ' + t.replace(/<[^>]+>/g, ''), false); toast('💡 ' + t);
+}
+function toast(html) { if (!E.toast) return; E.toast.innerHTML = html; E.toast.classList.add('on'); clearTimeout(E.tt); E.tt = setTimeout(function () { E.toast.classList.remove('on'); }, 3800); }
+/* ---------- 겹쳐 보이는 카드 (자물쇠·쪽지) ---------- */
+function closeUI() { E.open = null; E.onKey = null; E.uiEl.classList.remove('on'); E.uiEl.innerHTML = ''; E.keys = {}; }
 function card(title) {
-  RM.ui.innerHTML = ''; RM.ui.classList.add('on');
-  var c = el('div', 'rmcard'); RM.ui.appendChild(c);
+  E.open = 1; E.uiEl.innerHTML = ''; E.uiEl.classList.add('on');
+  var c = el('div', 'rmcard'); E.uiEl.appendChild(c);
   var x = el('button', 'rmx', '✕'); x.type = 'button'; x.addEventListener('click', closeUI); c.appendChild(x);
   c.appendChild(el('div', 'rmct', title)); return c;
 }
-function codeLock(c, len, onTry) {   // 숫자 자물쇠
-  var v = '', scr = el('div', 'lockscr'); c.appendChild(scr);
-  var showv = function () { var s = ''; for (var i = 0; i < len; i++) s += '<span>' + (v[i] || '_') + '</span>'; scr.innerHTML = s; };
-  var pad = el('div', 'lockpad');
+function info(title, html) { var c = card(title); c.insertAdjacentHTML('beforeend', html); return c; }
+function giveNote(id) { if (E.st.notes.indexOf(id) < 0) E.st.notes.push(id); bag(); save(); }
+function showNote(id) { var n = E.def.notes[id]; info('📄 ' + n.title, '<div class="paper">' + n.html + '</div>'); }
+function wrongTry(msg) { E.st.wrong++; F.wrongTotal++; save(); F.say(msg, true); }
+function numLock(title, tip, ans, onOk, opt) {   // 숫자 자물쇠 (opt.sign: − 입력 가능)
+  opt = opt || {}; var c = card(title); if (tip) c.insertAdjacentHTML('beforeend', '<div class="tip">' + tip + '</div>');
+  var v = '', scr = el('div', 'lockscr2'); c.appendChild(scr);
+  var showv = function () { scr.textContent = v || ' '; scr.classList.toggle('empty', !v); };
   var press = function (k) {
-    if (k === '⌫') v = v.slice(0, -1); else if (k === 'ok') { if (v.length === len) { if (!onTry(v)) { v = ''; scr.classList.remove('shake'); void scr.offsetWidth; scr.classList.add('shake'); } } }
-    else if (v.length < len) v += k;
+    if (k === '⌫') v = v.slice(0, -1);
+    else if (k === '−') v = v[0] === '−' ? v.slice(1) : '−' + v;
+    else if (k === 'ok') {
+      if (!v || v === '−') return;
+      var got = v.replace('−', '-');
+      if (String(got) === String(ans)) { closeUI(); onOk(); return; }
+      wrongTry(opt.wrongMsg || '삐빅! 안 열려요. 다시 생각해 봐요'); v = ''; scr.classList.remove('shake'); void scr.offsetWidth; scr.classList.add('shake');
+    } else if (v.replace('−', '').length < (opt.max || 4)) v += k;
     showv();
   };
-  ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'ok'].forEach(function (k) { var b = el('button', 'lk' + (k === 'ok' ? ' ok' : ''), k === 'ok' ? '열기' : k); b.type = 'button'; b.addEventListener('click', function () { press(k); }); pad.appendChild(b); });
+  var pad = el('div', 'lockpad');
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', opt.sign ? '−' : '⌫', '0', opt.sign ? '⌫' : 'ok'].forEach(function (k) { var b = el('button', 'lk', k === 'ok' ? '열기' : k); if (k === 'ok') b.classList.add('ok'); b.type = 'button'; b.addEventListener('click', function () { press(k); }); pad.appendChild(b); });
+  if (opt.sign) { var ok = el('button', 'lk ok wide', '열기'); ok.type = 'button'; ok.addEventListener('click', function () { press('ok'); }); pad.appendChild(ok); }
   c.appendChild(pad); showv();
-  RM.onKey = function (e) { if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('⌫'); else if (e.key === 'Enter') press('ok'); };
+  E.onKey = function (e) { if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === '-' && opt.sign) press('−'); else if (e.key === 'Backspace') press('⌫'); else if (e.key === 'Enter') press('ok'); };
 }
-function openUI(name) {
-  var P = RM.P, c; RM.open = name;
-  if (name === 'poster') { c = card('📋 소인수분해 연구소 포스터'); c.insertAdjacentHTML('beforeend', '<div class="big1">' + P.N + ' = 2<sup>□</sup> × 3<sup>□</sup> × 5<sup>□</sup></div><div class="tip">“네모 안에 들어갈 지수를 차례로 쓰면 <b>서랍</b>이 열린다.”</div>'); return; }
-  if (name === 'drawer') {
-    c = card('🗄️ 서랍 자물쇠 (3자리)'); c.insertAdjacentHTML('beforeend', '<div class="tip">포스터의 수를 소인수분해해 봐요.</div>');
-    codeLock(c, 3, function (v) {
-      if (v === P.drawer) { RM.got.drawer = 1; bag(); F.say('철컥! 서랍이 열렸어요. 쪽지를 찾았어요!', false); RM.w.querySelector('.drawer').innerHTML = '🔓 <span>열림</span>'; openUI('note'); return true; }
-      RM.wrong++; F.wrongTotal++; F.say('서랍이 안 열려요. ' + P.N + '을(를) 다시 소인수분해해 봐요', true); return false;
-    }); return;
+function pickLock(title, tip, opts, ans, onOk, multi) {   // 고르기 자물쇠 (multi: 여러 개 고르기, ans 는 배열)
+  var c = card(title); if (tip) c.insertAdjacentHTML('beforeend', '<div class="tip">' + tip + '</div>');
+  var sel = [], row = el('div', 'pkrow'); c.appendChild(row);
+  var btns = opts.map(function (o, j) { var b = el('button', 'pk'); b.type = 'button'; b.innerHTML = o; b.addEventListener('click', function () { if (!multi) { sel = [j]; done(); return; } var k = sel.indexOf(j); if (k >= 0) sel.splice(k, 1); else sel.push(j); b.classList.toggle('on', k < 0); }); row.appendChild(b); return b; });
+  if (multi) { var ok = el('button', 'btn', '확인'); ok.type = 'button'; ok.addEventListener('click', done); c.appendChild(ok); }
+  function done() {
+    var good = multi ? sel.length === ans.length && ans.every(function (a) { return sel.indexOf(a) >= 0; }) : sel[0] === ans;
+    if (good) { closeUI(); onOk(); return; }
+    wrongTry(multi ? '덜컹! 고른 것 중에 틀린 게 있거나 빠진 게 있어요' : '덜컹! 아니에요'); sel = []; btns.forEach(function (b) { b.classList.remove('on'); });
   }
-  if (name === 'note') { c = card('📄 서랍 속 쪽지'); c.insertAdjacentHTML('beforeend', '<div class="paper">문 비밀번호는 네 자리.<br>① <b>칠판</b> 문제의 답<br>② <b>상자</b> 속 방정식의 해<br>③ <b>지도</b> 문제의 답<br>④ <b>책장</b> 비밀 칸의 답<br><span class="psm">책장의 책은 작은 수부터 꺼내야 비밀 칸이 열린대…</span></div>'); return; }
-  if (name === 'shelf') {
-    c = card('📚 책장'); c.insertAdjacentHTML('beforeend', '<div class="tip">책 등에 수가 적혀 있어요. 어떤 순서로 꺼내야 할까요? (책을 눌러요)</div>');
-    var order = P.books.slice().sort(function (a, b) { return a.v - b.v; }), got = 0, row = el('div', 'bkrow'); c.appendChild(row);
-    P.books.forEach(function (b, k) {
-      var bt = el('button', 'bk b' + k); bt.type = 'button'; bt.innerHTML = bookTxt(b);
-      bt.addEventListener('click', function () {
-        if (bt.disabled) return;
-        if (b.v === order[got].v) { got++; bt.disabled = true; bt.classList.add('out'); if (got === order.length) { RM.got.key = 1; bag(); F.say('딸깍! 책장 뒤 비밀 칸이 열렸어요. 열쇠 🔑와 쪽지를 찾았어요!', false); setTimeout(function () { openUI('booknote'); }, 500); } }
-        else { RM.wrong++; F.wrongTotal++; F.say('덜컹! 책이 다시 들어갔어요. 가장 작은 수부터 차례로!', true); got = 0; row.querySelectorAll('.bk').forEach(function (x) { x.disabled = false; x.classList.remove('out'); }); }
-      }); row.appendChild(bt);
-    }); return;
-  }
-  if (name === 'booknote') { c = card('🔖 책장 비밀 칸'); c.insertAdjacentHTML('beforeend', '<div class="paper">🔑 열쇠를 찾았어요! (상자를 열 수 있어요)<br><br>④ 번 단서:<br><b>책장에서 가장 작은 수의 절댓값</b></div>'); return; }
-  if (name === 'chest') { RM.got.chest = 1; bag(); F.say('열쇠로 상자를 열었어요!', false); RM.w.querySelector('.lock').textContent = '🔓'; openUI('chestnote'); return; }
-  if (name === 'chestnote') { c = card('📜 상자 속 쪽지'); c.insertAdjacentHTML('beforeend', '<div class="paper">② 번 단서: 다음 방정식의 해<div class="big1">' + eqHtml(P.eq) + '</div></div>'); return; }
-  if (name === 'board') { c = card('🟩 칠판'); c.insertAdjacentHTML('beforeend', '<div class="chalkbig">a = ' + num(P.board.a) + ', b = ' + num(P.board.b) + ' 일 때<br><b>' + P.board.ex + '</b> 의 값은?<div class="psm">① 번 단서</div></div>'); return; }
-  if (name === 'map') { c = card('🗺️ 좌표 지도'); c.insertAdjacentHTML('beforeend', '<div class="mapbig">' + mapSvg(P, 300) + '</div><div class="tip">③ 번 단서: <b>' + QN[P.q] + '</b> 위에 있는 점은 몇 개?</div>'); return; }
-  if (name === 'door') {
-    c = card('🚪 문 번호판 (4자리)'); c.insertAdjacentHTML('beforeend', '<div class="tip">' + (RM.got.drawer ? '① 칠판 ② 상자 ③ 지도 ④ 책장' : '어떤 순서인지 단서를 먼저 찾아봐요…') + '</div>');
-    codeLock(c, 4, function (v) {
-      if (v === P.code) { closeUI(); F.say('문이 열렸어요! 탈출 성공!', false); RM.w.querySelector('.door').classList.add('open');
-        var L = LEVELS[F.level]; setTimeout(function () { F.winWith(L.total * timeRate(F.sec(), 240, 480, 0.0015, 0.3) * Math.max(0.4, 1 - 0.05 * RM.wrong - 0.04 * RM.hints), '탈출 성공!', 2200, true); }, 600); return true; }
-      RM.wrong++; F.wrongTotal++; var right = 0; for (var i = 0; i < 4; i++) if (v[i] === P.code[i]) right++;
-      F.say('삐빅! 비밀번호가 틀렸어요. (자리까지 맞은 숫자 ' + right + '개)', true); return false;
-    }); return;
-  }
+  E.onKey = function (e) { var n = +e.key; if (n >= 1 && n <= btns.length) btns[n - 1].click(); else if (e.key === 'Enter' && multi) done(); };
+}
+function orderLock(title, tip, opts, order, onOk) {   // 순서대로 누르기 (order: 정답 순서의 인덱스 배열)
+  var c = card(title); if (tip) c.insertAdjacentHTML('beforeend', '<div class="tip">' + tip + '</div>');
+  var got = 0, row = el('div', 'bkrow'); c.appendChild(row);
+  var btns = opts.map(function (o, j) {
+    var b = el('button', 'bk b' + j); b.type = 'button'; b.innerHTML = o;
+    b.addEventListener('click', function () {
+      if (b.disabled) return;
+      if (j === order[got]) { got++; b.disabled = true; b.classList.add('out'); if (got === order.length) setTimeout(function () { closeUI(); onOk(); }, 400); }
+      else { wrongTry('덜컹! 처음부터 다시 꺼내야 해요'); got = 0; btns.forEach(function (x) { x.disabled = false; x.classList.remove('out'); }); }
+    }); row.appendChild(b); return b;
+  });
+  E.onKey = function (e) { var n = +e.key; if (n >= 1 && n <= btns.length) btns[n - 1].click(); };
+}
+function flag(k) { return !!E.st.flags[k]; }
+function setFlag(k, msg) { E.st.flags[k] = 1; save(); bag(); if (msg) { F.say(msg, false); toast(msg); } E.dirty = true; }
+function escapeRoom() {
+  var hg = E.doorHinge, t = 0;
+  E.anim = function (dt) { t += dt; if (hg) hg.rotation.y = -Math.min(1.4, t * 1.6); if (t > 1.1) { E.anim = null; finishRoom(); } };
+}
+function finishRoom() {
+  var L = LEVELS[F.level], per = L.total / ROOMS.length, sc = Math.round(per * Math.max(0.4, 1 - 0.04 * E.st.wrong - 0.05 * E.st.hints) * 10) / 10;
+  var p = E.p; p.scores[p.room] = sc; p.room++; p.st = null; p.seed = 0; setProg(F.level, p);
+  var sum = p.scores.reduce(function (a, b) { return a + (b || 0); }, 0);
+  F.winWith(Math.min(L.total, sum), (p.room >= ROOMS.length ? '🏆 모든 방 탈출! ' : (p.room) + '번 방 탈출! 다음엔 ' + (p.room + 1) + '번 방 · ') + '이번 방 ' + sc + '점', 2600, true);
 }
 
 

@@ -629,27 +629,27 @@ function V(parts, v) { parts = Array.isArray(parts) ? parts : [String(parts)]; p
 function until(gen, ok) { for (var i = 0; i < 300; i++) { var v = gen(); if (ok(v)) return v; } return gen(); }
 function rd2(v) { return Math.round(v * 100) / 100; }
 
-/* 물고기: 식의 값 — x의 값을 넣어 계산한 값이 조건에 맞는 식 먹기 */
+/* 물고기: 식의 값 — x에 '내 수'를 넣어 계산한 값이 조건에 맞는 식 먹기 (내 수가 바뀌면 값도 바뀌어요) */
 var XS = { easy: [2, 3, 1], normal: [-1, 2, -2], hard: [-3, 4, -2] };
 function exprFor(t, x, lv) {   // x를 넣으면 t가 되는 식
   for (var i = 0; i < 200; i++) {
     var kind = lv === 'hard' ? pick(['lin', 'neg', 'sq', 'par']) : lv === 'normal' ? pick(['lin', 'neg', 'lin']) : 'lin', a, b, s;
-    if (kind === 'sq') { b = t - x * x; if (Math.abs(b) > 12) continue; s = 'x²' + (b ? (b > 0 ? ' + ' + b : ' − ' + (-b)) : ''); }
-    else if (kind === 'par') { a = pick([2, 3, -2]); if (t % a !== 0) continue; b = t / a - x; if (!b || Math.abs(b) > 8) continue; s = (a === -2 ? '−2' : a) + '(x ' + (b > 0 ? '+ ' + b : '− ' + (-b)) + ')'; }
+    if (kind === 'sq') { b = t - x * x; if (Math.abs(b) > 12) continue; s = 'x²' + (b ? (b > 0 ? ' + ' + b : ' − ' + (-b)) : ''); var r1 = V([s], t); r1.f = (function (bb) { return function (X) { return X * X + bb; }; })(b); return r1; }
+    else if (kind === 'par') { a = pick([2, 3, -2]); if (t % a !== 0) continue; b = t / a - x; if (!b || Math.abs(b) > 8) continue; s = (a === -2 ? '−2' : a) + '(x ' + (b > 0 ? '+ ' + b : '− ' + (-b)) + ')'; var r2 = V([s], t); r2.f = (function (aa, bb) { return function (X) { return aa * (X + bb); }; })(a, b); return r2; }
     else { a = kind === 'neg' ? -rint(1, 4) : rint(1, lv === 'easy' ? 3 : 5); b = t - a * x; if (Math.abs(b) > 12) continue; s = linTxt(a, b); }
-    return V([s], t);
+    var r3 = V([s], t); r3.f = (function (aa, bb) { return function (X) { return aa * X + bb; }; })(a, b); return r3;
   }
-  return V([linTxt(1, t - x)], t);
+  var r4 = V([linTxt(1, t - x)], t); r4.f = function (X) { return X + t - x; }; return r4;
 }
-function C(text, test) { return { text: text, test: function (p, S) { return test(p.v, S); }, why: function (p) { return '값은 ' + num(p.v); } }; }
+function C(text, test) { return { text: text, test: function (p, S) { return test(p.f(S), S); }, why: function (p, S) { return 'x = ' + num(S) + ' 이면 값은 ' + num(p.f(S)); } }; }
 var DATA = {
-  rules: ['물고기에 적힌 식에 <b>x의 값</b>을 넣어 계산해요. 계산한 값이 <b>조건에 맞는</b> 물고기만 먹어요.'],
+  rules: ['물고기에 적힌 식의 <b>x에 지금 내 수</b>를 넣어 계산해요. 계산한 값이 <b>조건에 맞는</b> 물고기만 먹어요.', '내 수가 바뀌면 같은 물고기라도 값이 달라져요!'],
   levels: {
     easy: { name: '하', total: 600, time: 65, speed: 50, every: 1.35, font: 22, max: 7, goodRate: 0.55 },
     normal: { name: '중', total: 800, time: 65, speed: 58, every: 1.25, font: 21, max: 7, goodRate: 0.5 },
     hard: { name: '상', total: 1000, time: 70, speed: 66, every: 1.15, font: 21, max: 7, goodRate: 0.5 }
   },
-  init: function (lv, i) { var x = XS[lv][i]; return { S: 2, ctx: { x: x, lv: lv }, sub: '<b>x = ' + num(x) + '</b> 일 때 식의 값' }; },
+  init: function (lv, i) { var S = { easy: [1, 2, 0], normal: [-2, 1, -1], hard: [-3, -1, -4] }[lv][i]; return { S: S, ctx: { lv: lv }, sub: '식의 <b>x에 내 수</b>를 넣어요' }; },
   conds: function (lv) {
     var a = [C(function (S) { return '값이 내 수(' + S + ')보다 <b>작은</b> 식'; }, function (v, S) { return v < S; }),
       C(function (S) { return '값이 내 수(' + S + ')보다 <b>큰</b> 식'; }, function (v, S) { return v > S; }),
@@ -658,7 +658,7 @@ var DATA = {
     if (lv !== 'easy') a.push(C(function (S) { return '값이 내 수(' + S + ')와 <b>같은</b> 식'; }, function (v, S) { return v === S; }));
     return a;
   },
-  gen: function (S, ctx, lv, cond, want) { var t = until(function () { return S + rint(-8, 8); }, function (v) { return cond.test(V(['?'], v), S) === want; }); return exprFor(t, ctx.x, lv); },
+  gen: function (S, ctx, lv, cond, want) { for (var i = 0; i < 100; i++) { var t = S + rint(-8, 8), e = exprFor(t, S, lv); if (cond.test(e, S) === want) return e; } return exprFor(S, S, lv); },
   fmt: function (S) { return V([num(S)], S); }
 };
 
