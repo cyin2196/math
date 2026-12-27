@@ -22,6 +22,7 @@
   .lvprog.open{background:#DCFCE7;color:#15803D}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
   @media (max-height:560px){.card{gap:10px}h1{font-size:22px}.rules{font-size:15px;gap:5px}.rules li{padding:6px 10px}.levels{margin:0 0 4px}.lv{min-height:54px}.btn{min-height:48px}}
   .card{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;text-align:center}
+  @media (max-height:520px) and (min-width:700px){.card{max-width:860px;gap:8px}h1{font-size:20px}.rules{display:grid;grid-template-columns:1fr 1fr;font-size:13.5px;gap:5px}.rules li{padding:5px 9px;line-height:1.35;display:flex;align-items:center;justify-content:center}.lv{min-height:44px}.btn{min-height:42px}.center{padding:8px}}   /* 12/27: 미리 해보기처럼 낮은 화면에서도 스크롤 없이
   h1{font-size:28px;margin:0}
   .muted{color:var(--c-text-2)}
   .rules{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:17px;line-height:1.5}
@@ -626,9 +627,9 @@ function nlab(n) { return V([num(n)], n); }
 function isPrime(n) { if (n < 2) return false; for (var i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; }
 function until(gen, ok) { for (var i = 0; i < 300; i++) { var v = gen(); if (ok(v)) return v; } return gen(); }
 var LV3 = {
-  easy:   { name: '하', total: 600,  goal: 8,  time: 45, speed: 105, every: 1.0, font: 32 },
-  normal: { name: '중', total: 800,  goal: 10, time: 50, speed: 135, every: 0.85, font: 31 },
-  hard:   { name: '상', total: 1000, goal: 12, time: 55, speed: 165, every: 0.72, font: 30 }
+  easy:   { name: '하', total: 600,  goal: 8,  time: 50, speed: 105, every: 1.0, rings: 1, spin: 0.2, ringSpeed: 85, waveEvery: 10, font: 32 },
+  normal: { name: '중', total: 800,  goal: 10, time: 55, speed: 135, every: 0.85, rings: 1, spin: 0.3, ringSpeed: 95, waveEvery: 9, font: 31 },
+  hard:   { name: '상', total: 1000, goal: 12, time: 60, speed: 165, every: 0.72, rings: 2, spin: 0.4, ringSpeed: 105, waveEvery: 8, font: 30 }
 };
 function lv(k, conds, extra) { var o = {}; for (var a in LV3[k]) o[a] = LV3[k][a]; o.conds = conds; for (var b in (extra || {})) o[b] = extra[b]; return o; }
 
@@ -686,7 +687,7 @@ Object.keys(DATA.levels).forEach(function (k) { LEVELS[k] = { name: DATA.levels[
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: DATA.rules.concat(['방향키(← ↑ → ↓) 또는 화면을 손가락으로 누르고 끌어서 움직여요.', '장애물에 <b>3번</b> 부딪히면 게임 오버! 빨리 다 먹을수록 점수가 높아요.']),
+  rules: DATA.rules.concat(['방향키(← ↑ → ↓) 또는 화면을 손가락으로 누르고 끌어서 움직여요.', '가끔 <b>🌀 회오리</b>가 와요! 작은 장애물이 동그랗게 퍼지는데, 틈이 2개 있어요. <b>조건에 맞는 쪽 틈</b>으로 들어가 먹으면서 피해요.', '장애물에 <b>3번</b> 부딪히면 게임 오버! 빨리 다 먹을수록 점수가 높아요.']),
   count: 3,
   prepare: function () { var L = DATA.levels[F.level]; DS = { hearts: HEARTS, over: false, conds: shuffle(L.conds.slice()).slice(0, 3) }; },
   scoring: function () { var L = DATA.levels[F.level]; return { max: L.total / 3, top: 1, full: 1, drop: 0, min: 1, wrong: 0 }; },
@@ -760,10 +761,13 @@ function step() {
   else if (DG.target) { var dx = DG.target.x - p.x, dy = DG.target.y - p.y, dd = Math.hypot(dx, dy); if (dd > 2) { var mv = Math.min(dd, 460 * dt); p.x += dx / dd * mv; p.y += dy / dd * mv; } }
   p.x = Math.max(PR, Math.min(DW - PR, p.x)); p.y = Math.max(PR, Math.min(DH - PR, p.y));
   // 나오기
-  DG.spawnT -= dt; if (DG.spawnT <= 0) { spawn(); DG.spawnT = DG.L.every * (0.75 + Math.random() * 0.5); }
+  waveStep(dt);
+  if (!DG.wave) { DG.spawnT -= dt; if (DG.spawnT <= 0) { spawn(); DG.spawnT = DG.L.every * (0.75 + Math.random() * 0.5); } }
   if (DG.inv > 0) DG.inv -= dt;
   for (var i = DG.items.length - 1; i >= 0; i--) {
-    var it = DG.items[i]; it.x += it.vx * dt; it.y += it.vy * dt;
+    var it = DG.items[i];
+    if (it.pol) { it.r += it.vr * dt; it.a += it.w0 * dt; it.x = it.cx + Math.cos(it.a) * it.r; it.y = it.cy + Math.sin(it.a) * it.r; if (it.r > DW) { DG.items.splice(i, 1); continue; } }
+    else { it.x += it.vx * dt; it.y += it.vy * dt; }
     if (it.x < -it.w - 40 || it.x > DW + it.w + 40 || it.y < -it.h - 40 || it.y > DH + it.h + 40) { DG.items.splice(i, 1); continue; }
     var cx = Math.max(it.x - it.w / 2, Math.min(p.x, it.x + it.w / 2)), cy = Math.max(it.y - it.h / 2, Math.min(p.y, it.y + it.h / 2));
     if (Math.hypot(p.x - cx, p.y - cy) < PR - 2) {
@@ -773,10 +777,11 @@ function step() {
         F.say('냠! ' + labelText(it.parts), false);
         if (DG.eaten >= DG.goal) { finishRound(true); return; }
       } else if (DG.inv <= 0) {
-        DG.items.splice(i, 1); DS.hearts--; F.info.hits++; F.wrongTotal++; DG.inv = 1.2;
+        DG.items.splice(i, 1); DS.hearts--; F.info.hits++; DG.inv = 1.2;
         DG.fx.push({ x: it.x, y: it.y, t: 0, txt: '✗', c: '#DC2626' }); hud();
-        var lt = labelText(it.parts), wy = DG.cond.why ? DG.cond.why(it.parts) : lt + ' 은(는) 조건에 맞지 않아요';
-        F.say('앗! ' + (wy.indexOf(lt) >= 0 ? wy : lt + ': ' + wy), true);
+        if (it.bullet) F.say('앗! 회오리 장애물에 맞았어요. 틈 사이(먹을 수 있는 쪽)로 피해요', true);
+        else { F.wrongTotal++; var lt = labelText(it.parts), wy = DG.cond.why ? DG.cond.why(it.parts) : lt + ' 은(는) 조건에 맞지 않아요';
+          F.say('앗! ' + (wy.indexOf(lt) >= 0 ? wy : lt + ': ' + wy), true); }
         var st = F.ui.stage; st.classList.remove('shake'); void st.offsetWidth; st.classList.add('shake');
         if (DS.hearts <= 0) { DS.over = true; finishRound(false, '게임 오버'); return; }
       }
@@ -784,6 +789,33 @@ function step() {
   }
   if (DG.t >= DG.time) { finishRound(false, '시간 끝'); return; }
   draw();
+}
+/* 12/27: 회오리 패턴 — 비행체가 가운데로 날아와 작은 장애물을 동그랗게 뿌려요. 틈은 2개, 한쪽 틈에는 먹을 것, 다른 틈에는 먹으면 안 되는 것 */
+function waveStep(dt) {
+  var L = DG.L;
+  if (!DG.wave) { DG.waveT = (DG.waveT == null ? 5 : DG.waveT) - dt; if (DG.waveT <= 0) { var sd = rint(0, 3); DG.wave = { ph: 'fly', x: sd === 0 ? -30 : sd === 1 ? DW + 30 : DW / 2, y: sd === 2 ? -30 : sd === 3 ? DH + 30 : DH / 2, rings: L.rings || 1, t: 0 }; DG.wave.x0 = DG.wave.x; DG.wave.y0 = DG.wave.y; } return; }
+  var w = DG.wave; w.t += dt;
+  if (w.ph === 'fly') { var k = Math.min(1, w.t / 1.3); w.x = w.x0 + (DW / 2 - w.x0) * k; w.y = w.y0 + (DH / 2 - w.y0) * k; if (k >= 1) { w.ph = 'emit'; w.t = 0; w.done = 0; } return; }
+  if (w.ph === 'emit') {
+    if (w.done < w.rings && w.t >= w.done * 1.6) { ring(); w.done++; }
+    if (w.done >= w.rings && w.t > w.rings * 1.6 + 3.5) { DG.wave = null; DG.waveT = L.waveEvery || 9; }
+  }
+}
+function ring() {
+  var L = DG.L, N = 44, cx = DW / 2, cy = DH / 2, w0 = (Math.random() < 0.5 ? -1 : 1) * (L.spin || 0.3), vr = L.ringSpeed || 95;
+  var g1 = Math.random() * Math.PI * 2, g2 = g1 + Math.PI * (0.6 + Math.random() * 0.8);
+  var goodFirst = Math.random() < 0.5, items = [goodFirst ? DG.cond.good() : DG.cond.bad(), goodFirst ? DG.cond.bad() : DG.cond.good()];
+  var ctx = DG.ctx, fs = Math.min(L.font || 26, 24), gaps = [g1, g2].map(function (g, j) {
+    var parts = items[j], wdt = labelW(ctx, parts, fs) + 22, hgt = labelH(parts, fs) + 12;
+    DG.items.push({ pol: 1, cx: cx, cy: cy, r: 8, a: g, vr: vr, w0: w0, x: cx, y: cy, w: wdt, h: hgt, parts: parts, ok: j === 0 ? goodFirst : !goodFirst, fs: fs, rot: 0 });
+    return { a: g, half: Math.max(0.24, (wdt + 50) / 2 / 210) };
+  });
+  var col = pick(['#DC2626', '#EA580C', '#DB2777']), sq = Math.random() < 0.5;
+  for (var k = 0; k < N; k++) {
+    var a = k / N * Math.PI * 2;
+    if (gaps.some(function (gp) { var d = Math.abs(((a - gp.a) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI); return d < gp.half; })) continue;
+    DG.items.push({ pol: 1, bullet: 1, cx: cx, cy: cy, r: 8, a: a, vr: vr, w0: w0, x: cx, y: cy, w: 12, h: 12, ok: false, c: col, sq: sq });
+  }
 }
 function finishRound(all, msg) {
   DG.done = true; draw();
@@ -799,7 +831,13 @@ function draw() {
   for (var gy = 60; gy < DH; gy += 60) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(DW, gy); ctx.stroke(); }
   // 남은 시간 막대 (위)
   var left = Math.max(0, 1 - DG.t / DG.time); ctx.fillStyle = 'rgba(30,58,138,.15)'; ctx.fillRect(0, 0, DW, 6); ctx.fillStyle = left < 0.25 ? '#D97706' : '#1E3A8A'; ctx.fillRect(0, 0, DW * left, 6);
+  if (DG.wave && DG.wave.ph === 'fly') {   // 장애물을 뿌리는 비행체
+    var u = DG.wave; ctx.save(); ctx.translate(u.x, u.y); ctx.rotate(DG.t * 6);
+    ctx.fillStyle = '#7C3AED'; ctx.beginPath(); for (var k = 0; k < 8; k++) { var aa = k * Math.PI / 4, rr0 = k % 2 ? 9 : 20; ctx.lineTo(Math.cos(aa) * rr0, Math.sin(aa) * rr0); } ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#FDE047'; ctx.beginPath(); ctx.arc(0, 0, 6, 0, 7); ctx.fill(); ctx.restore();
+  }
   DG.items.forEach(function (it) {
+    if (it.bullet) { ctx.fillStyle = it.c; if (it.sq) { ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(it.a * 2); ctx.fillRect(-6, -6, 12, 12); ctx.restore(); } else { ctx.beginPath(); ctx.arc(it.x, it.y, 6, 0, 7); ctx.fill(); } return; }
     ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(it.rot);
     rr(ctx, -it.w / 2, -it.h / 2, it.w, it.h, 14); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#64748B'; ctx.stroke();
     drawLabel(ctx, it.parts, 0, 0, it.fs, '#1E293B'); ctx.restore();

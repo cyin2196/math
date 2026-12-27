@@ -22,6 +22,7 @@
   .lvprog.open{background:#DCFCE7;color:#15803D}   /* 설명이 길어도 시작 버튼은 늘 보여요 */
   @media (max-height:560px){.card{gap:10px}h1{font-size:22px}.rules{font-size:15px;gap:5px}.rules li{padding:6px 10px}.levels{margin:0 0 4px}.lv{min-height:54px}.btn{min-height:48px}}
   .card{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;text-align:center}
+  @media (max-height:520px) and (min-width:700px){.card{max-width:860px;gap:8px}h1{font-size:20px}.rules{display:grid;grid-template-columns:1fr 1fr;font-size:13.5px;gap:5px}.rules li{padding:5px 9px;line-height:1.35;display:flex;align-items:center;justify-content:center}.lv{min-height:44px}.btn{min-height:42px}.center{padding:8px}}   /* 12/27: 미리 해보기처럼 낮은 화면에서도 스크롤 없이
   h1{font-size:28px;margin:0}
   .muted{color:var(--c-text-2)}
   .rules{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:17px;line-height:1.5}
@@ -93,8 +94,10 @@
   .lv.on{border-color:var(--c-primary);background:var(--c-primary-tint);color:var(--c-primary)}
 
   .dcv{display:block;border-radius:16px;touch-action:none;box-shadow:0 0 0 3px #93C5FD;cursor:pointer}
-  .fgoal{font-size:clamp(20px,4.6vh,28px)!important;line-height:1.35}
-  .fgoal .fS{color:#CA8A04;font-size:1.25em}
+  .fgoal{display:flex!important;flex-direction:column;align-items:center;gap:6px;font-size:16px!important}
+  .fcond{font-size:clamp(22px,5vh,30px);font-weight:900;color:#7C3AED;line-height:1.25}
+  .fdots{display:flex;gap:4px}.fdots i{width:14px;height:14px;border-radius:50%;background:#E2E8F0}.fdots i.on{background:#22C55E}.fdots i.br{margin-right:8px}
+  .fme{font-size:18px;font-weight:800;color:#475569}.fme .fS{color:#CA8A04;font-size:1.35em}
   .dhud{display:flex;justify-content:space-between;width:100%;font-size:22px;font-weight:900}
   .dcnt{color:#1D4ED8}
   #game.fx .panel{width:270px}
@@ -626,35 +629,34 @@ function V(parts, v) { parts = Array.isArray(parts) ? parts : [String(parts)]; p
 function until(gen, ok) { for (var i = 0; i < 300; i++) { var v = gen(); if (ok(v)) return v; } return gen(); }
 function rd2(v) { return Math.round(v * 100) / 100; }
 
-/* 물고기: 정수와 유리수 (먹으면 내 수 + 물고기 수) */
-var STEP = { easy: 1, normal: 0.5, hard: 0.25 };
+/* 물고기: 정수와 유리수 — 조건에 맞는 수 먹기 (내 수는 한 마리마다 1 커져요) */
 function numParts(v, frac) {
   v = rd2(v);
-  if (frac && v % 1 !== 0) { var d = v * 4 % 2 === 0 ? 2 : 4, n = Math.round(Math.abs(v) * d); return V(v < 0 ? ['−', FR(n, d)] : [FR(n, d)], v); }
+  if (frac && v % 1 !== 0) { var d = Math.abs(v * 4) % 2 === 0 ? 2 : 4, n = Math.round(Math.abs(v) * d); return V(v < 0 ? ['−', FR(n, d)] : [FR(n, d)], v); }
   return V([num(v)], v);
 }
+function rv(lv) { var st = lv === 'easy' ? 1 : lv === 'normal' ? 0.5 : 0.25, v = Math.round((Math.random() * 18 - 9) / st) * st; return numParts(v, lv === 'hard' && Math.random() < 0.6); }
+function C(text, test, why) { return { text: text, test: function (p, S) { return test(p.v, S); }, why: why }; }
 var DATA = {
-  rules: ['물고기를 먹으면 <b>내 수 + 물고기 수</b>가 새 내 수가 돼요. 목표 수까지 키워요!', '음수 물고기도 나보다 작으니 먹을 수는 있어요. 하지만 먹으면 내 수가 줄어요!'],
+  rules: ['물고기에 적힌 수(정수, 소수, 분수)가 <b>조건에 맞는지</b> 생각해요. 조건에 "내 수"가 나오면 지금 내 물고기의 수와 비교해요.'],
   levels: {
-    easy: { name: '하', total: 600, time: 60, speed: 70, every: 1.1, font: 24 },
-    normal: { name: '중', total: 800, time: 60, speed: 85, every: 1.0, font: 22 },
-    hard: { name: '상', total: 1000, time: 65, speed: 100, every: 0.9, font: 22 }
+    easy: { name: '하', total: 600, time: 60, speed: 65, every: 1.1, font: 24, goodRate: 0.55 },
+    normal: { name: '중', total: 800, time: 60, speed: 75, every: 1.0, font: 22, goodRate: 0.5 },
+    hard: { name: '상', total: 1000, time: 65, speed: 85, every: 0.95, font: 22, goodRate: 0.5 }
   },
-  init: function (lv, i) { var S = { easy: [3, 4, 2], normal: [2, 3, 1.5], hard: [1, 1.5, 2] }[lv][i], G = { easy: 20, normal: 24, hard: 15 }[lv]; return { S: S, goal: G + i * 2, ctx: { lv: lv } }; },
-  gen: function (S, ctx, lv) {
-    var st = STEP[lv], r = Math.random(), v, q = function (x) { return Math.round(x / st) * st; };
-    if (r < 0.55 && S - st >= st) v = q(Math.max(st, S - 8) + Math.random() * (S - st - Math.max(st, S - 8)));
-    else if (r < 0.7 || S - st < st) v = -q(st + Math.random() * 5);
-    else if (r < 0.95) v = q(S + st + Math.random() * 6);
-    else v = S;
-    if (v === 0) v = -st;
-    return numParts(v, lv === 'hard' && Math.random() < 0.5);
+  init: function (lv, i) { return { S: { easy: [1, 2, 0], normal: [-2, 1, 0], hard: [-3, -1, 1] }[lv][i], ctx: { lv: lv } }; },
+  conds: function (lv) {
+    var a = [C(function (S) { return '내 수(' + num(S) + ')보다 <b>작은</b> 수'; }, function (v, S) { return v < S; }, function (p, S) { return num(p.v) + (p.v < S ? ' < ' : ' ≥ ') + num(S); }),
+      C(function (S) { return '내 수(' + num(S) + ')보다 <b>큰</b> 수'; }, function (v, S) { return v > S; }, function (p, S) { return num(p.v) + (p.v > S ? ' > ' : ' ≤ ') + num(S); }),
+      C(function () { return '<b>음수</b>'; }, function (v) { return v < 0; }),
+      C(function () { return '−3보다 크고 3보다 작은 수'; }, function (v) { return v > -3 && v < 3; })];
+    if (lv !== 'easy') a.push(C(function (S) { return '절댓값이 ' + Math.max(2, Math.abs(S) + 2) + '보다 작은 수'; }, function (v, S) { return Math.abs(v) < Math.max(2, Math.abs(S) + 2); }, function (p) { return '|' + num(p.v) + '| = ' + Math.abs(p.v); }),
+      C(function () { return '<b>정수가 아닌</b> 수'; }, function (v) { return v % 1 !== 0; }));
+    if (lv === 'hard') a.push(C(function (S) { return '내 수의 반대수(' + num(-S) + ')보다 작은 수'; }, function (v, S) { return v < -S; }));
+    return a;
   },
-  grow: function (S, v) { return rd2(S + v); },
-  growTxt: function (old, v) { return (v >= 0 ? '+' : '') + num(rd2(v)); },
-  sayGrow: function (old, v, S) { return '내 수 ' + num(old) + ' + (' + num(rd2(v)) + ') = ' + num(S); },
-  fmt: function (S) { return V([num(rd2(S))], S); },
-  progress: function (S, G) { return (S - G.S0) / (G.goal - G.S0); }
+  gen: function (S, ctx, lv, cond, want) { return until(function () { return rv(lv); }, function (p) { return cond.test(p, S) === want; }); },
+  fmt: function (S) { return V([num(S)], S); }
 };
 
 /* ==================== 물고기 키우기 틀 ====================
@@ -669,7 +671,7 @@ Object.keys(DATA.levels).forEach(function (k) { LEVELS[k] = { name: DATA.levels[
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: DATA.rules.concat(['<b>몸집은 상관없어요!</b> 물고기에 적힌 수가 내 수보다 작아야 먹을 수 있어요. 큰 수에 부딪히면 ❤️가 줄어요 (3번이면 끝).', '방향키 또는 화면을 누르고 끌어서 헤엄쳐요. 목표까지 빨리 갈수록 점수가 높아요.']),
+  rules: DATA.rules.concat(['위에 나온 <b>조건에 맞는 물고기</b>만 먹을 수 있어요. 한 마리 먹을 때마다 내 수가 1 커지고, <b>3마리마다 조건이 바뀌어요</b>.', '<b>몸집은 상관없어요!</b> 조건에 안 맞는 물고기에 부딪히면 ❤️가 줄어요 (3번이면 끝).', '방향키 또는 화면을 누르고 끌어서 헤엄쳐요. 9마리를 빨리 먹을수록 점수가 높아요.']),
   count: 3,
   prepare: function () { FS = { hearts: HEARTS, over: false }; },
   scoring: function () { return { max: DATA.levels[F.level].total / 3, top: 1, full: 1, drop: 0, min: 1, wrong: 0 }; },
@@ -679,7 +681,8 @@ var F = Frame({
     var L = DATA.levels[F.level], st = DATA.init(F.level, i);
     F.info = { eaten: 0, hits: 0, sub: st.sub || '' };
     var cv = el('canvas', 'dcv fcv'); F.ui.stage.appendChild(cv);
-    FG = { cv: cv, ctx: cv.getContext('2d'), L: L, st: st, S: st.S, S0: st.S, goal: st.goal, ctx2: st.ctx, fish: [], fx: [], bub: [], t: 0, spawnT: 0.2,
+    var pool = shuffle(DATA.conds(F.level).slice()); while (pool.length < 3) pool = pool.concat(pool);
+    FG = { cv: cv, ctx: cv.getContext('2d'), L: L, st: st, S: st.S, S0: st.S, goal: st.S + 9, ctx2: st.ctx, conds: pool.slice(0, 3), ci: 0, fish: [], fx: [], bub: [], t: 0, spawnT: 0.2,
       p: { x: DW / 2, y: DH / 2, face: 1 }, target: null, keys: {}, inv: 0, done: false, last: performance.now(), time: L.time, eaten: 0 };
     size(); FG.p.x = DW / 2;
     for (var b = 0; b < 18; b++) FG.bub.push({ x: Math.random() * DW, y: Math.random() * DH, r: 2 + Math.random() * 5, s: 15 + Math.random() * 30 });
@@ -699,7 +702,8 @@ var F = Frame({
 function hud() {
   var h = ''; for (var i = 0; i < HEARTS; i++) h += i < FS.hearts ? '❤️' : '🤍';
   FG.hud.innerHTML = '<span class="dheart">' + h + '</span><span class="dcnt">🐟 ' + FG.eaten + '마리</span>';
-  FG.goalEl.innerHTML = '내 수 <b class="fS">' + labelHtml(DATA.fmt(FG.S)) + '</b> → 목표 ' + labelHtml(DATA.fmt(FG.goal));
+  var c = FG.conds[FG.ci], dots = ''; for (var k = 0; k < 9; k++) dots += '<i class="' + (k < FG.eaten ? 'on' : '') + (k % 3 === 2 ? ' br' : '') + '"></i>';
+  FG.goalEl.innerHTML = '<span class="fcond">' + c.text(FG.S, FG.ctx2) + '</span><span class="fdots">' + dots + '</span><span class="fme">내 수 <b class="fS">' + labelHtml(DATA.fmt(FG.S)) + '</b></span>';
 }
 function size() {
   var st = F.ui.stage, w = st.clientWidth - 4, h = st.clientHeight - 4;
@@ -724,7 +728,7 @@ document.addEventListener('keyup', function (e) { if (!FG) return; var k = KMAP[
 window.addEventListener('blur', function () { if (FG) FG.keys = {}; });
 var HUES = ['#F97316', '#EC4899', '#8B5CF6', '#06B6D4', '#22C55E', '#EAB308', '#EF4444', '#3B82F6'];
 function spawn(anywhere) {
-  var parts = DATA.gen(FG.S, FG.ctx2, F.level), dir = Math.random() < 0.5 ? 1 : -1, r = 18 + Math.random() * 20;
+  var want = Math.random() < (FG.L.goodRate || 0.5), parts = DATA.gen(FG.S, FG.ctx2, F.level, FG.conds[FG.ci], want), dir = Math.random() < 0.5 ? 1 : -1, r = 18 + Math.random() * 20;
   var fs = FG.L.font || 22, lw = labelW(FG.ctx, parts, fs);
   r = Math.max(r, lw / 2 + 16, 26);
   FG.fish.push({ x: anywhere ? rint(80, DW - 80) : (dir > 0 ? -r * 2 : DW + r * 2), y: rint(50, DH - 50), dir: dir, r: r, sp: FG.L.speed * (0.7 + Math.random() * 0.6), ph: Math.random() * 6, parts: parts, v: parts.v, c: pick(HUES), fs: fs });
@@ -746,21 +750,21 @@ function step() {
     if (f.x < -f.r * 3 || f.x > DW + f.r * 3) { FG.fish.splice(i, 1); continue; }
     var d = Math.hypot(p.x - f.x, p.y - f.yy);
     if (d < R + f.r * 0.75) {
-      var cmp = f.v < FG.S - 1e-9 ? -1 : f.v > FG.S + 1e-9 ? 1 : 0;
-      if (cmp < 0) {
-        FG.fish.splice(i, 1); var old = FG.S; FG.S = DATA.grow(FG.S, f.v, FG.ctx2); FG.eaten++; F.info.eaten = FG.eaten;
-        FG.fx.push({ x: f.x, y: f.yy, t: 0, txt: DATA.growTxt ? DATA.growTxt(old, f.v, FG.S) : '+1', c: FG.S >= old ? '#16A34A' : '#DC2626' });
-        F.say('냠! ' + labelText(f.parts) + (DATA.sayGrow ? ' → ' + DATA.sayGrow(old, f.v, FG.S, f.parts) : ''), FG.S < old); hud();
-        if (DATA.progress(FG.S, FG) >= 1) { finishRound(true); return; }
+      var cond = FG.conds[FG.ci];
+      if (cond.test(f.parts, FG.S, FG.ctx2)) {
+        FG.fish.splice(i, 1); FG.eaten++; F.info.eaten = FG.eaten; var old = FG.S; FG.S = old + 1;
+        FG.fx.push({ x: f.x, y: f.yy, t: 0, txt: '+1', c: '#16A34A' });
+        F.say('냠! ' + labelText(f.parts) + (cond.why ? ' (' + cond.why(f.parts, old, FG.ctx2) + ')' : ''), false);
+        if (FG.eaten >= 9) { hud(); finishRound(true); return; }
+        if (FG.eaten % 3 === 0) { FG.ci++; FG.fish = FG.fish.filter(function (q) { return Math.abs(q.x - DW / 2) > DW / 2 - 40; }); F.say('🔔 조건이 바뀌었어요!', false); FG.fx.push({ x: DW / 2, y: DH / 2, t: 0, txt: '🔔 조건 바뀜', c: '#7C3AED' }); }
+        hud();
       } else if (FG.inv <= 0) {
         FG.inv = 1.2; var kx = p.x - f.x, ky = p.y - f.yy, kd = Math.hypot(kx, ky) || 1; p.x += kx / kd * 40; p.y += ky / kd * 40;
-        if (cmp > 0) {
-          FS.hearts--; F.info.hits++; F.wrongTotal++; hud();
-          FG.fx.push({ x: f.x, y: f.yy, t: 0, txt: '✗', c: '#DC2626' });
-          F.say('앗! ' + labelText(f.parts) + ' > ' + labelText(DATA.fmt(FG.S)) + (DATA.why ? ' (' + DATA.why(f.parts, FG.ctx2) + ')' : '') + ' — 나보다 큰 수예요', true);
-          var stg = F.ui.stage; stg.classList.remove('shake'); void stg.offsetWidth; stg.classList.add('shake');
-          if (FS.hearts <= 0) { FS.over = true; finishRound(false, '게임 오버'); return; }
-        } else F.say(labelText(f.parts) + ' = ' + labelText(DATA.fmt(FG.S)) + ' — 같은 수는 못 먹어요', true);
+        FS.hearts--; F.info.hits++; F.wrongTotal++; hud();
+        FG.fx.push({ x: f.x, y: f.yy, t: 0, txt: '✗', c: '#DC2626' });
+        F.say('앗! ' + labelText(f.parts) + ' 은(는) 조건에 맞지 않아요' + (cond.why ? ' (' + cond.why(f.parts, FG.S, FG.ctx2) + ')' : ''), true);
+        var stg = F.ui.stage; stg.classList.remove('shake'); void stg.offsetWidth; stg.classList.add('shake');
+        if (FS.hearts <= 0) { FS.over = true; finishRound(false, '게임 오버'); return; }
       }
     }
   }
@@ -769,9 +773,9 @@ function step() {
 }
 function finishRound(all, msg) {
   FG.done = true; draw();
-  var max = DATA.levels[F.level].total / 3, pg = Math.max(0, Math.min(1, DATA.progress(FG.S, FG)));
+  var max = DATA.levels[F.level].total / 3, pg = Math.min(1, FG.eaten / 9);
   var left = Math.max(0, FG.time - FG.t), s = max * pg * (all ? 0.7 + 0.3 * left / FG.time : 0.7);
-  F.winWith(s, (msg ? msg + ' · ' : '목표 도착! · ') + FG.eaten + '마리', 1800, pg > 0);
+  F.winWith(s, (msg ? msg + ' · ' : '9마리 다 먹었어요! · ') + FG.eaten + '마리', 1800, pg > 0);
 }
 function drawFish(ctx, x, y, r, face, col, parts, fs, me) {
   ctx.save(); ctx.translate(x, y);
