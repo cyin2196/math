@@ -96,7 +96,7 @@
   .dcond{font-size:clamp(24px,6vh,36px)!important;line-height:1.25;color:#7C3AED!important}
   .dhud{display:flex;justify-content:space-between;width:100%;font-size:22px;font-weight:900}
   .dcnt{color:#15803D}
-  #game.fx .panel{width:300px}
+  #game.fx .panel{width:270px}
   #game.fx .timebar{display:none}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
@@ -637,10 +637,10 @@ var OPS = ['<', '>', '≤', '≥'];
 function holds(l, op, r) { return op === '<' ? l < r : op === '>' ? l > r : op === '≤' ? l <= r : l >= r; }
 function ineqL(s, want, forms) {   // want: x = s 가 해인지
   for (var i = 0; i < 400; i++) {
-    var form = pick(forms), op = pick(OPS), a = nz(5), b = nz(8), c, d, lv0, rv, txt;
-    if (form === 1) { c = rint(-12, 12); lv0 = a * s + b; rv = c; txt = linTxt(a, b) + ' ' + op + ' ' + num(c); }
+    var form = pick(forms), op = pick(OPS), a = form === 0 ? 1 : form === 1 ? rint(2, 4) : nz(4), b = nz(form === 0 ? 6 : 8), c, d, lv0, rv, txt;
+    if (form <= 1) { c = rint(-12, 12); lv0 = a * s + b; rv = c; txt = linTxt(a, b) + ' ' + op + ' ' + num(c); }
     else { c = until(function () { return nz(5); }, function (v) { return v !== a; }); d = rint(-9, 9); lv0 = a * s + b; rv = c * s + d; txt = linTxt(a, b) + ' ' + op + ' ' + linTxt(c, d); }
-    if (Math.abs(lv0 - rv) > 6) continue;   // 너무 뻔하지 않게 경계 근처로
+    if (Math.abs(lv0 - rv) > (form === 0 ? 4 : 6)) continue;   // 너무 뻔하지 않게 경계 근처로
     if (holds(lv0, op, rv) === want) return V([txt], { l: lv0, r: rv, op: op });
   }
   return V(['x ' + (want ? '≥ ' : '> ') + num(s)], { l: s, r: s, op: want ? '≥' : '>' });
@@ -652,9 +652,9 @@ function cIneq(s, forms) {
 var DATA = {
   rules: ['조건에 나온 x의 값을 부등식에 넣어 보고, <b>참이 되는 부등식</b>만 먹어요.', '≤, ≥는 같을 때도 참이에요!'],
   levels: {
-    easy: lv('easy', [cIneq(2, [1]), cIneq(1, [1]), cIneq(3, [1])], { font: 25, speed: 85, every: 1.25 }),
-    normal: lv('normal', [cIneq(-1, [1, 2]), cIneq(2, [1, 2]), cIneq(-2, [1, 2])], { font: 24, speed: 100, every: 1.15 }),
-    hard: lv('hard', [cIneq(-3, [2]), cIneq(0, [2]), cIneq(4, [2]), cIneq(-2, [2])], { font: 23, speed: 115, every: 1.05 })
+    easy: lv('easy', [cIneq(2, [0]), cIneq(1, [0]), cIneq(3, [0])], { goal: 6, time: 60, speed: 55, every: 1.7, goodRate: 0.6, font: 28 }),
+    normal: lv('normal', [cIneq(2, [1]), cIneq(-1, [1]), cIneq(3, [1])], { goal: 7, time: 60, speed: 65, every: 1.55, goodRate: 0.55, font: 27 }),
+    hard: lv('hard', [cIneq(-2, [1, 2]), cIneq(0, [1, 2]), cIneq(2, [1, 2])], { goal: 8, time: 65, speed: 78, every: 1.4, goodRate: 0.55, font: 26 })
   }
 };
 
@@ -682,6 +682,7 @@ var F = Frame({
     var cv = el('canvas', 'dcv'); F.ui.stage.appendChild(cv);
     DG = { cv: cv, ctx: cv.getContext('2d'), L: L, cond: cond, items: [], fx: [], eaten: 0, goal: L.goal, t: 0, spawnT: 0.3,
       p: { x: DW / 2, y: DH / 2, vx: 0, vy: 0 }, target: null, keys: {}, inv: 0, done: false, last: performance.now(), time: L.time };
+    size(); DG.p.x = DW / 2;
     var pr = F.ui.prompt; pr.innerHTML = '';
     pr.appendChild(el('span', 'sub', '이 조건에 맞는 것만 먹어요'));
     var ct = el('span', 'big dcond'); ct.innerHTML = typeof cond.text === 'string' ? cond.text : labelHtml(cond.text); pr.appendChild(ct);
@@ -699,7 +700,9 @@ function hud() {
   DG.hud.innerHTML = '<span class="dheart">' + h + '</span><span class="dcnt">🍀 ' + DG.eaten + ' / ' + DG.goal + '</span>';
 }
 function size() {
-  var st = F.ui.stage, w = st.clientWidth - 4, h = st.clientHeight - 4, s = Math.min(w / DW, h / DH);
+  var st = F.ui.stage, w = st.clientWidth - 4, h = st.clientHeight - 4;
+  DW = Math.round(Math.max(700, Math.min(1200, DH * w / Math.max(1, h))));   // 12/27: 화면 비율에 맞춰 판을 꽉 채워요
+  var s = Math.min(w / DW, h / DH);
   var dpr = Math.min(window.devicePixelRatio || 1, 2);
   DG.cv.style.width = Math.floor(DW * s) + 'px'; DG.cv.style.height = Math.floor(DH * s) + 'px';
   DG.cv.width = Math.floor(DW * s * dpr); DG.cv.height = Math.floor(DH * s * dpr); DG.sc = s * dpr;

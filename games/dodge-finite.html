@@ -96,7 +96,7 @@
   .dcond{font-size:clamp(24px,6vh,36px)!important;line-height:1.25;color:#7C3AED!important}
   .dhud{display:flex;justify-content:space-between;width:100%;font-size:22px;font-weight:900}
   .dcnt{color:#15803D}
-  #game.fx .panel{width:300px}
+  #game.fx .panel{width:270px}
   #game.fx .timebar{display:none}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
@@ -635,24 +635,24 @@ function lv(k, conds, extra) { var o = {}; for (var a in LV3[k]) o[a] = LV3[k][a
 /* 피하기·먹기: 유리수와 순환소수 */
 function only25(d) { while (d % 2 === 0) d /= 2; while (d % 5 === 0) d /= 5; return d === 1; }
 function factorTxt(n) { var f = [], m = n; for (var p = 2; p * p <= m; p++) while (m % p === 0) { f.push(p); m /= p; } if (m > 1) f.push(m); return f.join(' × ') || '1'; }
-function fracL(finite, mult) {   // mult: 약분 안 된 분수가 나올 확률
-  var d0 = finite ? pick([2, 4, 5, 8, 10, 16, 20, 25, 40, 50]) : pick([3, 6, 7, 9, 11, 12, 15, 14, 18, 30, 21, 24, 35]);
-  var n0 = until(function () { return rint(1, d0 * 2); }, function (n) { return gcd(n, d0) === 1 && n % d0 !== 0; });
+function fracL(finite, mult, tier) {   // mult: 약분 안 된 분수가 나올 확률 · tier 1: 작은 분모만
+  var d0 = tier === 1 ? (finite ? pick([2, 4, 5, 8, 10]) : pick([3, 6, 7, 9, 12])) : finite ? pick([2, 4, 5, 8, 10, 16, 20, 25, 40, 50]) : pick([3, 6, 7, 9, 11, 12, 15, 14, 18, 30, 21, 24, 35]);
+  var n0 = until(function () { return rint(1, tier === 1 ? d0 - 1 || 1 : d0 * 2); }, function (n) { return gcd(n, d0) === 1 && n % d0 !== 0; });
   var k = Math.random() < mult ? pick([3, 7, 9, 3, 6]) : 1;
   if (!finite && k > 1 && Math.random() < 0.5) k = pick([2, 5, 4]);
   var L = V([FR(n0 * k, d0 * k)], { n: n0, d: d0 }); return L;
 }
-function cFin(want, mult) {
+function cFin(want, mult, tier) {
   return { text: want ? '유한소수로 나타낼 수 있는 분수' : '순환소수가 되는 분수',
-    good: function () { return fracL(want, mult); }, bad: function () { return fracL(!want, mult); },
+    good: function () { return fracL(want, mult, tier); }, bad: function () { return fracL(!want, mult, tier); },
     why: function (p) { var r = p.v; return '기약분수 ' + r.n + '/' + r.d + ', 분모 ' + r.d + ' = ' + factorTxt(r.d) + (only25(r.d) ? ' → 유한소수' : ' → 순환소수'); } };
 }
 var DATA = {
   rules: ['분수를 <b>기약분수</b>로 고친 뒤 분모를 소인수분해해 봐요.', '분모의 소인수가 2와 5뿐이면 유한소수, 다른 소인수가 있으면 순환소수예요.'],
   levels: {
-    easy: lv('easy', [cFin(true, 0), cFin(false, 0), cFin(true, 0)], { font: 34 }),
-    normal: lv('normal', [cFin(true, 0.35), cFin(false, 0.35), cFin(true, 0.35)], { font: 34 }),
-    hard: lv('hard', [cFin(true, 0.7), cFin(false, 0.7), cFin(true, 0.7)], { font: 34 })
+    easy: lv('easy', [cFin(true, 0, 1), cFin(false, 0, 1), cFin(true, 0, 1)], { goal: 6, time: 60, speed: 55, every: 1.7, goodRate: 0.6, font: 34 }),
+    normal: lv('normal', [cFin(true, 0, 2), cFin(false, 0, 2), cFin(true, 0.15, 2)], { goal: 7, time: 60, speed: 65, every: 1.55, goodRate: 0.55, font: 34 }),
+    hard: lv('hard', [cFin(true, 0.4, 2), cFin(false, 0.4, 2), cFin(true, 0.4, 2)], { goal: 8, time: 65, speed: 78, every: 1.4, goodRate: 0.55, font: 34 })
   }
 };
 
@@ -680,6 +680,7 @@ var F = Frame({
     var cv = el('canvas', 'dcv'); F.ui.stage.appendChild(cv);
     DG = { cv: cv, ctx: cv.getContext('2d'), L: L, cond: cond, items: [], fx: [], eaten: 0, goal: L.goal, t: 0, spawnT: 0.3,
       p: { x: DW / 2, y: DH / 2, vx: 0, vy: 0 }, target: null, keys: {}, inv: 0, done: false, last: performance.now(), time: L.time };
+    size(); DG.p.x = DW / 2;
     var pr = F.ui.prompt; pr.innerHTML = '';
     pr.appendChild(el('span', 'sub', '이 조건에 맞는 것만 먹어요'));
     var ct = el('span', 'big dcond'); ct.innerHTML = typeof cond.text === 'string' ? cond.text : labelHtml(cond.text); pr.appendChild(ct);
@@ -697,7 +698,9 @@ function hud() {
   DG.hud.innerHTML = '<span class="dheart">' + h + '</span><span class="dcnt">🍀 ' + DG.eaten + ' / ' + DG.goal + '</span>';
 }
 function size() {
-  var st = F.ui.stage, w = st.clientWidth - 4, h = st.clientHeight - 4, s = Math.min(w / DW, h / DH);
+  var st = F.ui.stage, w = st.clientWidth - 4, h = st.clientHeight - 4;
+  DW = Math.round(Math.max(700, Math.min(1200, DH * w / Math.max(1, h))));   // 12/27: 화면 비율에 맞춰 판을 꽉 채워요
+  var s = Math.min(w / DW, h / DH);
   var dpr = Math.min(window.devicePixelRatio || 1, 2);
   DG.cv.style.width = Math.floor(DW * s) + 'px'; DG.cv.style.height = Math.floor(DH * s) + 'px';
   DG.cv.width = Math.floor(DW * s * dpr); DG.cv.height = Math.floor(DH * s * dpr); DG.sc = s * dpr;

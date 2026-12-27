@@ -96,7 +96,7 @@
   .dcond{font-size:clamp(24px,6vh,36px)!important;line-height:1.25;color:#7C3AED!important}
   .dhud{display:flex;justify-content:space-between;width:100%;font-size:22px;font-weight:900}
   .dcnt{color:#15803D}
-  #game.fx .panel{width:300px}
+  #game.fx .panel{width:270px}
   #game.fx .timebar{display:none}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
@@ -698,6 +698,7 @@ var F = Frame({
     var cv = el('canvas', 'dcv'); F.ui.stage.appendChild(cv);
     DG = { cv: cv, ctx: cv.getContext('2d'), L: L, cond: cond, items: [], fx: [], eaten: 0, goal: L.goal, t: 0, spawnT: 0.3,
       p: { x: DW / 2, y: DH / 2, vx: 0, vy: 0 }, target: null, keys: {}, inv: 0, done: false, last: performance.now(), time: L.time };
+    size(); DG.p.x = DW / 2;
     var pr = F.ui.prompt; pr.innerHTML = '';
     pr.appendChild(el('span', 'sub', '이 조건에 맞는 것만 먹어요'));
     var ct = el('span', 'big dcond'); ct.innerHTML = typeof cond.text === 'string' ? cond.text : labelHtml(cond.text); pr.appendChild(ct);
@@ -715,7 +716,9 @@ function hud() {
   DG.hud.innerHTML = '<span class="dheart">' + h + '</span><span class="dcnt">🍀 ' + DG.eaten + ' / ' + DG.goal + '</span>';
 }
 function size() {
-  var st = F.ui.stage, w = st.clientWidth - 4, h = st.clientHeight - 4, s = Math.min(w / DW, h / DH);
+  var st = F.ui.stage, w = st.clientWidth - 4, h = st.clientHeight - 4;
+  DW = Math.round(Math.max(700, Math.min(1200, DH * w / Math.max(1, h))));   // 12/27: 화면 비율에 맞춰 판을 꽉 채워요
+  var s = Math.min(w / DW, h / DH);
   var dpr = Math.min(window.devicePixelRatio || 1, 2);
   DG.cv.style.width = Math.floor(DW * s) + 'px'; DG.cv.style.height = Math.floor(DH * s) + 'px';
   DG.cv.width = Math.floor(DW * s * dpr); DG.cv.height = Math.floor(DH * s * dpr); DG.sc = s * dpr;
