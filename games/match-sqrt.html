@@ -443,7 +443,7 @@ function Tetris(F, opt) {
     if (T.y > landY(nc)) return;   // 옆 칸이 더 높으면 못 가요
     T.col = nc; place();
   }
-  function tapCol(c) { if (F.busy || !T.card) return; var d = c > T.col ? 1 : -1; while (T.col !== c) { var b = T.col; move(d); if (T.col === b) break; } }
+  function tapCol(c) { if (F.busy || !T.card) return; var d = c > T.col ? 1 : -1; if (T.col !== c) move(d); }   // 12/28: 누른 쪽으로 한 칸씩만 (한 번에 휙 가지 않게)
   T.spawn = function (item) {
     T.item = item; T.y = 0; T.fast = false; T.last = performance.now();
     var pad = el('div', 'pad');
