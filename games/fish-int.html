@@ -756,7 +756,7 @@ function step() {
         FG.fx.push({ x: f.x, y: f.yy, t: 0, txt: '+1', c: '#16A34A' });
         F.say('냠! ' + labelText(f.parts) + (cond.why ? ' (' + cond.why(f.parts, old, FG.ctx2) + ')' : ''), false);
         if (FG.eaten >= 9) { hud(); finishRound(true); return; }
-        if (FG.eaten % 3 === 0) { FG.ci++; FG.fish = FG.fish.filter(function (q) { return Math.abs(q.x - DW / 2) > DW / 2 - 40; }); F.say('🔔 조건이 바뀌었어요!', false); FG.fx.push({ x: DW / 2, y: DH / 2, t: 0, txt: '🔔 조건 바뀜', c: '#7C3AED' }); }
+        if (FG.eaten % 3 === 0) { FG.ci++; FG.fish = FG.fish.filter(function (q) { return Math.abs(q.x - DW / 2) > DW / 2 - 40; }); F.say('🔔 조건이 바뀌었어요!', false); FG.fx.push({ x: DW / 2, y: DH / 2, t: 0, txt: '🔔 조건 바뀜', c: '#7C3AED' }); hud(); break; }   // 12/28: 물고기 목록을 새로 만들었으니 이번 반복은 여기서 멈춰요
         hud();
       } else if (FG.inv <= 0) {
         FG.inv = 1.2; var kx = p.x - f.x, ky = p.y - f.yy, kd = Math.hypot(kx, ky) || 1; p.x += kx / kd * 40; p.y += ky / kd * 40;
