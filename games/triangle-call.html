@@ -188,7 +188,11 @@ function p1(v) { v = Math.round(v * 10) / 10; return v % 1 ? v.toFixed(1) : Stri
 // 시간 점수 비율: 만점 구간 없이 0초부터 조금씩 줄어요. top초(아주 잘하는 학생)에 98%, full초 뒤로는 1초마다 drop씩, 최저 min
 function timeRate(t, top, full, drop, min) {
   var early = function (x) { return 1 - 0.02 * x / top; };
-  return t <= full ? early(t) : Math.max(min, early(full) - drop * (t - full));
+  var r = t <= full ? early(t) : Math.max(min, early(full) - drop * (t - full)), b = lvFloor();
+  return b + (1 - b) * r;   // 12/29: 중·상은 바닥 점수를 올려서, 천천히 풀어도 아래 난이도 만점보다 높게
+}
+function lvFloor() {   // 한 단계 아래 난이도 만점 ÷ 이 난이도 만점 (하는 0)
+  try { var V = window.__LV; if (!V || !V.o.levels || !V.F.level) return 0; var ks = Object.keys(V.o.levels), i = ks.indexOf(V.F.level); if (i <= 0) return 0; return Math.min(0.9, V.o.levels[ks[i - 1]].total / V.o.levels[V.F.level].total); } catch (e) { return 0; }
 }
 function r1(v) { return Math.round(v * 10) / 10; }
 function num(n) { return n < 0 ? '−' + (-n) : String(n); }   // 빼기 기호는 '−'로
@@ -275,6 +279,7 @@ function ToolFrame(o) {
 }
 function Frame(o) {
   var F = { total: 0, log: [], idx: 0, busy: true, wrong: 0, wrongTotal: 0, raf: 0, ui: null };
+  window.__LV = { o: o, F: F };
   function sc(i) { return o.scoring(i); }
   F.start = function () {
     screen.innerHTML = '';
