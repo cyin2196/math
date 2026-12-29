@@ -322,9 +322,15 @@ function layout() {
   G.ui.board.style.width = size + 'px'; G.ui.board.style.height = size + 'px';
 }
 
+// 12/28: 문제를 푸는 중에 다른 탭·앱으로 나갔다 오면 그 문제는 0점 (AI 검색 막기)
+var awayT = 0;
+function goAway() { if (!G.ui || G.ended || awayT) return; awayT = performance.now(); }
+function comeBack() { if (!awayT) return; var d = performance.now() - awayT; awayT = 0; if (d < 800 || !G.ui || G.ended) return; G.awayN = (G.awayN || 0) + 1; if (!G.busy) { G.away = 1; G.ui.gain.className = 'gain miss'; G.ui.gain.textContent = '⚠️ 화면을 나갔다 왔어요 · 이번 문제는 0점'; } }
+document.addEventListener('visibilitychange', function () { if (document.hidden) goAway(); else comeBack(); });
+window.addEventListener('blur', goAway); window.addEventListener('focus', comeBack);
 function nextQuestion() {
   var F = G.qs[G.idx], u = G.ui;
-  G.wrongThis = 0; G.busy = false; G.first = null; G.firstDot = null; G.qStart = performance.now();
+  G.wrongThis = 0; G.busy = false; G.away = 0; G.first = null; G.firstDot = null; G.qStart = performance.now();
   u.plane.clear(); u.undo.disabled = true;
   u.qn.textContent = (G.idx + 1) + ' / ' + QUESTION_COUNT;
   u.prompt.innerHTML = ''; u.prompt.appendChild(eqEl(F)); u.prompt.appendChild(el('span', 'sub', '의 그래프를 그리세요'));
@@ -359,6 +365,7 @@ function onPick(p) {
   if (onLine(F, a) && onLine(F, p)) {
     G.busy = true; u.plane.enable(false); cancelAnimationFrame(G.raf);
     var sec = (performance.now() - G.qStart) / 1000, s = Math.round(qScore(sec + G.wrongThis * WRONG_PENALTY_SEC, G.max) * Math.pow(0.7, G.wrongThis) * 10) / 10;   // 틀릴 때마다 30%씩 깎여요
+    if (G.away) s = 0;
     G.total += s; G.log.push({ f: F, sec: sec, wrong: G.wrongThis, score: s, ok: true });
     var ln = u.plane.line(a, p, 'var(--c-success)'); ln.parentNode.insertBefore(ln, ln.parentNode.firstChild);
     G.firstDot.setAttribute('fill', 'var(--c-success)'); d2.setAttribute('fill', 'var(--c-success)');
@@ -397,6 +404,7 @@ function advance() {
 }
 
 function showEnd() {
+  G.ended = true;
   window.removeEventListener('resize', layout);
   var okLogs = G.log.filter(function (l) { return l.ok; }), okN = okLogs.length;
   var avg = okN ? okLogs.reduce(function (a, l) { return a + l.sec; }, 0) / okN : 0;
@@ -404,6 +412,7 @@ function showEnd() {
   screen.innerHTML = '';
   var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
   card.appendChild(el('h1', '', '다 그렸어요!'));
+  if (G.awayN) { var aw = el('div', '', '⚠️ 게임 중 화면 이탈 ' + G.awayN + '번 (그때 풀던 문제는 0점)'); aw.style.cssText = 'color:#DC2626;font-weight:800;margin:6px 0'; card.appendChild(aw); }
   card.appendChild(el('div', 'score', Math.round(G.total) + '점'));
   card.appendChild(el('div', 'muted', '난이도 ' + LEVELS[G.level].name + ' · 만점 ' + G.max * QUESTION_COUNT + '점'));
   var stats = el('div', 'stats');
