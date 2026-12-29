@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>그래프 레이저 피하기 (정비례·반비례)</title>
+<title>그래프 피신 작전 (정비례·반비례)</title>
 <style>
   :root{--c-primary:#1E3A8A;--c-primary-tint:#EEF2FB;--c-accent:#B45309;--c-accent-strong:#92400E;--c-accent-tint:#FEF3E2;--c-bg:#F5F6F8;--c-border:#E3E6EC;--c-border-strong:#D4D9E2;--c-text:#1A1F2B;--c-text-2:#566072;--c-danger:#B42318;--c-danger-tint:#FEF3F2;--c-success:#067647;--c-success-tint:#ECFDF3;--c-grid:#D9DEE7;--c-axis:#4B5565;--c-hint:#2563EB}
   *{box-sizing:border-box}
@@ -113,7 +113,7 @@
 
 <script>/* ==================== 설정 ==================== */
 var GAME_ID = "laser-propor";
-var TITLE = "그래프 레이저 피하기 (정비례·반비례)";
+var TITLE = "그래프 피신 작전 (정비례·반비례)";
 var SCORE_TYPE = 'high';
 var RANGE = 6;
 
@@ -163,7 +163,11 @@ function p1(v) { v = Math.round(v * 10) / 10; return v % 1 ? v.toFixed(1) : Stri
 // 시간 점수 비율: 만점 구간 없이 0초부터 조금씩 줄어요. top초(아주 잘하는 학생)에 98%, full초 뒤로는 1초마다 drop씩, 최저 min
 function timeRate(t, top, full, drop, min) {
   var early = function (x) { return 1 - 0.02 * x / top; };
-  return t <= full ? early(t) : Math.max(min, early(full) - drop * (t - full));
+  var r = t <= full ? early(t) : Math.max(min, early(full) - drop * (t - full)), b = lvFloor();
+  return b + (1 - b) * r;   // 12/29: 중·상은 바닥 점수를 올려서, 천천히 풀어도 아래 난이도 만점보다 높게
+}
+function lvFloor() {   // 한 단계 아래 난이도 만점 ÷ 이 난이도 만점 (하는 0)
+  try { var V = window.__LV; if (!V || !V.o.levels || !V.F.level) return 0; var ks = Object.keys(V.o.levels), i = ks.indexOf(V.F.level); if (i <= 0) return 0; return Math.min(0.9, V.o.levels[ks[i - 1]].total / V.o.levels[V.F.level].total); } catch (e) { return 0; }
 }
 function r1(v) { return Math.round(v * 10) / 10; }
 function num(n) { return n < 0 ? '−' + (-n) : String(n); }   // 빼기 기호는 '−'로
@@ -250,6 +254,7 @@ function ToolFrame(o) {
 }
 function Frame(o) {
   var F = { total: 0, log: [], idx: 0, busy: true, wrong: 0, wrongTotal: 0, raf: 0, ui: null };
+  window.__LV = { o: o, F: F };
   function sc(i) { return o.scoring(i); }
   F.start = function () {
     screen.innerHTML = '';
@@ -645,19 +650,20 @@ var DATA = {
   }
 };
 
-/* ==================== 그래프 레이저 피하기 ====================
-   좌표평면 위를 자유롭게 움직여요. 식이 먼저 나오고, 잠시 뒤 그 식의 그래프 모양으로 레이저가 지나가요.
-   식만 보고 그래프가 어디로 지나갈지 떠올려서 피해요! (점을 하나하나 넣어 볼 필요 없어요)
+/* ==================== 그래프 피신 작전 (12/29: 피하기 → 그래프 위로 피신) ====================
+   식이 나오고 잠시 뒤 좌표평면 전체에 레이저가 쏟아져요. 안전한 곳은 그 식의 그래프 위뿐!
+   식만 보고 그래프가 어디로 지나갈지 떠올려 그 위로 달려가요. 그래프는 늘 내 자리에서 떨어진 곳에 나와요(가만히 있으면 맞아요).
    DATA = { rules, make(level) → { parts, f(x) → y 또는 null } } */
 var LR = 8, LZ = null, HEARTS = 3;
-var LL = { easy: { name: '하', total: 600, n: 10, warn: 3.0, preview: 'full', dual: 0 },
-  normal: { name: '중', total: 800, n: 12, warn: 2.6, preview: 'blink', dual: 0.15 },
-  hard: { name: '상', total: 1000, n: 14, warn: 2.2, preview: 'none', dual: 0.35 } };
+var LL = { easy: { name: '하', total: 600, n: 10, warn: 5.5, preview: 'late' },
+  normal: { name: '중', total: 800, n: 12, warn: 4.8, preview: 'none' },
+  hard: { name: '상', total: 1000, n: 14, warn: 3.8, preview: 'none' } };
+var SAFE = 0.6;   // 그래프에서 이 거리 안이면 안전
 var LEVELS = {}; Object.keys(LL).forEach(function (k) { LEVELS[k] = { name: LL[k].name, total: LL[k].total }; });
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: DATA.rules.concat(['식이 나오고 잠시 뒤, <b>그 그래프 모양으로 레이저</b>가 지나가요. 식을 보고 그래프가 지나갈 곳을 떠올려 미리 피해요!', '방향키 또는 화면을 누르고 끌어서 움직여요. 레이저에 3번 맞으면 끝!', '하: 그래프 자리를 점선으로 미리 보여 줘요 · 중: 잠깐만 보여 줘요 · 상: 안 보여 줘요 (가끔 두 개가 한꺼번에!)']),
+  rules: DATA.rules.concat(['식이 나오고 잠시 뒤 <b>좌표평면 전체에 레이저</b>가 쏟아져요. <b>안전한 곳은 그 식의 그래프 위뿐!</b> 그래프가 지나갈 곳을 떠올려 그 위로 달려가요.', '방향키 또는 화면을 누르고 끌어서 움직여요. 3번 맞으면 끝!', '하: 시간이 반쯤 지나면 그래프를 점선으로 보여 줘요 · 중: 안 보여 줘요 · 상: 안 보여 주고 시간도 짧아요']),
   count: 1,
   scoring: function () { return { max: LL[F.level].total, top: 9999, full: 9999, drop: 0, min: 1, wrong: 0 }; },
   limit: function () { return 600; },
@@ -672,7 +678,7 @@ var F = Frame({
   onResize: function () { if (LZ) size(); },
   frame: function () { if (LZ && !LZ.over) step(); },
   endTitle: '끝!',
-  head: ['레이저', '피함', '맞음'],
+  head: ['레이저', '피신 성공', '맞음'],
   row: function (l) { return [LZ.done + '개', LZ.dodged + '개', LZ.hit + '번']; }
 });
 function hud() { var h = ''; for (var i = 0; i < HEARTS; i++) h += i < LZ.hearts ? '❤️' : '🤍'; LZ.hud.innerHTML = '<span class="dheart">' + h + '</span><span class="dcnt">⚡ ' + LZ.done + ' / ' + LZ.L.n + '</span>'; }
@@ -696,15 +702,20 @@ function dist(fn, p) {   // 점에서 그래프까지 가장 가까운 거리 (�
   }
   return best;
 }
+function shown(fn) {   // 화면 안(−7.5~7.5)에 보이는 그래프 길이가 충분한지
+  var n = 0; for (var x = -7.5; x <= 7.5; x += 0.05) { var y = fn.f(x); if (y != null && isFinite(y) && Math.abs(y) <= 7.5) n++; } return n >= 50;
+}
 function newEvent() {
-  var L = LZ.L, k = Math.random() < L.dual ? 2 : 1, fns = [];
-  for (var i = 0; i < k; i++) {   // 지금 내 근처를 지나가는 그래프를 골라요 (피하려면 움직여야 해요)
-    var best = null;
-    for (var t = 0; t < 60; t++) { var fn = DATA.make(F.level); var d = dist(fn, LZ.p); if (d < 1.6 && fns.every(function (g) { return labelText(g.parts) !== labelText(fn.parts); })) { best = fn; break; } best = best || fn; }
-    fns.push(best);
+  var L = LZ.L, ok = [], any = null;
+  for (var t = 0; t < 120 && ok.length < 6; t++) {   // 내 자리에서 2.5칸 넘게 떨어진 그래프만 (가만히 있으면 맞아요)
+    var fn = DATA.make(F.level); if (!shown(fn)) continue; any = any || fn;
+    if (LZ.prev && labelText(LZ.prev.parts) === labelText(fn.parts)) continue;
+    if (dist(fn, LZ.p) >= 2.5) ok.push(fn);
   }
-  LZ.ev = { fns: fns, t: 0, warn: L.warn * (k > 1 ? 1.15 : 1), fire: 0.55, hitDone: false };
-  LZ.eqEl.innerHTML = fns.map(function (f) { return '<div>' + labelHtml(f.parts) + '</div>'; }).join('');
+  var pickFn = ok.length ? ok[Math.floor(Math.random() * ok.length)] : (any || DATA.make(F.level));
+  LZ.prev = pickFn;
+  LZ.ev = { fns: [pickFn], t: 0, warn: L.warn, fire: 0.6, hitDone: false };
+  LZ.eqEl.innerHTML = '<div>' + labelHtml(pickFn.parts) + '</div>';
   LZ.eqEl.classList.remove('pop'); void LZ.eqEl.offsetWidth; LZ.eqEl.classList.add('pop');
 }
 function step() {
@@ -718,18 +729,18 @@ function step() {
   else {
     var e = LZ.ev; e.t += dt;
     if (e.t >= e.warn && e.t < e.warn + e.fire && !e.hitDone && LZ.inv <= 0) {
-      if (e.fns.some(function (fn) { return dist(fn, p) < 0.42; })) {
+      if (!e.fns.some(function (fn) { return dist(fn, p) < SAFE; })) {
         e.hitDone = true; LZ.hearts--; LZ.hit++; LZ.inv = 1; F.wrongTotal++; hud();
-        F.say('찌릿! ' + e.fns.map(function (f) { return labelText(f.parts); }).join(', ') + ' 의 그래프에 맞았어요', true);
+        F.say('찌릿! ' + labelText(e.fns[0].parts) + ' 의 그래프 위가 아니었어요', true);
         var st = F.ui.stage; st.classList.remove('shake'); void st.offsetWidth; st.classList.add('shake');
         if (LZ.hearts <= 0) { end('게임 오버'); return; }
       }
     }
     if (e.t >= e.warn + e.fire) {
-      if (!e.hitDone) { LZ.dodged++; F.say('휙! 피했어요', false); }
+      if (!e.hitDone) { LZ.dodged++; F.say('휴~ 그래프 위로 피신 성공!', false); }
       e.fns.forEach(function (fn) { LZ.ghosts.push({ fn: fn, t: 0 }); });
       LZ.done++; hud(); LZ.ev = null; LZ.gap = 0.7; LZ.eqEl.innerHTML = '<span class="lzwait">…</span>';
-      if (LZ.done >= LZ.L.n) { end('다 피했어요!'); return; }
+      if (LZ.done >= LZ.L.n) { end('끝까지 살아남았어요!'); return; }
     }
   }
   draw();
@@ -737,7 +748,7 @@ function step() {
 function end(msg) {
   LZ.over = true; draw();
   var L = LZ.L, s = L.total * (LZ.dodged / L.n);
-  F.winWith(s, msg + ' · ' + LZ.dodged + ' / ' + L.n + '개 피함', 1800, LZ.dodged > 0);
+  F.winWith(s, msg + ' · ' + LZ.dodged + ' / ' + L.n + '번 피신 성공', 1800, LZ.dodged > 0);
 }
 function curve(ctx, fn, S, O) {
   ctx.beginPath(); var pen = false;
@@ -755,16 +766,19 @@ function draw() {
   ctx.fillStyle = '#94A3B8'; ctx.font = '700 ' + Math.round(S * 0.42) + 'px ' + LFONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (var t = -LR; t <= LR; t += 2) if (t) { ctx.fillText(String(t).replace('-', '−'), O + t * S, O + S * 0.45); ctx.fillText(String(t).replace('-', '−'), O - S * 0.45, O - t * S); }
   // 지나간 그래프 (잠깐 남아요)
-  for (var g = LZ.ghosts.length - 1; g >= 0; g--) { var gh = LZ.ghosts[g]; gh.t += 0.016; if (gh.t > 1.4) { LZ.ghosts.splice(g, 1); continue; } ctx.globalAlpha = 0.5 * (1 - gh.t / 1.4); ctx.strokeStyle = '#F87171'; ctx.lineWidth = 3; curve(ctx, gh.fn, S, O); ctx.stroke(); ctx.globalAlpha = 1; }
+  for (var g = LZ.ghosts.length - 1; g >= 0; g--) { var gh = LZ.ghosts[g]; gh.t += 0.016; if (gh.t > 1.4) { LZ.ghosts.splice(g, 1); continue; } ctx.globalAlpha = 0.6 * (1 - gh.t / 1.4); ctx.strokeStyle = '#4ADE80'; ctx.lineWidth = 3; curve(ctx, gh.fn, S, O); ctx.stroke(); ctx.globalAlpha = 1; }
   var e = LZ.ev, L = LZ.L;
   if (e) {
     if (e.t < e.warn) {
-      var show = L.preview === 'full' || (L.preview === 'blink' && e.t < 0.7);
-      if (show) { ctx.setLineDash([S * 0.25, S * 0.2]); ctx.strokeStyle = 'rgba(250,204,21,.75)'; ctx.lineWidth = 2.5; e.fns.forEach(function (fn) { curve(ctx, fn, S, O); ctx.stroke(); }); ctx.setLineDash([]); }
-      var left = 1 - e.t / e.warn; ctx.fillStyle = 'rgba(250,204,21,.9)'; ctx.fillRect(0, 0, W * left, Math.max(4, S * 0.12));
-    } else {
-      ctx.shadowColor = '#EF4444'; ctx.shadowBlur = S * 0.6; ctx.strokeStyle = '#FCA5A5'; ctx.lineWidth = S * 0.5;
-      e.fns.forEach(function (fn) { curve(ctx, fn, S, O); ctx.stroke(); }); ctx.shadowBlur = 0; ctx.strokeStyle = '#fff'; ctx.lineWidth = S * 0.14; e.fns.forEach(function (fn) { curve(ctx, fn, S, O); ctx.stroke(); });
+      var show = L.preview === 'late' && e.t > e.warn * 0.5;
+      if (show) { ctx.setLineDash([S * 0.25, S * 0.2]); ctx.strokeStyle = 'rgba(74,222,128,.8)'; ctx.lineWidth = 2.5; e.fns.forEach(function (fn) { curve(ctx, fn, S, O); ctx.stroke(); }); ctx.setLineDash([]); }
+      var left = 1 - e.t / e.warn; ctx.fillStyle = left < 0.3 ? 'rgba(239,68,68,.95)' : 'rgba(250,204,21,.9)'; ctx.fillRect(0, 0, W * left, Math.max(5, S * 0.16));
+    } else {   // 레이저: 그래프 위(초록 띠)만 빼고 전부 빨갛게
+      var a = 0.55 + 0.15 * Math.sin(e.t * 40);
+      ctx.fillStyle = 'rgba(239,68,68,' + a + ')'; ctx.fillRect(0, 0, W, W);
+      ctx.strokeStyle = '#0F172A'; ctx.lineWidth = SAFE * 2 * S; ctx.lineCap = 'round'; e.fns.forEach(function (fn) { curve(ctx, fn, S, O); ctx.stroke(); });
+      ctx.strokeStyle = 'rgba(74,222,128,.55)'; e.fns.forEach(function (fn) { curve(ctx, fn, S, O); ctx.stroke(); });
+      ctx.strokeStyle = '#4ADE80'; ctx.lineWidth = S * 0.12; e.fns.forEach(function (fn) { curve(ctx, fn, S, O); ctx.stroke(); }); ctx.lineCap = 'butt';
     }
   }
   var p = LZ.p, blink = LZ.inv > 0 && Math.floor(LZ.inv * 10) % 2 === 0;
