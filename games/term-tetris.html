@@ -368,11 +368,17 @@ function Frame(o) {
     F.ui.game.classList.toggle('portrait', w < h * 1.15);
     if (o.onResize) o.onResize(F);
   }
+  // 12/28: 문제를 푸는 중에 다른 탭·앱으로 나갔다 오면 그 문제는 0점 (AI 검색 막기)
+  F.awayN = 0; F.away = 0; var awayT = 0;
+  function goAway() { if (!F.ui || F.ended || awayT) return; awayT = performance.now(); }
+  function comeBack() { if (!awayT) return; var d = performance.now() - awayT; awayT = 0; if (d < 800 || !F.ui || F.ended) return; F.awayN++; if (!F.busy) { F.away = 1; F.say('⚠️ 화면을 나갔다 왔어요 · 이번 문제는 0점', true); } }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) goAway(); else comeBack(); });
+  window.addEventListener('blur', goAway); window.addEventListener('focus', comeBack);
   F.limit = function () { return o.limit ? o.limit(F.idx) : 60; };
   F.sec = function () { return (performance.now() - F.t0) / 1000; };
   function next() {
     var u = F.ui;
-    F.wrong = 0; F.busy = false;
+    F.wrong = 0; F.busy = false; F.away = 0;
     u.stage.innerHTML = ''; u.extra.innerHTML = ''; u.prompt.innerHTML = '';
     u.qn.textContent = (F.idx + 1) + ' / ' + o.count;
     u.gain.textContent = ''; u.gain.className = 'gain';
@@ -404,7 +410,8 @@ function Frame(o) {
     F.busy = true; cancelAnimationFrame(F.raf);
     var c = sc(F.idx), sec = F.sec();
     var s = Math.max(0, r1(c.max * timeRate(sec, c.top, c.full, c.drop, c.min) * Math.pow(0.7, F.wrong) - (c.wrong || 0) * F.wrong));   // 틀릴 때마다 이번 문제 점수 30%씩 깎여요 (빨라도 틀리면 손해)
-    F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: true });
+    if (F.away) { s = 0; text = '화면을 나갔다 와서 0점'; }
+    F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: !F.away, away: !!F.away });
     F.ui.sc.textContent = Math.round(F.total) + '점';
     F.ui.gain.className = 'gain'; F.ui.gain.textContent = (text ? text + ' · ' : '') + '+' + p1(s);
     setTimeout(advance, wait || 1300);
@@ -413,6 +420,7 @@ function Frame(o) {
     if (F.busy) return;
     F.busy = true; cancelAnimationFrame(F.raf);
     var s = Math.max(0, r1(score)), sec = F.sec();
+    if (F.away) { s = 0; text = '화면을 나갔다 와서 0점'; ok = false; }
     F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: ok == null ? s > 0 : ok });
     F.ui.sc.textContent = Math.round(F.total) + '점';
     F.ui.gain.className = 'gain'; F.ui.gain.textContent = (text ? text + ' · ' : '') + '+' + p1(s);
@@ -435,6 +443,7 @@ function Frame(o) {
     screen.innerHTML = '';
     var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.endTitle || '끝!'));
+  if (F.awayN) { var aw = el('div', '', '⚠️ 게임 중 화면 이탈 ' + F.awayN + '번 (그때 풀던 문제는 0점)'); aw.style.cssText = 'color:#DC2626;font-weight:800;margin:6px 0'; card.appendChild(aw); }
     card.appendChild(el('div', 'score', total + '점'));
     if (o.levels) card.appendChild(el('div', 'muted', '난이도 ' + o.levels[F.level].name + ' · 만점 ' + o.levels[F.level].total + '점'));
     var lvi = o.levels ? MLP.levelInfo() : null, lkeys = o.levels ? Object.keys(o.levels) : [], nxt = lkeys[lkeys.indexOf(F.level) + 1];
