@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>피하기·먹기 (일차부등식)</title>
+<title>냠냠 서바이벌 (일차부등식)</title>
 <style>
   :root{--c-primary:#1E3A8A;--c-primary-tint:#EEF2FB;--c-accent:#B45309;--c-accent-strong:#92400E;--c-accent-tint:#FEF3E2;--c-bg:#F5F6F8;--c-border:#E3E6EC;--c-border-strong:#D4D9E2;--c-text:#1A1F2B;--c-text-2:#566072;--c-danger:#B42318;--c-danger-tint:#FEF3F2;--c-success:#067647;--c-success-tint:#ECFDF3;--c-grid:#D9DEE7;--c-axis:#4B5565;--c-hint:#2563EB}
   *{box-sizing:border-box}
@@ -109,7 +109,7 @@
 
 <script>/* ==================== 설정 ==================== */
 var GAME_ID = "dodge-ineq";
-var TITLE = "피하기·먹기 (일차부등식)";
+var TITLE = "냠냠 서바이벌 (일차부등식)";
 var SCORE_TYPE = 'high';
 var RANGE = 6;
 
@@ -304,11 +304,17 @@ function Frame(o) {
     F.ui.game.classList.toggle('portrait', w < h * 1.15);
     if (o.onResize) o.onResize(F);
   }
+  // 12/28: 문제를 푸는 중에 다른 탭·앱으로 나갔다 오면 그 문제는 0점 (AI 검색 막기)
+  F.awayN = 0; F.away = 0; var awayT = 0;
+  function goAway() { if (!F.ui || F.ended || awayT) return; awayT = performance.now(); }
+  function comeBack() { if (!awayT) return; var d = performance.now() - awayT; awayT = 0; if (d < 800 || !F.ui || F.ended) return; F.awayN++; if (!F.busy) { F.away = 1; F.say('⚠️ 화면을 나갔다 왔어요 · 이번 문제는 0점', true); } }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) goAway(); else comeBack(); });
+  window.addEventListener('blur', goAway); window.addEventListener('focus', comeBack);
   F.limit = function () { return o.limit ? o.limit(F.idx) : 60; };
   F.sec = function () { return (performance.now() - F.t0) / 1000; };
   function next() {
     var u = F.ui;
-    F.wrong = 0; F.busy = false;
+    F.wrong = 0; F.busy = false; F.away = 0;
     u.stage.innerHTML = ''; u.extra.innerHTML = ''; u.prompt.innerHTML = '';
     u.qn.textContent = (F.idx + 1) + ' / ' + o.count;
     u.gain.textContent = ''; u.gain.className = 'gain';
@@ -340,7 +346,8 @@ function Frame(o) {
     F.busy = true; cancelAnimationFrame(F.raf);
     var c = sc(F.idx), sec = F.sec();
     var s = Math.max(0, r1(c.max * timeRate(sec, c.top, c.full, c.drop, c.min) * Math.pow(0.7, F.wrong) - (c.wrong || 0) * F.wrong));   // 틀릴 때마다 이번 문제 점수 30%씩 깎여요 (빨라도 틀리면 손해)
-    F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: true });
+    if (F.away) { s = 0; text = '화면을 나갔다 와서 0점'; }
+    F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: !F.away, away: !!F.away });
     F.ui.sc.textContent = Math.round(F.total) + '점';
     F.ui.gain.className = 'gain'; F.ui.gain.textContent = (text ? text + ' · ' : '') + '+' + p1(s);
     setTimeout(advance, wait || 1300);
@@ -349,6 +356,7 @@ function Frame(o) {
     if (F.busy) return;
     F.busy = true; cancelAnimationFrame(F.raf);
     var s = Math.max(0, r1(score)), sec = F.sec();
+    if (F.away) { s = 0; text = '화면을 나갔다 와서 0점'; ok = false; }
     F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: ok == null ? s > 0 : ok });
     F.ui.sc.textContent = Math.round(F.total) + '점';
     F.ui.gain.className = 'gain'; F.ui.gain.textContent = (text ? text + ' · ' : '') + '+' + p1(s);
@@ -371,6 +379,7 @@ function Frame(o) {
     screen.innerHTML = '';
     var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.endTitle || '끝!'));
+  if (F.awayN) { var aw = el('div', '', '⚠️ 게임 중 화면 이탈 ' + F.awayN + '번 (그때 풀던 문제는 0점)'); aw.style.cssText = 'color:#DC2626;font-weight:800;margin:6px 0'; card.appendChild(aw); }
     card.appendChild(el('div', 'score', total + '점'));
     if (o.levels) card.appendChild(el('div', 'muted', '난이도 ' + o.levels[F.level].name + ' · 만점 ' + o.levels[F.level].total + '점'));
     var lvi = o.levels ? MLP.levelInfo() : null, lkeys = o.levels ? Object.keys(o.levels) : [], nxt = lkeys[lkeys.indexOf(F.level) + 1];
@@ -432,7 +441,7 @@ function Tetris(F, opt) {
     if (T.y > landY(nc)) return;   // 옆 칸이 더 높으면 못 가요
     T.col = nc; place();
   }
-  function tapCol(c) { if (F.busy || !T.card) return; var d = c > T.col ? 1 : -1; while (T.col !== c) { var b = T.col; move(d); if (T.col === b) break; } }
+  function tapCol(c) { if (F.busy || !T.card) return; var d = c > T.col ? 1 : -1; if (T.col !== c) move(d); }   // 12/28: 누른 쪽으로 한 칸씩만 (한 번에 휙 가지 않게)
   T.spawn = function (item) {
     T.item = item; T.y = 0; T.fast = false; T.last = performance.now();
     var pad = el('div', 'pad');
@@ -672,9 +681,9 @@ var F = Frame({
   title: TITLE,
   levels: LEVELS,
   rules: DATA.rules.concat(['방향키(← ↑ → ↓) 또는 화면을 손가락으로 누르고 끌어서 움직여요.', '가끔 <b>🌀 회오리</b>가 와요! 퍼지기 전에 <b>초록 띠로 틈 위치를 미리 보여 줘요</b>. 조건에 맞는 것이 있는 틈으로 미리 옮겨 가서, 먹으면서 피해요.', '장애물에 <b>3번</b> 부딪히면 게임 오버! 빨리 다 먹을수록 점수가 높아요.']),
-  count: 3,
-  prepare: function () { var L = DATA.levels[F.level]; DS = { hearts: HEARTS, over: false, conds: shuffle(L.conds.slice()).slice(0, 3) }; },
-  scoring: function () { var L = DATA.levels[F.level]; return { max: L.total / 3, top: 1, full: 1, drop: 0, min: 1, wrong: 0 }; },
+  count: 2,
+  prepare: function () { var L = DATA.levels[F.level]; DS = { hearts: HEARTS, over: false, conds: shuffle(L.conds.slice()).slice(0, 2) }; },   // 12/28: 2판
+  scoring: function () { var L = DATA.levels[F.level]; return { max: L.total / 2, top: 1, full: 1, drop: 0, min: 1, wrong: 0 }; },
   limit: function () { return DATA.levels[F.level].time + 30; },   // 시간 끝은 게임이 직접 처리해요
   round: function (i, F) {
     if (DS.over) { F.finish(); return; }
@@ -827,7 +836,7 @@ function drawWave(ctx) {   // 틈이 열린 방향을 옅은 띠로 (뿌리기 �
 }
 function finishRound(all, msg) {
   DG.done = true; draw();
-  var max = DATA.levels[F.level].total / 3;
+  var max = DATA.levels[F.level].total / 2;
   var left = Math.max(0, DG.time - DG.t), s = max * Math.min(1, DG.eaten / DG.goal) * (all ? 0.7 + 0.3 * left / DG.time : 0.7);
   F.winWith(s, (msg ? msg + ' · ' : all ? '다 먹었어요! · ' : '') + DG.eaten + '개 먹음', 1800, DG.eaten > 0);
 }

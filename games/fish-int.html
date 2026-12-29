@@ -307,11 +307,17 @@ function Frame(o) {
     F.ui.game.classList.toggle('portrait', w < h * 1.15);
     if (o.onResize) o.onResize(F);
   }
+  // 12/28: 문제를 푸는 중에 다른 탭·앱으로 나갔다 오면 그 문제는 0점 (AI 검색 막기)
+  F.awayN = 0; F.away = 0; var awayT = 0;
+  function goAway() { if (!F.ui || F.ended || awayT) return; awayT = performance.now(); }
+  function comeBack() { if (!awayT) return; var d = performance.now() - awayT; awayT = 0; if (d < 800 || !F.ui || F.ended) return; F.awayN++; if (!F.busy) { F.away = 1; F.say('⚠️ 화면을 나갔다 왔어요 · 이번 문제는 0점', true); } }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) goAway(); else comeBack(); });
+  window.addEventListener('blur', goAway); window.addEventListener('focus', comeBack);
   F.limit = function () { return o.limit ? o.limit(F.idx) : 60; };
   F.sec = function () { return (performance.now() - F.t0) / 1000; };
   function next() {
     var u = F.ui;
-    F.wrong = 0; F.busy = false;
+    F.wrong = 0; F.busy = false; F.away = 0;
     u.stage.innerHTML = ''; u.extra.innerHTML = ''; u.prompt.innerHTML = '';
     u.qn.textContent = (F.idx + 1) + ' / ' + o.count;
     u.gain.textContent = ''; u.gain.className = 'gain';
@@ -343,7 +349,8 @@ function Frame(o) {
     F.busy = true; cancelAnimationFrame(F.raf);
     var c = sc(F.idx), sec = F.sec();
     var s = Math.max(0, r1(c.max * timeRate(sec, c.top, c.full, c.drop, c.min) * Math.pow(0.7, F.wrong) - (c.wrong || 0) * F.wrong));   // 틀릴 때마다 이번 문제 점수 30%씩 깎여요 (빨라도 틀리면 손해)
-    F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: true });
+    if (F.away) { s = 0; text = '화면을 나갔다 와서 0점'; }
+    F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: !F.away, away: !!F.away });
     F.ui.sc.textContent = Math.round(F.total) + '점';
     F.ui.gain.className = 'gain'; F.ui.gain.textContent = (text ? text + ' · ' : '') + '+' + p1(s);
     setTimeout(advance, wait || 1300);
@@ -352,6 +359,7 @@ function Frame(o) {
     if (F.busy) return;
     F.busy = true; cancelAnimationFrame(F.raf);
     var s = Math.max(0, r1(score)), sec = F.sec();
+    if (F.away) { s = 0; text = '화면을 나갔다 와서 0점'; ok = false; }
     F.total += s; F.log.push({ i: F.idx, info: F.info, sec: sec, wrong: F.wrong, score: s, ok: ok == null ? s > 0 : ok });
     F.ui.sc.textContent = Math.round(F.total) + '점';
     F.ui.gain.className = 'gain'; F.ui.gain.textContent = (text ? text + ' · ' : '') + '+' + p1(s);
@@ -374,6 +382,7 @@ function Frame(o) {
     screen.innerHTML = '';
     var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.endTitle || '끝!'));
+  if (F.awayN) { var aw = el('div', '', '⚠️ 게임 중 화면 이탈 ' + F.awayN + '번 (그때 풀던 문제는 0점)'); aw.style.cssText = 'color:#DC2626;font-weight:800;margin:6px 0'; card.appendChild(aw); }
     card.appendChild(el('div', 'score', total + '점'));
     if (o.levels) card.appendChild(el('div', 'muted', '난이도 ' + o.levels[F.level].name + ' · 만점 ' + o.levels[F.level].total + '점'));
     var lvi = o.levels ? MLP.levelInfo() : null, lkeys = o.levels ? Object.keys(o.levels) : [], nxt = lkeys[lkeys.indexOf(F.level) + 1];
@@ -435,7 +444,7 @@ function Tetris(F, opt) {
     if (T.y > landY(nc)) return;   // 옆 칸이 더 높으면 못 가요
     T.col = nc; place();
   }
-  function tapCol(c) { if (F.busy || !T.card) return; var d = c > T.col ? 1 : -1; while (T.col !== c) { var b = T.col; move(d); if (T.col === b) break; } }
+  function tapCol(c) { if (F.busy || !T.card) return; var d = c > T.col ? 1 : -1; if (T.col !== c) move(d); }   // 12/28: 누른 쪽으로 한 칸씩만 (한 번에 휙 가지 않게)
   T.spawn = function (item) {
     T.item = item; T.y = 0; T.fast = false; T.last = performance.now();
     var pad = el('div', 'pad');
@@ -671,7 +680,7 @@ Object.keys(DATA.levels).forEach(function (k) { LEVELS[k] = { name: DATA.levels[
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: DATA.rules.concat(['위에 나온 <b>조건에 맞는 물고기</b>만 먹을 수 있어요. 한 마리 먹을 때마다 내 수가 1 커지고, <b>3마리마다 조건이 바뀌어요</b>.', '<b>몸집은 상관없어요!</b> 조건에 안 맞는 물고기에 부딪히면 ❤️가 줄어요 (3번이면 끝).', '방향키 또는 화면을 누르고 끌어서 헤엄쳐요. 9마리를 빨리 먹을수록 점수가 높아요.']),
+  rules: DATA.rules.concat(['위에 나온 <b>조건에 맞는 물고기</b>만 먹을 수 있어요. 한 마리 먹을 때마다 내 수가 1 커지고, <b>3마리마다 조건이 바뀌어요</b>.', '먹을수록 내 물고기가 <b>커져요</b>! 조건에 맞아도 <b>나보다 큰 물고기</b>는 아직 못 먹어요(튕겨요). 조건에 안 맞는 물고기에 부딪히면 ❤️가 줄어요 (3번이면 끝).', '방향키 또는 화면을 누르고 끌어서 헤엄쳐요. 9마리를 빨리 먹을수록 점수가 높아요.']),
   count: 3,
   prepare: function () { FS = { hearts: HEARTS, over: false }; },
   scoring: function () { return { max: DATA.levels[F.level].total / 3, top: 1, full: 1, drop: 0, min: 1, wrong: 0 }; },
@@ -728,15 +737,17 @@ document.addEventListener('keyup', function (e) { if (!FG) return; var k = KMAP[
 window.addEventListener('blur', function () { if (FG) FG.keys = {}; });
 var HUES = ['#F97316', '#EC4899', '#8B5CF6', '#06B6D4', '#22C55E', '#EAB308', '#EF4444', '#3B82F6'];
 function spawn(anywhere) {
-  var want = Math.random() < (FG.L.goodRate || 0.5), parts = DATA.gen(FG.S, FG.ctx2, F.level, FG.conds[FG.ci], want), dir = Math.random() < 0.5 ? 1 : -1, r = 18 + Math.random() * 20;
-  var fs = FG.L.font || 22, lw = labelW(FG.ctx, parts, fs);
-  r = Math.max(r, lw / 2 + 16, 26);
-  FG.fish.push({ x: anywhere ? rint(80, DW - 80) : (dir > 0 ? -r * 2 : DW + r * 2), y: rint(50, DH - 50), dir: dir, r: r, sp: FG.L.speed * (0.7 + Math.random() * 0.6), ph: Math.random() * 6, parts: parts, v: parts.v, c: pick(HUES), fs: fs });
+  var want = Math.random() < (FG.L.goodRate || 0.5), parts = DATA.gen(FG.S, FG.ctx2, F.level, FG.conds[FG.ci], want), dir = Math.random() < 0.5 ? 1 : -1;
+  var R0 = myRT(), k = want ? (Math.random() < 0.7 ? 0.55 + Math.random() * 0.4 : 1.15 + Math.random() * 0.45) : 0.6 + Math.random() * 0.9;   // 12/28: 몸집 — 나보다 큰 물고기는 아직 못 먹어요
+  var r = Math.max(16, Math.min(95, R0 * k)), fs = FG.L.font || 22;
+  FG.fish.push({ x: anywhere ? rint(80, DW - 80) : (dir > 0 ? -r * 2 : DW + r * 2), y: rint(50, DH - 50), dir: dir, r: r, sp: FG.L.speed * (0.7 + Math.random() * 0.6) * (r > 60 ? 0.75 : 1), ph: Math.random() * 6, parts: parts, v: parts.v, c: pick(HUES), fs: fs });
   if (anywhere) { var f = FG.fish[FG.fish.length - 1]; if (Math.hypot(f.x - DW / 2, f.y - DH / 2) < 140) f.x = f.x < DW / 2 ? 80 : DW - 80; }
 }
-function myR() { return Math.min(48, 30 + FG.eaten * 2); }
+function myRT() { return Math.min(84, 26 + FG.eaten * 6.5); }   // 12/28: 먹을수록 쑥쑥 커져요
+function myR() { return FG.rCur || 26; }
 function step() {
   var now = performance.now(), dt = Math.min(0.05, (now - FG.last) / 1000); FG.last = now; FG.t += dt;
+  FG.rCur = (FG.rCur || 26) + (myRT() - (FG.rCur || 26)) * Math.min(1, dt * 4);
   var p = FG.p, spd = 320, R = myR();
   var ax = (FG.keys.r ? 1 : 0) - (FG.keys.l ? 1 : 0), ay = (FG.keys.d ? 1 : 0) - (FG.keys.u ? 1 : 0), mvx = 0;
   if (ax || ay) { var m = Math.hypot(ax, ay); p.x += ax / m * spd * dt; p.y += ay / m * spd * dt; mvx = ax; }
@@ -750,10 +761,12 @@ function step() {
     if (f.x < -f.r * 3 || f.x > DW + f.r * 3) { FG.fish.splice(i, 1); continue; }
     var d = Math.hypot(p.x - f.x, p.y - f.yy);
     if (d < R + f.r * 0.75) {
-      var cond = FG.conds[FG.ci];
-      if (cond.test(f.parts, FG.S, FG.ctx2)) {
+      var cond = FG.conds[FG.ci], match = cond.test(f.parts, FG.S, FG.ctx2);
+      if (match && f.r > R * 1.03) {   // 조건은 맞지만 나보다 커요 → 튕겨요 (감점 없음)
+        if (FG.inv <= 0) { FG.inv = 0.6; var bx = p.x - f.x, by = p.y - f.yy, bd = Math.hypot(bx, by) || 1; p.x += bx / bd * 36; p.y += by / bd * 36; F.say('조건은 맞지만 아직 나보다 커요! 더 커지면 먹을 수 있어요', false); }
+      } else if (match) {
         FG.fish.splice(i, 1); FG.eaten++; F.info.eaten = FG.eaten; var old = FG.S; FG.S = old + 1;
-        FG.fx.push({ x: f.x, y: f.yy, t: 0, txt: '+1', c: '#16A34A' });
+        FG.fx.push({ x: f.x, y: f.yy, t: 0, txt: '+1', c: '#16A34A' }); for (var q = 0; q < 10; q++) FG.fx.push({ x: f.x, y: f.yy, t: 0, dot: 1, vx: (Math.random() - 0.5) * 220, vy: (Math.random() - 0.5) * 220, c: f.c });
         F.say('냠! ' + labelText(f.parts) + (cond.why ? ' (' + cond.why(f.parts, old, FG.ctx2) + ')' : ''), false);
         if (FG.eaten >= 9) { hud(); finishRound(true); return; }
         if (FG.eaten % 3 === 0) { FG.ci++; FG.fish = FG.fish.filter(function (q) { return Math.abs(q.x - DW / 2) > DW / 2 - 40; }); F.say('🔔 조건이 바뀌었어요!', false); FG.fx.push({ x: DW / 2, y: DH / 2, t: 0, txt: '🔔 조건 바뀜', c: '#7C3AED' }); hud(); break; }   // 12/28: 물고기 목록을 새로 만들었으니 이번 반복은 여기서 멈춰요
@@ -789,7 +802,9 @@ function drawFish(ctx, x, y, r, face, col, parts, fs, me) {
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(face * r * 0.78, -r * 0.3, r * 0.16 + 2, 0, 7); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#0F172A'; ctx.beginPath(); ctx.arc(face * r * 0.82, -r * 0.3, r * 0.08 + 1.5, 0, 7); ctx.fill();
   if (me) { ctx.strokeStyle = '#FDE047'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(0, 0, r * 1.05 + 4, r * 0.78 + 4, 0, 0, 7); ctx.stroke(); }
-  drawLabel(ctx, parts, -face * r * 0.14, r * 0.05, fs, '#0F172A');
+  var lw = labelW(ctx, parts, fs);
+  if (lw < r * 1.5 || me) drawLabel(ctx, parts, -face * r * 0.14, r * 0.05, me ? Math.min(fs, r * 1.4 / Math.max(1, lw / fs)) : fs, '#0F172A');
+  else { var th = labelH(parts, fs) + 8, ty = -r * 0.78 - th / 2 - 6; ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.strokeStyle = 'rgba(15,23,42,.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(-lw / 2 - 8, ty - th / 2, lw + 16, th, 8); ctx.fill(); ctx.stroke(); drawLabel(ctx, parts, 0, ty, fs, '#0F172A'); }
   ctx.restore();
 }
 function draw() {
@@ -801,9 +816,10 @@ function draw() {
   var left = Math.max(0, 1 - FG.t / FG.time); ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.fillRect(0, 0, DW, 6); ctx.fillStyle = left < 0.25 ? '#F59E0B' : '#fff'; ctx.fillRect(0, 0, DW * left, 6);
   FG.fish.forEach(function (f) { drawFish(ctx, f.x, f.yy, f.r, f.dir, f.c, f.parts, f.fs, false); });
   var p = FG.p, blink = FG.inv > 0 && Math.floor(FG.inv * 10) % 2 === 0;
-  if (!blink) drawFish(ctx, p.x, p.y, myR(), p.face, '#FACC15', DATA.fmt(FG.S), Math.min(30, 20 + FG.eaten), true);
+  if (!blink) drawFish(ctx, p.x, p.y, myR(), p.face, '#FACC15', DATA.fmt(FG.S), Math.min(34, 18 + FG.eaten * 2), true);
   for (var i = FG.fx.length - 1; i >= 0; i--) {
     var f2 = FG.fx[i]; f2.t += 0.016; if (f2.t > 0.9) { FG.fx.splice(i, 1); continue; }
+    if (f2.dot) { ctx.globalAlpha = 1 - f2.t / 0.9; ctx.fillStyle = f2.c; ctx.beginPath(); ctx.arc(f2.x + f2.vx * f2.t, f2.y + f2.vy * f2.t, 5 * (1 - f2.t), 0, 7); ctx.fill(); ctx.globalAlpha = 1; continue; }
     ctx.globalAlpha = 1 - f2.t / 0.9; ctx.fillStyle = f2.c; ctx.font = '900 32px ' + LFONT; ctx.textAlign = 'center'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 5;
     ctx.strokeText(f2.txt, f2.x, f2.y - f2.t * 60); ctx.fillText(f2.txt, f2.x, f2.y - f2.t * 60); ctx.globalAlpha = 1;
   }
