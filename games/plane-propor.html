@@ -119,6 +119,20 @@
   .mzfn .fr{font-style:normal}
   #game.fx .gain{font-size:16px;min-height:3em}
   #game.fx .panel{width:300px}
+  .gwfns{display:flex;flex-direction:column;gap:5px;margin-top:6px;width:100%}
+  .gwfn{display:flex;align-items:center;gap:8px;font-size:clamp(19px,4vh,24px);font-weight:900;color:#94A3B8;background:#F8FAFC;border:2px solid transparent;border-radius:10px;padding:3px 10px;font-family:'Times New Roman',serif;font-style:italic;white-space:nowrap}
+  .gwfn .fr{font-style:normal}
+  .gwn{font-family:inherit;font-style:normal;font-size:.8em}
+  .gwfn.now{color:#5B21B6;background:#F5F3FF;border-color:#8B5CF6}
+  .gwfn.next{color:#475569}
+  .gwfn.done{color:#16A34A;text-decoration:line-through;opacity:.7}
+  .gwopt{cursor:pointer}
+  .gwdot{fill:#93C5FD;stroke:#fff;stroke-width:.04}
+  .gwopt:hover .gwdot{fill:#3B82F6}
+  .gwmark{fill:#22C55E;stroke:#fff;stroke-width:.06}
+  .gwx{stroke:#EF4444;stroke-width:.12;stroke-linecap:round}
+  #game.fx .gain{font-size:16px;min-height:3em}
+  #game.fx .panel{width:300px}
 
   @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -655,178 +669,138 @@ function linTxt(k, c, sx) {
   return s || '0';
 }
 
-/* 좌표 미로: 정비례·반비례 */
-function prop(a) { return { parts: ['y = ' + (a === 1 ? '' : a === -1 ? '−' : num(a)) + 'x'], f: function (x) { return a * x; }, kind: 'p', a: a }; }
-function inv(a) { return { parts: ['y = ', a < 0 ? '−' : '', FR(Math.abs(a), 'x')], f: function (x) { return x === 0 || a % x ? null : a / x; }, kind: 'i', a: a }; }
-var DATA = {
-  rules: ['<b>정비례 y = ax</b>, <b>반비례 y = a/x</b> 의 그래프가 지나는 점만 밟을 수 있어요.', '반비례는 x × y = a 인지 확인하면 빨라요!'],
-  levels: {
-    easy: { name: '하', total: 600, w: 5, h: 5, minLen: 6, top: 15, full: 30, limit: 150 },
-    normal: { name: '중', total: 800, w: 6, h: 5, minLen: 8, dead: [1, 1, 2], top: 20, full: 40, limit: 180 },
-    hard: { name: '상', total: 1000, w: 7, h: 6, minLen: 9, dead: [3, 1, 3], top: 30, full: 55, limit: 210 }
-  },
-  fns: function (lv) {
-    if (lv === 'easy') return [prop(pick([2, 3])), inv(pick([6, 12]))];
-    if (lv === 'normal') return shuffle([prop(pick([2, 3, -2])), prop(pick([-1, 4, -3])), inv(pick([12, -6, 8, 18]))]).sort(function (a, b) { return a.kind < b.kind ? 1 : -1; });
-    return [prop(pick([-2, 3, -3])), inv(pick([12, 18, 24])), inv(pick([-12, -8, -20]))];
-  },
-  on: function (fn) {
-    if (fn.kind === 'p') { for (var i = 0; i < 50; i++) { var x = rint(-6, 6); if (x && Math.abs(fn.a * x) <= 15) return { x: x, y: fn.a * x }; } return { x: 1, y: fn.a }; }
-    var ds = []; for (var d = 1; d <= Math.abs(fn.a); d++) if (fn.a % d === 0) { ds.push(d); ds.push(-d); }
-    var x2 = pick(ds); return { x: x2, y: fn.a / x2 };
+/* ==================== 좌표평면 탐험 (정비례·반비례) — 12/30 새로 ====================
+   그래프 4개가 이동 순서대로 나와요: ① x = a → ② y = b → ③ y = cx → ④ y = d/x
+   지금 그래프 위의 점만 밟을 수 있고, 바로 옆 점(대각선 포함)으로만 한 칸씩 움직여요.
+   두 그래프가 만나는 점에 닿으면 다음 그래프로 갈아타요. ④ y = d/x 위의 점에 닿으면 도착! */
+var GL = { easy: { name: '하', total: 600, R: 6, coord: true, tick: 1, top: 20, full: 40 },
+  normal: { name: '중', total: 800, R: 8, coord: false, tick: 1, top: 25, full: 50 },
+  hard: { name: '상', total: 1000, R: 8, coord: false, tick: 2, top: 30, full: 60 } };
+var GW = null, ROUNDS = 3;
+var LEVELS = {}; Object.keys(GL).forEach(function (k) { LEVELS[k] = { name: GL[k].name, total: GL[k].total }; });
+function sgn(n) { return n < 0 ? '−' + (-n) : String(n); }
+function makeWalk(L) {
+  var R = L.R, lim = R - 1;
+  for (var t = 0; t < 500; t++) {
+    var a = rint(-lim, lim), b = rint(-lim, lim), c = Math.random() < 0.5 ? 1 : -1, k = rint(1, lim >= 6 ? 3 : 2), s = rint(-lim, lim);
+    if (!a || !b) continue;
+    var xb = c * b;                       // y = b 와 y = cx 가 만나는 점의 x좌표
+    if (Math.abs(xb) > lim || Math.abs(xb - a) < 2 || Math.abs(s - b) < 3) continue;
+    if (Math.abs(xb - k) < 2 && Math.abs(xb + k) < 2) continue;
+    if (Math.min(Math.abs(xb - k), Math.abs(xb + k)) < 2) continue;
+    if (Math.abs(b) === k) continue;   // y = b 와 y = cx 의 만나는 점이 바로 ④ 위의 점이면 안 돼요
+    var d = c * k * k;
+    var fns = [
+      { parts: ['x = ', a < 0 ? '−' + (-a) : String(a)], on: function (x, y) { return x === a; } },
+      { parts: ['y = ', b < 0 ? '−' + (-b) : String(b)], on: function (x, y) { return y === b; } },
+      { parts: ['y = ', c === 1 ? 'x' : '−x'], on: function (x, y) { return y === c * x; } },
+      { parts: ['y = ', d < 0 ? '−' : '', FR(Math.abs(d), 'x')], on: function (x, y) { return x !== 0 && y * x === d; } }
+    ];
+    // 시작점이 다른 그래프 위에 있지 않게
+    if (fns[2].on(a, s) || fns[3].on(a, s)) continue;
+    return { fns: fns, start: { x: a, y: s }, R: R, a: a, b: b, c: c, d: d };
   }
-};
-
-/* ==================== 좌표평면 탐험 틀 ====================
-   진짜 좌표평면 위에서 움직여요. 지금 점에서 갈 수 있는 점 3개가 보이고, 그중 주어진 그래프 위의 점으로만 갈 수 있어요.
-   DATA.fns(level), DATA.on(fn) 은 좌표 미로와 같아요. PL[level] = { len, dead, labels, R } */
-var PL = { easy: { name: '하', total: 600, len: 5, dead: 0, labels: true, top: 15, full: 35 },
-  normal: { name: '중', total: 800, len: 6, dead: 1, labels: false, top: 25, full: 50 },
-  hard: { name: '상', total: 1000, len: 7, dead: 2, labels: false, top: 35, full: 70 } };
-var RR = DATA.planeR || 8;
-var PZ = null;
-var LEVELS = {}; Object.keys(PL).forEach(function (k) { LEVELS[k] = { name: PL[k].name, total: PL[k].total }; });
+}
 var F = Frame({
   title: TITLE,
   levels: LEVELS,
-  rules: DATA.rules.concat(['좌표평면 위 😀에서 출발해 🚩까지 가요. 갈 수 있는 점 3개가 파란 동그라미로 보여요.', '<b>그래프 위에 있는 점</b>만 밟을 수 있어요. 눈금을 읽어 좌표를 알아내고 식에 넣어 확인해요. (하: 좌표가 적혀 있어요)', '점을 누르거나 숫자 키 1·2·3, 되돌아가기는 0 또는 ⌫. 막다른 길이면 되돌아가요.']),
-  count: 3,
-  scoring: function () { var L = PL[F.level]; return { max: L.total / 3, top: L.top, full: L.full, drop: 0.01, min: 0.35, wrong: 0 }; },
-  limit: function () { return 180; },
+  rules: ['그래프 4개가 <b>가는 순서대로</b> 나와요: ① <i>x</i> = <i>a</i> → ② <i>y</i> = <i>b</i> → ③ <i>y</i> = <i>cx</i> → ④ <i>y</i> = <i>d</i>/<i>x</i>',
+    '<b>지금 그래프 위의 점</b>만 밟을 수 있어요. 바로 옆 점(대각선도 OK)으로 <b>한 칸씩</b> 움직여요. 그래프 밖으로 가려고 하면 막혀요(감점).',
+    '두 그래프가 <b>만나는 점</b>에 닿으면 다음 그래프로 갈아타요. 마지막 ④ 그래프 위의 점에 닿으면 도착!',
+    '방향키(두 개를 같이 누르면 대각선) 또는 Q W E / A D / Z X C 키, 화면에서는 😀 둘레의 작은 점을 눌러요.',
+    '하: 내 좌표를 보여 줘요 · 중: 좌표를 직접 읽어요 · 상: 눈금 숫자가 2칸마다만 있어요'],
+  count: ROUNDS,
+  scoring: function () { var L = GL[F.level]; return { max: L.total / ROUNDS, top: L.top, full: L.full, drop: 0.01, min: 0.35, wrong: 0 }; },
+  limit: function () { return 240; },
   round: function (i, F) {
-    var m = makePlane(PL[F.level]); PZ = m; m.trail = [m.path[0]]; m.tried = {}; m.wrong = 0;
-    F.info = { wrong: 0, fns: m.fns };
-    var pr = F.ui.prompt; pr.innerHTML = '';
-    pr.appendChild(el('span', 'sub', '이 그래프 위의 점으로만 갈 수 있어요'));
-    var lst = el('div', 'mzfns'); m.fns.forEach(function (fn) { var c = el('div', 'mzfn'); c.innerHTML = labelHtml(fn.parts); lst.appendChild(c); }); pr.appendChild(lst);
-    m.svg = sv('svg', { viewBox: (-RR - 1.2) + ' ' + (-RR - 1.2) + ' ' + (2 * RR + 2.4) + ' ' + (2 * RR + 2.4), class: 'plsvg' }); F.ui.stage.appendChild(m.svg);
-    grid(m.svg); m.layer = sv('g', {}, m.svg);
-    draw(); size();
+    var L = GL[F.level], m = makeWalk(L); GW = m; m.L = L; m.p = { x: m.start.x, y: m.start.y }; m.stage = 0; m.trail = [{ x: m.p.x, y: m.p.y }]; m.wrong = 0; m.done = false; m.flash = null;
+    F.info = { fns: m.fns.map(function (f) { return labelText(f.parts); }).join(' → '), wrong: 0 };
+    var pr = F.ui.prompt; pr.innerHTML = ''; pr.appendChild(el('span', 'sub', '이 순서대로 그래프를 따라가요'));
+    m.list = el('div', 'gwfns'); pr.appendChild(m.list);
+    m.fns.forEach(function (fn, j) { var c = el('div', 'gwfn'); c.innerHTML = '<b class="gwn">' + '①②③④'[j] + '</b>' + labelHtml(fn.parts); m.list.appendChild(c); });
+    var R = m.R, P = 1.3;
+    m.svg = sv('svg', { viewBox: (-R - P) + ' ' + (-R - P) + ' ' + (2 * R + 2 * P) + ' ' + (2 * R + 2 * P), class: 'plsvg' }); F.ui.stage.appendChild(m.svg);
+    gridW(m.svg, R, L.tick); m.layer = sv('g', {}, m.svg);
+    drawW(); sizeW();
   },
-  onResize: function () { if (PZ) size(); },
+  onResize: function () { if (GW) sizeW(); },
   endTitle: '탐험 끝!',
   head: ['그래프', '막힘'],
-  row: function (l) { return [l.info.fns.map(function (f) { return labelText(f.parts); }).join(', '), l.info.wrong + '번']; }
+  row: function (l) { return [l.info.fns, l.info.wrong + '번']; }
 });
-function K(p) { return p.x + ',' + p.y; }
-function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
-function angOk(c, a, b) {   // c에서 a, b 쪽으로 가는 길이 30° 이상 벌어져 있는지
-  var t = Math.abs(Math.atan2(a.y - c.y, a.x - c.x) - Math.atan2(b.y - c.y, b.x - c.x)); if (t > Math.PI) t = 2 * Math.PI - t; return t >= Math.PI / 6;
-}
-function onAny(fns, p) { return fns.some(function (fn) { var y = fn.f(p.x); return y != null && Math.abs(y - p.y) < 1e-9; }); }
-function makePlane(L) {
-  for (var tries = 0; tries < 300; tries++) {
-    var fns = DATA.fns(F.level), valid = [], vset = {};
-    for (var x = -RR; x <= RR; x++) fns.forEach(function (fn) { var y = fn.f(x); if (y != null && y % 1 === 0 && Math.abs(y) <= RR && !vset[x + ',' + y]) { vset[x + ',' + y] = 1; valid.push({ x: x, y: y }); } });
-    if (valid.length < L.len + 2) continue;
-    var near = function (a, b) { var d = dist(a, b); return d >= 1 && d <= 3.2; };
-    // 길 찾기 (서로 3.2 안쪽인 그래프 위의 점들을 이어서)
-    var path = null;
-    for (var t = 0; t < 40 && !path; t++) {
-      var p = [pick(valid)], used = {}; used[K(p[0])] = 1;
-      while (p.length < L.len) {
-        var last = p[p.length - 1], pv = p[p.length - 2], cand = valid.filter(function (v) { return !used[K(v)] && near(last, v) && (!pv || angOk(last, pv, v)) && p.every(function (q, qi) { return qi === p.length - 1 || dist(q, v) >= 1.4; }); });
-        if (!cand.length) break; var nx = pick(cand); used[K(nx)] = 1; p.push(nx);
-      }
-      if (p.length === L.len && dist(p[0], p[p.length - 1]) >= 5) path = p;
-    }
-    if (!path) continue;
-    var taken = {}; path.forEach(function (q) { taken[K(q)] = 1; });
-    var decoys = function (c, others, n) {   // c 둘레의 그래프 위에 없는 점 n개
-      var out = [];
-      for (var k = 0; k < 400 && out.length < n; k++) {
-        var d = { x: c.x + rint(-3, 3), y: c.y + rint(-3, 3) };
-        if (Math.abs(d.x) > RR || Math.abs(d.y) > RR || taken[K(d)] || vset[K(d)] || !near(c, d)) continue;
-        if (others.concat(out).some(function (o) { return dist(o, d) < 1.4 || !angOk(c, o, d); })) continue;
-        out.push(d); taken[K(d)] = 1;
-      }
-      return out;
-    };
-    var opts = {}, ok = true;
-    for (var i = 0; i < path.length - 1; i++) {
-      var others = [path[i + 1]].concat(i > 0 ? [path[i - 1]] : []), ds = decoys(path[i], others, 2);
-      if (ds.length < 2) { ok = false; break; }
-      opts[K(path[i])] = shuffle([path[i + 1]].concat(ds));
-    }
-    if (!ok) continue;
-    // 막다른 길: 길 중간의 가짜 하나를 그래프 위의 점으로 바꾸고, 그 점에서는 갈 곳이 모두 막혀 있게
-    var deadN = 0;
-    for (var j = 1; j < path.length - 1 && deadN < L.dead; j++) {
-      if (Math.random() < 0.35 && j < path.length - 2) continue;
-      var c = path[j], o = opts[K(c)];
-      var di0 = o.findIndex(function (q) { return !vset[K(q)]; }), keep = o.filter(function (q, qi) { return qi !== di0; }).concat([path[j - 1]]);
-      var br = shuffle(valid.filter(function (v) { return !taken[K(v)] && near(c, v) && keep.every(function (q) { return dist(q, v) >= 1.4 && angOk(c, q, v); }); }))[0];
-      if (!br) continue;
-      delete taken[K(o[di0])]; o[di0] = br; taken[K(br)] = 1;
-      var bd = decoys(br, [c], 3); if (bd.length < 3) { continue; }
-      opts[K(br)] = bd; deadN++;
-    }
-    if (deadN < L.dead) continue;
-    return { fns: fns, path: path, opts: opts, goal: path[path.length - 1], cur: path[0] };
+function sizeW() { var st = F.ui.stage, s = Math.min(st.clientWidth, st.clientHeight) - 4; GW.svg.style.width = s + 'px'; GW.svg.style.height = s + 'px'; }
+function gridW(svg, R, tick) {
+  for (var k = -R; k <= R; k++) {
+    sv('line', { x1: k, y1: -R - 0.4, x2: k, y2: R + 0.4, class: 'plg' }, svg);   // 굵은 선은 그래프 힌트처럼 보여서 안 써요
+    sv('line', { x1: -R - 0.4, y1: k, x2: R + 0.4, y2: k, class: 'plg' }, svg);
   }
-  throw new Error('plane');
-}
-function grid(svg) {
-  var g = sv('g', {}, svg);
-  for (var k = -RR; k <= RR; k++) {
-    sv('line', { x1: k, y1: -RR, x2: k, y2: RR, class: 'plg' + (k % 5 === 0 ? ' b' : '') }, g);
-    sv('line', { x1: -RR, y1: k, x2: RR, y2: k, class: 'plg' + (k % 5 === 0 ? ' b' : '') }, g);
+  sv('line', { x1: -R - 0.9, y1: 0, x2: R + 0.9, y2: 0, class: 'plax' }, svg); sv('line', { x1: 0, y1: -R - 0.9, x2: 0, y2: R + 0.9, class: 'plax' }, svg);
+  for (var t = -R; t <= R; t++) if (t && t % tick === 0) {
+    var s = String(t).replace('-', '−');
+    var a = sv('text', { x: t, y: 0.55, 'text-anchor': 'middle', class: 'pltk' }, svg); a.textContent = s;
+    var b = sv('text', { x: -0.3, y: -t + 0.13, 'text-anchor': 'end', class: 'pltk' }, svg); b.textContent = s;
   }
-  sv('line', { x1: -RR - 0.6, y1: 0, x2: RR + 0.6, y2: 0, class: 'plax' }, g); sv('line', { x1: 0, y1: -RR - 0.6, x2: 0, y2: RR + 0.6, class: 'plax' }, g);
-  for (var t = -RR; t <= RR; t++) {
-    if (!t) continue;
-    var a = sv('text', { x: t, y: 0.62, 'text-anchor': 'middle', class: 'pltk' }, g); a.textContent = num(t);
-    var b = sv('text', { x: -0.22, y: -t + 0.17, 'text-anchor': 'end', class: 'pltk' }, g); b.textContent = num(t);
-  }
-  var o = sv('text', { x: -0.22, y: 0.62, 'text-anchor': 'end', class: 'pltk' }, g); o.textContent = '0';
-  var xx = sv('text', { x: RR + 0.9, y: 0.2, class: 'plxy' }, g); xx.textContent = 'x';
-  var yy = sv('text', { x: 0.25, y: -RR - 0.6, class: 'plxy' }, g); yy.textContent = 'y';
+  var o = sv('text', { x: -0.3, y: 0.55, 'text-anchor': 'end', class: 'pltk' }, svg); o.textContent = 'O';
+  var xl = sv('text', { x: R + 0.95, y: -0.25, class: 'plxy' }, svg); xl.textContent = 'x';
+  var yl = sv('text', { x: 0.25, y: -R - 0.75, class: 'plxy' }, svg); yl.textContent = 'y';
 }
-function S(p) { return { x: p.x, y: -p.y }; }   // 수학 좌표 → 화면
-function curOpts() { return (PZ.opts[K(PZ.cur)] || []); }
-function draw() {
-  var m = PZ, g = m.layer; g.innerHTML = '';
-  var tr = m.trail.map(S); sv('polyline', { points: tr.map(function (p) { return p.x + ',' + p.y; }).join(' '), class: 'pltrail' }, g);
-  var gs = S(m.goal), fl = sv('text', { x: gs.x, y: gs.y - 0.15, 'text-anchor': 'middle', class: 'plflag' }, g); fl.textContent = '🚩';
-  sv('circle', { cx: gs.x, cy: gs.y, r: 0.2, class: 'plgoal' }, g);
-  var L = PL[F.level], cs = S(m.cur), prev = m.trail.length > 1 ? m.trail[m.trail.length - 2] : null;
-  var list = curOpts().slice(); m.list = list;
-  if (prev) { var ps = S(prev); sv('line', { x1: cs.x, y1: cs.y, x2: ps.x, y2: ps.y, class: 'plback' }, g); var bb = sv('g', { class: 'plbk' }, g); sv('circle', { cx: ps.x, cy: ps.y, r: 0.42, class: 'plbkc' }, bb); var bt = sv('text', { x: ps.x, y: ps.y + 0.16, 'text-anchor': 'middle', class: 'plbkt' }, bb); bt.textContent = '↩'; bb.addEventListener('pointerdown', function (e) { e.preventDefault(); back(); }); }
-  list.forEach(function (o, k) {
-    var os = S(o), bad = m.tried[K(o)];
-    sv('line', { x1: cs.x, y1: cs.y, x2: os.x, y2: os.y, class: 'plroad' + (bad ? ' bad' : '') }, g);
-    var og = sv('g', { class: 'plopt' + (bad ? ' bad' : '') }, g);
-    sv('circle', { cx: os.x, cy: os.y, r: 0.5, class: 'plhit' }, og);
-    sv('circle', { cx: os.x, cy: os.y, r: 0.24, class: 'plo' }, og);
-    var n = sv('text', { x: os.x, y: os.y + 0.12, 'text-anchor': 'middle', class: 'plon' }, og); n.textContent = bad ? '✗' : (k + 1);
-    if (L.labels || bad) { var lb = sv('text', { x: os.x + 0.34, y: os.y - 0.32, class: 'plol' + (bad ? ' bad' : '') }, og); lb.textContent = pt(o); }
-    og.addEventListener('pointerdown', function (e) { e.preventDefault(); go(k); });
+var DIRS = [[-1, 1], [0, 1], [1, 1], [-1, 0], [1, 0], [-1, -1], [0, -1], [1, -1]];
+function drawW() {
+  var m = GW, g = m.layer; g.innerHTML = '';
+  Array.prototype.forEach.call(m.list.children, function (c, j) { c.className = 'gwfn' + (j < m.stage ? ' done' : j === m.stage ? ' now' : j === m.stage + 1 ? ' next' : ''); });
+  // 지나간 갈아타기 점
+  (m.marks || []).forEach(function (q) { sv('circle', { cx: q.x, cy: -q.y, r: 0.22, class: 'gwmark' }, g); });
+  sv('polyline', { points: m.trail.map(function (q) { return q.x + ',' + (-q.y); }).join(' '), class: 'pltrail' }, g);
+  if (m.flash) { var f = m.flash; sv('line', { x1: f.x - 0.25, y1: -f.y - 0.25, x2: f.x + 0.25, y2: -f.y + 0.25, class: 'gwx' }, g); sv('line', { x1: f.x - 0.25, y1: -f.y + 0.25, x2: f.x + 0.25, y2: -f.y - 0.25, class: 'gwx' }, g); }
+  if (!m.done) DIRS.forEach(function (d) {
+    var x = m.p.x + d[0], y = m.p.y + d[1]; if (Math.abs(x) > m.R || Math.abs(y) > m.R) return;
+    var o = sv('g', { class: 'gwopt' }, g);
+    sv('circle', { cx: x, cy: -y, r: 0.45, class: 'plhit' }, o); sv('circle', { cx: x, cy: -y, r: 0.15, class: 'gwdot' }, o);
+    o.addEventListener('pointerdown', function (e) { e.preventDefault(); stepW(d[0], d[1]); });
   });
-  sv('circle', { cx: cs.x, cy: cs.y, r: 0.34, class: 'plme' }, g);
-  var me = sv('text', { x: cs.x, y: cs.y + 0.17, 'text-anchor': 'middle', class: 'plmet' }, g); me.textContent = '😀';
-  if (L.labels || m.trail.length === 1) { var cl = sv('text', { x: cs.x + 0.42, y: cs.y + 0.75, class: 'plcl' }, g); cl.textContent = pt(m.cur); }
+  var p = m.p;
+  sv('circle', { cx: p.x, cy: -p.y, r: 0.4, class: 'plme' }, g);
+  var me = sv('text', { x: p.x, y: -p.y + 0.17, 'text-anchor': 'middle', class: 'plmet' }, g); me.textContent = m.done ? '🥳' : '😀';
+  if (m.L.coord) { var c = sv('text', { x: p.x + 0.5, y: -p.y - 0.5, class: 'plcl' }, g); c.textContent = '(' + String(p.x).replace('-', '−') + ', ' + String(p.y).replace('-', '−') + ')'; }
 }
-function size() { var st = F.ui.stage, s = Math.min(st.clientWidth, st.clientHeight) - 6; PZ.svg.style.width = s + 'px'; PZ.svg.style.height = s + 'px'; }
-function why(p) { return PZ.fns.map(function (fn) { var y = fn.f(p.x); return labelText(fn.parts).replace(/^y = /, '') + ' → ' + (y == null ? '없음' : num(Math.round(y * 100) / 100)); }).join(' · '); }
-function go(k) {
-  var m = PZ; if (F.busy || !m.list[k]) return;
-  var o = m.list[k];
-  if (!onAny(m.fns, o)) {
-    if (!m.tried[K(o)]) { m.tried[K(o)] = 1; m.wrong++; F.info.wrong = m.wrong; F.wrongTotal++; }
-    F.say(pt(o) + ' 은(는) 그래프 위에 없어요. x = ' + num(o.x) + ' 일 때 y: ' + why(o), true);
-    var st = F.ui.stage; st.classList.remove('shake'); void st.offsetWidth; st.classList.add('shake'); draw(); return;
+function stepW(dx, dy) {
+  var m = GW; if (!m || m.done || F.busy || F.ended) return;
+  var x = m.p.x + dx, y = m.p.y + dy; if (Math.abs(x) > m.R || Math.abs(y) > m.R) return;
+  var fn = m.fns[m.stage];
+  if (!fn.on(x, y)) {
+    m.wrong++; F.wrongTotal++; F.info.wrong = m.wrong; m.flash = { x: x, y: y };
+    F.say('막혔어요! (' + sgn(x) + ', ' + sgn(y) + ') 은 ' + labelText(fn.parts) + ' 의 그래프 위의 점이 아니에요', true);
+    clearTimeout(m.ft); m.ft = setTimeout(function () { if (GW === m) { m.flash = null; drawW(); } }, 600);
+    var st = F.ui.stage; st.classList.remove('shake'); void st.offsetWidth; st.classList.add('shake');
+    drawW(); return;
   }
-  m.trail.push(o); m.cur = o; F.say(pt(o) + ' ✓' + (!m.opts[K(o)] && K(o) !== K(m.goal) ? '' : ''), false);
-  if (K(o) === K(m.goal)) { draw(); var L = PL[F.level]; F.winWith(L.total / 3 * timeRate(F.sec(), L.top, L.full, 0.01, 0.35) * Math.max(0.4, 1 - 0.1 * m.wrong), '도착!', 1600, true); return; }
-  if (curOpts().every(function (q) { return !onAny(m.fns, q); })) F.say(pt(o) + ' ✓ … 그런데 여기서는 어디로도 못 가는 것 같아요. 확인해 보고 ↩ 되돌아가요', false);
-  draw();
+  m.p = { x: x, y: y }; m.trail.push({ x: x, y: y }); m.flash = null;
+  var nx = m.fns[m.stage + 1];
+  if (nx.on(x, y)) {
+    m.marks = (m.marks || []).concat([{ x: x, y: y }]); m.stage++;
+    if (m.stage === 3) { m.done = true; drawW(); finishW(); return; }
+    F.say('만나는 점 (' + sgn(x) + ', ' + sgn(y) + ') 에서 ' + labelText(nx.parts) + ' (으)로 갈아탔어요!', false);
+  } else F.say('', false);
+  drawW();
 }
-function back() { var m = PZ; if (F.busy || m.trail.length < 2) return; m.trail.pop(); m.cur = m.trail[m.trail.length - 1]; F.say('되돌아왔어요', false); draw(); }
+function finishW() {
+  var m = GW, L = m.L, c = { max: L.total / ROUNDS };
+  var s = c.max * timeRate(F.sec(), L.top, L.full, 0.01, 0.35) * Math.max(0.3, 1 - 0.12 * m.wrong);
+  F.winWith(s, '도착! y = d/x 위의 점 (' + sgn(m.p.x) + ', ' + sgn(m.p.y) + ')' + (m.wrong ? ' · 막힘 ' + m.wrong + '번' : ''), 1500, true);
+}
+// 키보드: 방향키 두 개를 거의 같이 누르면 대각선, Q W E / A D / Z X C(S) 도 돼요
+var KD = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }, KQ = { q: [-1, 1], w: [0, 1], e: [1, 1], a: [-1, 0], d: [1, 0], z: [-1, -1], x: [0, -1], s: [0, -1], c: [1, -1] };
+var kHeld = {}, kTimer = null, kAcc = null;
 document.addEventListener('keydown', function (e) {
-  if (!PZ || F.busy) return;
-  var n = +e.key; if (n >= 1 && n <= 3) { e.preventDefault(); go(n - 1); }
-  else if (e.key === '0' || e.key === 'Backspace') { e.preventDefault(); back(); }
+  if (!GW) return;
+  var q = KQ[(e.key || '').toLowerCase()]; if (q && !e.ctrlKey && !e.metaKey) { e.preventDefault(); stepW(q[0], q[1]); return; }
+  var d = KD[e.key]; if (!d) return; e.preventDefault(); if (e.repeat) return;
+  kHeld[e.key] = 1;
+  if (!kAcc) kAcc = [0, 0];
+  kAcc = [Math.max(-1, Math.min(1, kAcc[0] + d[0])), Math.max(-1, Math.min(1, kAcc[1] + d[1]))];
+  clearTimeout(kTimer); kTimer = setTimeout(function () { var a = kAcc; kAcc = null; if (a[0] || a[1]) stepW(a[0], a[1]); }, 110);
 });
+document.addEventListener('keyup', function (e) { delete kHeld[e.key]; });
 
 
 F.start();
