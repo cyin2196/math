@@ -121,7 +121,7 @@ var MLP = (function () {
       if (sent) return; sent = true;
       if (!inFrame) return;
       window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'result', gameId: GAME_ID, playId: playId, completed: true,
-        score: Number(r.score) || 0, correctCount: r.correctCount | 0, totalCount: r.totalCount | 0, wrongCount: r.wrongCount | 0 }, '*');
+        score: Number(r.score) || 0, correctCount: r.correctCount | 0, totalCount: r.totalCount | 0, wrongCount: r.wrongCount | 0, away: r.away | 0 }, '*');
     }
   };
 })();
@@ -328,6 +328,7 @@ function goAway() { if (!G.ui || G.ended || awayT) return; awayT = performance.n
 function comeBack() { if (!awayT) return; var d = performance.now() - awayT; awayT = 0; if (d < 800 || !G.ui || G.ended) return; G.awayN = (G.awayN || 0) + 1; if (!G.busy) { G.away = 1; G.ui.gain.className = 'gain miss'; G.ui.gain.textContent = '⚠️ 화면을 나갔다 왔어요 · 이번 문제는 0점'; } }
 document.addEventListener('visibilitychange', function () { if (document.hidden) goAway(); else comeBack(); });
 window.addEventListener('blur', goAway); window.addEventListener('focus', comeBack);
+setInterval(function () { var f; try { f = window.top.document.hasFocus(); } catch (e) { f = document.hasFocus(); } if (!f) goAway(); else if (awayT && document.visibilityState !== 'hidden') comeBack(); }, 500);
 function nextQuestion() {
   var F = G.qs[G.idx], u = G.ui;
   G.wrongThis = 0; G.busy = false; G.away = 0; G.first = null; G.firstDot = null; G.qStart = performance.now();
@@ -408,7 +409,7 @@ function showEnd() {
   window.removeEventListener('resize', layout);
   var okLogs = G.log.filter(function (l) { return l.ok; }), okN = okLogs.length;
   var avg = okN ? okLogs.reduce(function (a, l) { return a + l.sec; }, 0) / okN : 0;
-  MLP.sendResult({ score: Math.round(G.total), correctCount: okN, totalCount: QUESTION_COUNT, wrongCount: G.wrongTotal });
+  MLP.sendResult({ score: Math.round(G.total), correctCount: okN, totalCount: QUESTION_COUNT, wrongCount: G.wrongTotal, away: G.awayN || 0 });
   screen.innerHTML = '';
   var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
   card.appendChild(el('h1', '', '다 그렸어요!'));
