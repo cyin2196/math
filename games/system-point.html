@@ -130,7 +130,7 @@ var MLP = (function () {
       if (sent) return; sent = true;
       if (!inFrame) return;
       window.parent.postMessage({ source: 'mlp-game', version: 1, type: 'result', gameId: GAME_ID, playId: playId, completed: true,
-        score: Number(r.score) || 0, correctCount: r.correctCount | 0, totalCount: r.totalCount | 0, wrongCount: r.wrongCount | 0, level: r.level || '', levelTotal: Number(r.levelTotal) || 0 }, '*');
+        score: Number(r.score) || 0, correctCount: r.correctCount | 0, totalCount: r.totalCount | 0, wrongCount: r.wrongCount | 0, level: r.level || '', levelTotal: Number(r.levelTotal) || 0, away: r.away | 0 }, '*');
     }
   };
 })();
@@ -303,6 +303,8 @@ function Frame(o) {
   function comeBack() { if (!awayT) return; var d = performance.now() - awayT; awayT = 0; if (d < 800 || !F.ui || F.ended) return; F.awayN++; if (!F.busy) { F.away = 1; F.say('⚠️ 화면을 나갔다 왔어요 · 이번 문제는 0점', true); } }
   document.addEventListener('visibilitychange', function () { if (document.hidden) goAway(); else comeBack(); });
   window.addEventListener('blur', goAway); window.addEventListener('focus', comeBack);
+  // 12/31: 플랫폼(바깥 화면)에 초점이 있을 때 옆 창(AI 등)을 눌러도 잡히게, 전체 화면의 초점을 0.5초마다 확인해요
+  setInterval(function () { var f; try { f = window.top.document.hasFocus(); } catch (e) { f = document.hasFocus(); } if (!f) goAway(); else if (awayT && document.visibilityState !== 'hidden') comeBack(); }, 500);
   F.limit = function () { return o.limit ? o.limit(F.idx) : 60; };
   F.sec = function () { return (performance.now() - F.t0) / 1000; };
   function next() {
@@ -368,7 +370,7 @@ function Frame(o) {
     if (F.ended) return; F.ended = true;
     window.removeEventListener('resize', layout);
     var okN = F.log.filter(function (l) { return l.ok; }).length, total = Math.round(F.total);
-    MLP.sendResult({ score: total, correctCount: okN, totalCount: o.count, wrongCount: F.wrongTotal, level: o.levels ? F.level : '', levelTotal: o.levels ? o.levels[F.level].total : 0 });
+    MLP.sendResult({ score: total, correctCount: okN, totalCount: o.count, wrongCount: F.wrongTotal, level: o.levels ? F.level : '', levelTotal: o.levels ? o.levels[F.level].total : 0, away: F.awayN || 0 });
     screen.innerHTML = '';
     var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
     card.appendChild(el('h1', '', o.endTitle || '끝!'));
@@ -711,7 +713,7 @@ function advance() { G.idx++; if (G.idx < G.qs.length) nextQuestion(); else show
 function showEnd() {
   window.removeEventListener('resize', layout);
   var okN = G.log.filter(function (l) { return l.ok; }).length;
-  MLP.sendResult({ score: G.total, correctCount: okN, totalCount: QUESTION_COUNT, wrongCount: G.wrongTotal });
+  MLP.sendResult({ score: G.total, correctCount: okN, totalCount: QUESTION_COUNT, wrongCount: G.wrongTotal, away: G.awayN || 0 });
   screen.innerHTML = '';
   var c = el('div', 'center endscroll'), card = el('div', 'card'); c.appendChild(card); screen.appendChild(c);
   card.appendChild(el('h1', '', '해를 다 찾았어요!'));
