@@ -5640,7 +5640,10 @@ function gamesBulkView(body, rows, backFilter) {
   body.appendChild(qBox);
 
   // 보기 (저장과 상관없이 화면에서만 걸러요)
-  var view = 'all', table = h('div.card.mt12');
+  // 1/1: 상태별 탭 (공개 · 공개 대기 · 제작 완료 · 제작 중 …) — 목록 화면에서 보던 탭으로 시작해요
+  var stCnt = {}; rows.forEach(function (r) { stCnt[r.g.status] = (stCnt[r.g.status] || 0) + 1; });
+  var stTabs = GAME_STATUS.filter(function (o) { return o[0] !== 'preparing' || stCnt.preparing; }).map(function (o) { return [o[0], o[1] + ' ' + (stCnt[o[0]] || 0)]; });
+  var view = stTabs.some(function (o) { return o[0] === backFilter; }) ? backFilter : 'all', table = h('div.card.mt12');
   // 1/1: 삭제할 게임을 체크하고 [선택한 게임 삭제] — 삭제는 [완료]를 기다리지 않고 바로 해요
   var DEL = {}, delBtn = h('button.btn.sm.danger-outline', { type: 'button', disabled: true, onclick: function () { delSelected(); } }, '🗑 선택한 게임 삭제');
   var delSync = function () { var n = Object.keys(DEL).length; delBtn.disabled = !n; delBtn.textContent = '🗑 선택한 게임 삭제' + (n ? ' (' + n + ')' : ''); };
@@ -5672,7 +5675,7 @@ function gamesBulkView(body, rows, backFilter) {
     boxes.forEach(function (b) { if (!b) return; b.checked = !all; var id = b.getAttribute('data-id'); if (b.checked) DEL[id] = 1; else delete DEL[id]; b.closest('tr').classList.toggle('delmark', b.checked); });
     delSync();
   } }, '☑ 보이는 게임 모두 선택');
-  body.appendChild(h('div.row.wrap', { style: 'gap:8px;margin-top:12px;align-items:center' }, seg([['all', '전체'], ['rd', '공개 대기·제작 완료'], ['chg', '바꾼 것만']], view, function (v) { view = v; applyView(); }, { id: 'bulkview' }), h('span.grow'), selAll, delBtn));
+  body.appendChild(h('div.row.wrap', { style: 'gap:8px;margin-top:12px;align-items:center' }, seg([['all', '전체 ' + rows.length]].concat(stTabs, [['rd', '공개 대기+제작 완료'], ['chg', '바꾼 것만']]), view, function (v) { view = v; applyView(); }, { id: 'bulkview' }), h('span.grow'), selAll, delBtn));
   body.appendChild(table);
 
   var trs = [], unitRows = [];
@@ -5721,14 +5724,14 @@ function gamesBulkView(body, rows, backFilter) {
     var vis = {};
     table.querySelectorAll('tr[data-id]').forEach(function (tr) {
       var id = tr.getAttribute('data-id'), x = G[id];
-      var show = view === 'all' || (view === 'rd' && (x.c.status === 'ready' || x.c.status === 'done')) || (view === 'chg' && (gChanged(id) || (U[x.r.unit.unitId] && U[x.r.unit.unitId].o !== U[x.r.unit.unitId].c)));
+      var show = view === 'all' || x.c.status === view || (view === 'rd' && (x.c.status === 'ready' || x.c.status === 'done')) || (view === 'chg' && (gChanged(id) || (U[x.r.unit.unitId] && U[x.r.unit.unitId].o !== U[x.r.unit.unitId].c)));
       tr.style.display = show ? '' : 'none';
       if (show) { vis['u' + x.r.unit.unitId] = 1; vis['g' + x.r.g.gradeCode] = 1; }
     });
     table.querySelectorAll('tr[data-unit]').forEach(function (tr) { tr.style.display = vis['u' + tr.getAttribute('data-unit')] ? '' : 'none'; });
     table.querySelectorAll('tr[data-grade]').forEach(function (tr) { tr.style.display = vis['g' + tr.getAttribute('data-grade')] ? '' : 'none'; });
   };
-  drawQ(); bar.refresh();
+  drawQ(); bar.refresh(); applyView();
 }
 /* 전체 게임에서 게임 추가: 학년·단원을 고르면 그 단원의 게임 추가 화면으로 가요 */
 function addGameDialog(list) {
