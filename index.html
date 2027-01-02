@@ -2061,7 +2061,7 @@ function createCore(A) {
     var dueMissing = 0; all('Assignments').forEach(function (a) { if (a.status === 'active' && a.dueDate === C.today) dueMissing += assignTargetStudents(a).filter(function (s) { return !submissionOf(a.assignmentId, s.studentId); }).length; });
     var newNicks = students.filter(function (s) { return s.nicknameStatus === 'new'; }).length;
     var gm = gamesMap();
-    var recentPlays = plays.filter(function (r) { return r.status !== 'started'; }).sort(function (a, b) { var x = S(a.receivedAt || a.startedAt), y = S(b.receivedAt || b.startedAt); return x === y ? 0 : y < x ? -1 : 1; }).slice(0, 10).map(function (r) { var s = studentById(r.studentId), g = gm[r.gameId]; return { playId: r.playId, student: s ? classLabel(s) : r.studentId, game: g ? g.name : r.gameId, score: N(r.score), scoreType: g ? g.scoreType : 'high', at: r.receivedAt, status: r.status, invalidReason: r.invalidReason }; });
+    var recentPlays = plays.filter(function (r) { return r.status !== 'started'; }).sort(function (a, b) { var x = S(a.receivedAt || a.startedAt), y = S(b.receivedAt || b.startedAt); return x === y ? 0 : y < x ? -1 : 1; }).slice(0, 10).map(function (r) { var s = studentById(r.studentId), g = gm[r.gameId]; return { playId: r.playId, student: s ? classLabel(s) : r.studentId, game: g ? g.name : r.gameId, score: N(r.score), scoreType: g ? g.scoreType : 'high', at: r.receivedAt || r.startedAt, status: r.status, invalidReason: r.invalidReason }; });
     return {
       year: acadYear(C.today), today: C.today,
       stats: { visitors: Object.keys(visitors).length, attendToday: Object.keys(att).filter(function (id) { var s = studentById(id); return s && s.status === 'active'; }).length, activeStudents: students.length, submitRate: rates.length ? rates.reduce(function (a, b) { return a + b; }, 0) / rates.length : null, weekPlays: weekPlays },
@@ -2812,7 +2812,8 @@ function createCore(A) {
     var students = {}; all('Students').forEach(function (s) { students[s.studentId] = s; });
     var rows = recent('Plays', function (r) { return !!S(r.startedAt) && S(r.startedAt) < dayStartIso(addDays(since, -1)); }).filter(function (r) {
       if (r.status === 'started') return false;
-      if (S(r.playDate || S(r.receivedAt).slice(0, 10)) < since) return false;
+      var dd = S(r.playDate) || (r.receivedAt ? dstr(new Date(r.receivedAt)) : r.startedAt ? dstr(new Date(r.startedAt)) : '');   // 1/2: 중단(ABANDONED)된 판은 받은 시각이 없어서 시작 시각으로 봐요
+      if (dd < since) return false;
       if (p.gameId && r.gameId !== p.gameId) return false;
       if (p.status && r.status !== p.status) return false;
       if (p.studentId && r.studentId !== p.studentId) return false;
@@ -2824,7 +2825,7 @@ function createCore(A) {
     rows.sort(p.sort === 'scoreDesc' ? function (a, b) { return (N(b.score) - N(a.score)) || (tOf(b) < tOf(a) ? -1 : 1); }
       : p.sort === 'scoreAsc' ? function (a, b) { return (N(a.score) - N(b.score)) || (tOf(b) < tOf(a) ? -1 : 1); }
       : function (a, b) { return tOf(a) === tOf(b) ? 0 : tOf(b) < tOf(a) ? -1 : 1; });
-    rows = rows.slice(0, 300).map(function (r) { var g = gm[r.gameId]; return { playId: r.playId, at: r.receivedAt, label: adminLabel(students[r.studentId]), game: g ? g.name : r.gameId, score: N(r.score), scoreType: g ? g.scoreType : 'high', wrongCount: N(r.wrongCount), durationSec: N(r.durationSec), device: S(r.deviceId).slice(0, 8), status: r.status, invalidReason: S(r.invalidReason), pointsGiven: N(r.pointsGiven), away: N((jparse(r.response, {}) || {}).away) }; });
+    rows = rows.slice(0, 300).map(function (r) { var g = gm[r.gameId]; return { playId: r.playId, at: r.receivedAt || r.startedAt, label: adminLabel(students[r.studentId]), game: g ? g.name : r.gameId, score: N(r.score), scoreType: g ? g.scoreType : 'high', wrongCount: N(r.wrongCount), durationSec: N(r.durationSec), device: S(r.deviceId).slice(0, 8), status: r.status, invalidReason: S(r.invalidReason), pointsGiven: N(r.pointsGiven), away: N((jparse(r.response, {}) || {}).away) }; });
     var units = unitsMap();   // 학년 순서 → 단원 순서 → 게임 순서
     var uo = function (g) { var u = units[g.unitId]; return u ? N(u.order) : 9999; };
     var games = all('Games').slice().sort(function (a, b) { return (gradeOrd(a.gradeCode) - gradeOrd(b.gradeCode)) || (uo(a) - uo(b)) || (N(a.order) - N(b.order)) || S(a.name).localeCompare(S(b.name)); })
