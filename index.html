@@ -2807,6 +2807,8 @@ function createCore(A) {
     l.sort(function (a, b) { return a.seasonId > b.seasonId ? -1 : 1; });
     return { items: l };
   });
+  // 게임 중 화면 이탈 횟수: 12/31 이후 기록만 남아요. 그 전 기록은 −1(기록 없음)
+  function awayOf(r) { var o = jparse(r.response, {}) || {}; return o.hasOwnProperty('away') ? N(o.away) : -1; }
   def('admin.plays.search', 'admin', false, function (p) {
     var gm = gamesMap(), q = trim(p.q).toLowerCase(), days = p.range === 'today' ? 0 : p.range === '7' ? 6 : 29, since = addDays(C.today, -days);
     var students = {}; all('Students').forEach(function (s) { students[s.studentId] = s; });
@@ -2817,6 +2819,8 @@ function createCore(A) {
       if (p.gameId && r.gameId !== p.gameId) return false;
       if (p.status && r.status !== p.status) return false;
       if (p.studentId && r.studentId !== p.studentId) return false;
+      if (p.away === 'yes' && !(awayOf(r) > 0)) return false;   // 1/2: 화면 이탈 있음/없음으로 거르기
+      if (p.away === 'no' && awayOf(r) !== 0) return false;
       if (q) { var s = students[r.studentId]; if (!s || (S(s.name).toLowerCase().indexOf(q) < 0 && S(s.loginId).indexOf(q) < 0 && S(s.nickname).toLowerCase().indexOf(q) < 0)) return false; }
       return true;
     });
@@ -2825,7 +2829,7 @@ function createCore(A) {
     rows.sort(p.sort === 'scoreDesc' ? function (a, b) { return (N(b.score) - N(a.score)) || (tOf(b) < tOf(a) ? -1 : 1); }
       : p.sort === 'scoreAsc' ? function (a, b) { return (N(a.score) - N(b.score)) || (tOf(b) < tOf(a) ? -1 : 1); }
       : function (a, b) { return tOf(a) === tOf(b) ? 0 : tOf(b) < tOf(a) ? -1 : 1; });
-    rows = rows.slice(0, 300).map(function (r) { var g = gm[r.gameId]; return { playId: r.playId, at: r.receivedAt || r.startedAt, label: adminLabel(students[r.studentId]), game: g ? g.name : r.gameId, score: N(r.score), scoreType: g ? g.scoreType : 'high', wrongCount: N(r.wrongCount), durationSec: N(r.durationSec), device: S(r.deviceId).slice(0, 8), status: r.status, invalidReason: S(r.invalidReason), pointsGiven: N(r.pointsGiven), away: N((jparse(r.response, {}) || {}).away) }; });
+    rows = rows.slice(0, 300).map(function (r) { var g = gm[r.gameId]; return { playId: r.playId, at: r.receivedAt || r.startedAt, label: adminLabel(students[r.studentId]), game: g ? g.name : r.gameId, score: N(r.score), scoreType: g ? g.scoreType : 'high', wrongCount: N(r.wrongCount), durationSec: N(r.durationSec), device: S(r.deviceId).slice(0, 8), status: r.status, invalidReason: S(r.invalidReason), pointsGiven: N(r.pointsGiven), away: awayOf(r) }; });
     var units = unitsMap();   // 학년 순서 → 단원 순서 → 게임 순서
     var uo = function (g) { var u = units[g.unitId]; return u ? N(u.order) : 9999; };
     var games = all('Games').slice().sort(function (a, b) { return (gradeOrd(a.gradeCode) - gradeOrd(b.gradeCode)) || (uo(a) - uo(b)) || (N(a.order) - N(b.order)) || S(a.name).localeCompare(S(b.name)); })
@@ -5949,10 +5953,11 @@ route('/admin/seasons', function (app, p, q) {
         });
       });
     } else if (tab === 'plays') {
-      var f = { q: '', gameId: '', range: '7', status: '', studentId: q.student || '', sort: 'time' };
+      var f = { q: '', gameId: '', range: '7', status: '', away: '', studentId: q.student || '', sort: 'time' };
       var qi = h('input.input', { type: 'search', placeholder: '학생 검색', 'aria-label': '학생 검색', style: 'width:180px' }), gsel = h('select.input', { 'aria-label': '게임', style: 'width:auto' }, h('option', { value: '' }, '게임 전체'));
       var rsel = h('select.input', { 'aria-label': '기간', style: 'width:auto' }, [['today', '오늘'], ['7', '7일'], ['30', '30일']].map(function (o) { return h('option', { value: o[0], selected: o[0] === '7' }, o[1]); }));
       var ssel = h('select.input', { 'aria-label': '상태', style: 'width:auto' }, [['', '상태 전체'], ['valid', '유효'], ['invalid', '무효'], ['deleted', '삭제']].map(function (o) { return h('option', { value: o[0] }, o[1]); }));
+      var asel = h('select.input', { 'aria-label': '화면 이탈', style: 'width:auto' }, [['', '화면 이탈 전체'], ['yes', '⚠️ 이탈 있음'], ['no', '이탈 없음']].map(function (o) { return h('option', { value: o[0] }, o[1]); }));
       var SORTS = [['time', '최근 순'], ['scoreDesc', '점수 큰 순'], ['scoreAsc', '점수 작은 순']];
       var osel = h('select.input', { 'aria-label': '정렬', style: 'width:auto' }, SORTS.map(function (o) { return h('option', { value: o[0] }, o[1]); }));
       var res = h('div.mt12'), first = true, tmr = null;
@@ -5984,14 +5989,14 @@ route('/admin/seasons', function (app, p, q) {
         });
         sync();
         res.appendChild(h('div.row', { style: 'margin-bottom:8px' }, h('span.small.muted.grow', d.rows.length + '개' + (d.rows.length >= 300 ? ' (앞의 300개만 보여요. 기간·게임으로 좁혀 보세요)' : '') + ' · ' + (f.sort === 'scoreDesc' ? '점수 큰 순' : f.sort === 'scoreAsc' ? '점수 작은 순' : '최근 기록이 맨 위')), delBtn));
-        res.appendChild(tbl([h('span', allBox), '시각', '닉네임 (학번 이름)', '게임', [h('button.thsort' + (f.sort !== 'time' ? '.on' : ''), { type: 'button', title: '점수 크기 순으로 정렬', onclick: function () { setSort(f.sort === 'scoreDesc' ? 'scoreAsc' : f.sort === 'scoreAsc' ? 'time' : 'scoreDesc'); } }, '점수 ' + (f.sort === 'scoreDesc' ? '▼' : f.sort === 'scoreAsc' ? '▲' : '⇅')), 'num'], ['틀린 횟수', 'num'], ['걸린 시간', 'num'], '기기', '상태', ''], d.rows.map(function (r) {
+        res.appendChild(tbl([h('span', allBox), '시각', '닉네임 (학번 이름)', '게임', [h('button.thsort' + (f.sort !== 'time' ? '.on' : ''), { type: 'button', title: '점수 크기 순으로 정렬', onclick: function () { setSort(f.sort === 'scoreDesc' ? 'scoreAsc' : f.sort === 'scoreAsc' ? 'time' : 'scoreDesc'); } }, '점수 ' + (f.sort === 'scoreDesc' ? '▼' : f.sort === 'scoreAsc' ? '▲' : '⇅')), 'num'], ['틀린 횟수', 'num'], ['걸린 시간', 'num'], '기기', '상태', '화면 이탈', ''], d.rows.map(function (r) {
           var cb = null; if (r.status !== 'deleted') { cb = h('input.bigcb', { type: 'checkbox', 'aria-label': r.label + ' 기록 고르기' }); boxes.push({ id: r.playId, el: cb }); cb.addEventListener('change', function () { picked[r.playId] = cb.checked; sync(); }); }
           return h('tr', h('td', cb),
-          h('td', fmtTime(r.at)), h('td', r.label), h('td', r.game), h('td.num', fmtScore(r.score, r.scoreType)), h('td.num', r.wrongCount), h('td.num', fmtScore(r.durationSec, 'low')), h('td', r.device), h('td', [playStatus(r), r.away ? h('span', { style: 'color:#DC2626;font-weight:800;margin-left:4px', title: '게임 중 다른 탭·앱으로 나갔다 온 횟수 (그때 풀던 문제는 0점)' }, '⚠️이탈 ' + r.away) : null]), h('td', r.status !== 'deleted' ? h('button.btn.sm.danger-outline', { type: 'button', onclick: function () { deletePlay(r, search); } }, '삭제') : '')); })));
+          h('td', fmtTime(r.at)), h('td', r.label), h('td', r.game), h('td.num', fmtScore(r.score, r.scoreType)), h('td.num', r.wrongCount), h('td.num', fmtScore(r.durationSec, 'low')), h('td', r.device), h('td', playStatus(r)), h('td', r.away > 0 ? h('span', { style: 'color:#DC2626;font-weight:800;white-space:nowrap', title: '게임 중 다른 탭·앱으로 나갔다 온 횟수 · 그때 풀던 문제는 0점' }, '⚠️ ' + r.away + '번 · 감점') : r.away === 0 ? h('span.small.muted', '없음') : h('span.small.muted', { title: '12월 31일 이전 기록이라 이탈 여부가 남아 있지 않아요' }, '—')), h('td', r.status !== 'deleted' ? h('button.btn.sm.danger-outline', { type: 'button', onclick: function () { deletePlay(r, search); } }, '삭제') : '')); })));
       }); };
       qi.addEventListener('input', function () { f.q = qi.value.trim(); f.studentId = ''; clearTimeout(tmr); tmr = setTimeout(search, 300); });
-      [[gsel, 'gameId'], [rsel, 'range'], [ssel, 'status']].forEach(function (x) { x[0].addEventListener('change', function () { f[x[1]] = x[0].value; search(); }); });
-      append(body, h('div.row.wrap', qi, gsel, rsel, ssel, osel, f.studentId ? h('span.badge.info', '알림의 학생만 보는 중') : null), res);
+      [[gsel, 'gameId'], [rsel, 'range'], [ssel, 'status'], [asel, 'away']].forEach(function (x) { x[0].addEventListener('change', function () { f[x[1]] = x[0].value; search(); }); });
+      append(body, h('div.row.wrap', qi, gsel, rsel, ssel, asel, osel, f.studentId ? h('span.badge.info', '알림의 학생만 보는 중') : null), res);
       search();
     } else {
       load(body, function () { return api('admin.seasons.history'); }, function (d) {
